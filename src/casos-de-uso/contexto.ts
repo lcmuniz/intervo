@@ -17,6 +17,17 @@ export type Contexto = {
 /** Erro esperado, com mensagem que pode ser mostrada ao usuário. */
 export class ErroDeNegocio extends Error {}
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** Ids chegam de formulários e endereços: um valor malformado não pode alcançar o banco. */
+export const ehId = (valor: string) => UUID.test(valor);
+
+export class NaoEncontrado extends ErroDeNegocio {
+  constructor(oQue: string) {
+    super(`${oQue} não encontrado.`);
+  }
+}
+
 export class AcessoNegado extends ErroDeNegocio {
   constructor() {
     super("Você não tem permissão para fazer isso.");

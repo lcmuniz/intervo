@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { AcessoNegado } from "@/casos-de-uso/contexto";
-import { obterProjeto } from "@/casos-de-uso/projetos";
-import { listarUsuarios } from "@/casos-de-uso/usuarios";
+import { listarVinculaveis, obterProjeto } from "@/casos-de-uso/projetos";
 import { botaoSecundario, campo, cartao, rotulo } from "@/componentes/estilos";
 import { Formulario } from "@/componentes/formulario";
 import { nomeDoPapel } from "@/componentes/papeis";
@@ -30,12 +29,7 @@ export default async function PaginaDoProjeto(props: Props) {
   const { usuario, projeto } = await carregar(props);
   const ehAdministrador = usuario.papel === "administrador";
   const vinculaveis = ehAdministrador
-    ? (await listarUsuarios(contexto(), usuario)).filter(
-        (u) =>
-          u.papel !== "administrador" &&
-          u.situacao !== "desativado" &&
-          !projeto.vinculados.some((v) => v.id === u.id),
-      )
+    ? await listarVinculaveis(contexto(), usuario, projeto.id)
     : [];
 
   return (

@@ -1,7 +1,7 @@
 import { and, asc, eq, gt } from "drizzle-orm";
 import { type Papel, sessoes, tokensDeSenha, usuarios } from "@/db/esquema";
 import { exigirAdministrador, type Usuario } from "./acesso";
-import { type Contexto, ErroDeNegocio } from "./contexto";
+import { type Contexto, ehId, ErroDeNegocio, NaoEncontrado } from "./contexto";
 import { gerarHashDaSenha, gerarToken, hashDoToken, normalizarEmail } from "./segredos";
 
 const HORA_MS = 60 * 60 * 1000;
@@ -42,22 +42,33 @@ export async function convidarUsuario(
   if (usuario?.senhaHash || usuario?.ativo === false) {
     throw new ErroDeNegocio("Já existe um usuário com este e-mail.");
   }
-  if (!usuario) {
-    [usuario] = await ctx.db
-      .insert(usuarios)
-      .values({ email, nome, papel: dados.papel })
-      .returning();
-  }
+  // convite pendente: o reenvio também corrige nome e papel
+  [usuario] = await ctx.db
+    .insert(usuarios)
+    .values({ email, nome, papel: dados.papel })
+    .onConflictDoUpdate({ target: usuarios.email, set: { nome, papel: dados.papel } })
+    .returning();
 
   const link = await gerarLinkDeSenha(ctx, usuario.id, VALIDADE_DO_CONVITE_MS);
-  await ctx.correio.enviar({
-    para: email,
-    assunto: "Convite para o Intervo",
-    texto: `Olá, ${usuario.nome}.\n\n${ator.nome} convidou você para o Intervo. Para definir sua senha e entrar, acesse:\n\n${link}\n\nO link vale por 7 dias.`,
-  });
+  try {
+    await ctx.correio.enviar({
+      para: email,
+      assunto: "Convite para o Intervo",
+      texto: `Olá, ${nome}.\n\n${ator.nome} convidou você para o Intervo. Para definir sua senha e entrar, acesse:\n\n${link}\n\nO link vale por 7 dias.`,
+    });
+  } catch (erro) {
+    console.error("Falha ao enviar convite", erro);
+    throw new ErroDeNegocio(
+      "O convite foi registrado, mas o e-mail não pôde ser enviado. Use Reenviar convite.",
+    );
+  }
 }
 
-/** Não revela se o e-mail tem conta: sempre termina sem erro. */
+/**
+ * Não revela se o e-mail tem conta: sempre termina sem erro, e o envio não é
+ * aguardado, para que nem a demora nem uma falha do SMTP denunciem a conta.
+ */
+// shortcut: sem limite de pedidos por e-mail ou por origem; adicionar antes de expor o sistema à internet.
 export async function pedirRedefinicaoDeSenha(ctx: Contexto, dados: { email: string }) {
   const [usuario] = await ctx.db
     .select()
@@ -66,11 +77,13 @@ export async function pedirRedefinicaoDeSenha(ctx: Contexto, dados: { email: str
   if (!usuario?.ativo || !usuario.senhaHash) return;
 
   const link = await gerarLinkDeSenha(ctx, usuario.id, VALIDADE_DA_REDEFINICAO_MS);
-  await ctx.correio.enviar({
-    para: usuario.email,
-    assunto: "Redefinição de senha do Intervo",
-    texto: `Olá, ${usuario.nome}.\n\nPara escolher uma nova senha, acesse:\n\n${link}\n\nO link vale por 1 hora. Se você não pediu a redefinição, ignore este e-mail.`,
-  });
+  ctx.correio
+    .enviar({
+      para: usuario.email,
+      assunto: "Redefinição de senha do Intervo",
+      texto: `Olá, ${usuario.nome}.\n\nPara escolher uma nova senha, acesse:\n\n${link}\n\nO link vale por 1 hora. Se você não pediu a redefinição, ignore este e-mail.`,
+    })
+    .catch((erro) => console.error("Falha ao enviar redefinição de senha", erro));
 }
 
 /** Conclui tanto o convite quanto a redefinição: o link recebido por e-mail é o mesmo. */
@@ -133,6 +146,7 @@ export async function desativarUsuario(ctx: Contexto, ator: Usuario, usuarioId: 
   if (usuarioId === ator.id) {
     throw new ErroDeNegocio("Você não pode desativar a si mesmo.");
   }
+  if (!ehId(usuarioId)) throw new NaoEncontrado("Usuário");
   await ctx.db.transaction(async (tx) => {
     await tx.update(usuarios).set({ ativo: false }).where(eq(usuarios.id, usuarioId));
     await tx.delete(sessoes).where(eq(sessoes.usuarioId, usuarioId));

@@ -1,11 +1,15 @@
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull, ne, notInArray } from "drizzle-orm";
 import { projetos, usuarios, vinculos } from "@/db/esquema";
 import { exigirAdministrador, type Usuario } from "./acesso";
-import { AcessoNegado, type Contexto, ErroDeNegocio } from "./contexto";
+import {
+  AcessoNegado,
+  type Contexto,
+  ehId,
+  ErroDeNegocio,
+  NaoEncontrado,
+} from "./contexto";
 
 type Vinculo = { usuarioId: string; projetoId: string };
-
-const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export async function criarProjeto(
   ctx: Contexto,
@@ -47,7 +51,7 @@ export async function listarProjetos(ctx: Contexto, ator: Usuario) {
  * Projeto arquivado só é alcançado pelo Administrador.
  */
 export async function exigirAcessoAoProjeto(ctx: Contexto, ator: Usuario, projetoId: string) {
-  if (!UUID.test(projetoId)) throw new AcessoNegado();
+  if (!ehId(projetoId)) throw new AcessoNegado();
   const [projeto] = await ctx.db.select().from(projetos).where(eq(projetos.id, projetoId));
   if (!projeto) throw new AcessoNegado();
   if (ator.papel === "administrador") return projeto;
@@ -80,19 +84,54 @@ export async function obterProjeto(ctx: Contexto, ator: Usuario, projetoId: stri
 /** O Projeto sai das listas e fica inacessível a quem não é Administrador. Nada é apagado. */
 export async function arquivarProjeto(ctx: Contexto, ator: Usuario, projetoId: string) {
   exigirAdministrador(ator);
+  if (!ehId(projetoId)) throw new NaoEncontrado("Projeto");
   await ctx.db
     .update(projetos)
     .set({ arquivadoEm: ctx.agora() })
     .where(and(eq(projetos.id, projetoId), isNull(projetos.arquivadoEm)));
 }
 
+/** Pessoas que o Administrador ainda pode vincular ao Projeto: não Administradores, não desativadas, ainda sem vínculo. */
+export async function listarVinculaveis(ctx: Contexto, ator: Usuario, projetoId: string) {
+  exigirAdministrador(ator);
+  if (!ehId(projetoId)) throw new NaoEncontrado("Projeto");
+  return ctx.db
+    .select({ id: usuarios.id, nome: usuarios.nome, papel: usuarios.papel })
+    .from(usuarios)
+    .where(
+      and(
+        ne(usuarios.papel, "administrador"),
+        eq(usuarios.ativo, true),
+        notInArray(
+          usuarios.id,
+          ctx.db
+            .select({ id: vinculos.usuarioId })
+            .from(vinculos)
+            .where(eq(vinculos.projetoId, projetoId)),
+        ),
+      ),
+    )
+    .orderBy(asc(usuarios.nome));
+}
+
 export async function vincularUsuario(ctx: Contexto, ator: Usuario, vinculo: Vinculo) {
   exigirAdministrador(ator);
+  if (!ehId(vinculo.projetoId)) throw new NaoEncontrado("Projeto");
+  if (!ehId(vinculo.usuarioId)) throw new NaoEncontrado("Usuário");
+
+  const [projeto] = await ctx.db
+    .select({ arquivadoEm: projetos.arquivadoEm })
+    .from(projetos)
+    .where(eq(projetos.id, vinculo.projetoId));
+  if (!projeto) throw new NaoEncontrado("Projeto");
+  if (projeto.arquivadoEm) throw new ErroDeNegocio("Este Projeto está arquivado.");
+
   const [usuario] = await ctx.db
-    .select({ papel: usuarios.papel })
+    .select({ papel: usuarios.papel, ativo: usuarios.ativo })
     .from(usuarios)
     .where(eq(usuarios.id, vinculo.usuarioId));
-  if (!usuario) throw new ErroDeNegocio("Usuário não encontrado.");
+  if (!usuario) throw new NaoEncontrado("Usuário");
+  if (!usuario.ativo) throw new ErroDeNegocio("Este usuário está desativado.");
   if (usuario.papel === "administrador") {
     throw new ErroDeNegocio("Administradores já têm acesso a todos os Projetos.");
   }
@@ -101,6 +140,7 @@ export async function vincularUsuario(ctx: Contexto, ator: Usuario, vinculo: Vin
 
 export async function desvincularUsuario(ctx: Contexto, ator: Usuario, vinculo: Vinculo) {
   exigirAdministrador(ator);
+  if (!ehId(vinculo.projetoId) || !ehId(vinculo.usuarioId)) return;
   await ctx.db
     .delete(vinculos)
     .where(

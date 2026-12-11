@@ -14,10 +14,12 @@ export function contextoDeTeste() {
   const db = criarDb(urlTeste);
   let instante = new Date(INICIO);
   const enviados: Mensagem[] = [];
+  let envioFalha = false;
 
   beforeEach(async () => {
     instante = new Date(INICIO);
     enviados.length = 0;
+    envioFalha = false;
     await db.execute(sql`
       DO $$ DECLARE t text; BEGIN
         FOR t IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' LOOP
@@ -33,6 +35,7 @@ export function contextoDeTeste() {
     agora: () => instante,
     correio: {
       async enviar(mensagem) {
+        if (envioFalha) throw new Error("SMTP fora do ar");
         enviados.push(mensagem);
       },
     },
@@ -42,6 +45,10 @@ export function contextoDeTeste() {
     ctx,
     /** E-mails enviados no teste atual, do mais antigo ao mais novo. */
     enviados,
+    /** Faz todo envio de e-mail falhar até o fim do teste. */
+    derrubarCorreio() {
+      envioFalha = true;
+    },
     avancarHoras(horas: number) {
       instante = new Date(instante.getTime() + horas * 60 * 60 * 1000);
     },

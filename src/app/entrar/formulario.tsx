@@ -1,10 +1,8 @@
 "use client";
 
 import { useActionState } from "react";
+import { botaoPrimario, campo, rotulo } from "@/componentes/estilos";
 import { acaoEntrar } from "./acoes";
-
-const campo =
-  "w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-neutral-900 outline-none focus-visible:border-neutral-900 focus-visible:ring-2 focus-visible:ring-neutral-900/20";
 
 export function FormularioDeLogin() {
   const [estado, acao, enviando] = useActionState(acaoEntrar, {
@@ -15,7 +13,7 @@ export function FormularioDeLogin() {
   return (
     <form action={acao} className="flex flex-col gap-4">
       <div className="flex flex-col gap-1.5">
-        <label htmlFor="email" className="text-sm font-medium">
+        <label htmlFor="email" className={rotulo}>
           E-mail
         </label>
         <input
@@ -31,7 +29,7 @@ export function FormularioDeLogin() {
         />
       </div>
       <div className="flex flex-col gap-1.5">
-        <label htmlFor="senha" className="text-sm font-medium">
+        <label htmlFor="senha" className={rotulo}>
           Senha
         </label>
         <input
@@ -49,7 +47,7 @@ export function FormularioDeLogin() {
       <button
         type="submit"
         disabled={enviando}
-        className="rounded-md bg-neutral-900 px-4 py-2 font-medium text-white hover:bg-neutral-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-900 disabled:opacity-60"
+        className={botaoPrimario}
       >
         {enviando ? "Entrando…" : "Entrar"}
       </button>

@@ -11,7 +11,7 @@ import {
   pedirRedefinicaoDeSenha,
 } from "./usuarios";
 
-const { ctx, enviados, avancarDias, avancarHoras } = contextoDeTeste();
+const { ctx, enviados, avancarDias, avancarHoras, derrubarCorreio } = contextoDeTeste();
 const { administrador, desenvolvedor, usuarioDeNegocio } = atores(ctx, enviados);
 
 const convite = { email: "nina@exemplo.com", nome: "Nina", papel: "negocio" } as const;
@@ -194,4 +194,40 @@ test("só o Administrador lista e desativa usuários", async () => {
   await expect(listarUsuarios(ctx, nina)).rejects.toThrow(AcessoNegado);
   await expect(desativarUsuario(ctx, davi, nina.id)).rejects.toThrow(AcessoNegado);
   await expect(desativarUsuario(ctx, nina, davi.id)).rejects.toThrow(AcessoNegado);
+});
+
+test("reenviar o convite com outro nome ou papel corrige os dados do convidado", async () => {
+  const admin = await administrador();
+  await convidarUsuario(ctx, admin, convite);
+
+  await convidarUsuario(ctx, admin, { ...convite, nome: "Nina Souza", papel: "desenvolvedor" });
+
+  expect(await listarUsuarios(ctx, admin)).toContainEqual(
+    expect.objectContaining({ nome: "Nina Souza", papel: "desenvolvedor", situacao: "convidado" }),
+  );
+});
+
+test("se o e-mail do convite falha, o Administrador é avisado e pode reenviar", async () => {
+  const admin = await administrador();
+  derrubarCorreio();
+
+  await expect(convidarUsuario(ctx, admin, convite)).rejects.toThrow(
+    "O convite foi registrado, mas o e-mail não pôde ser enviado. Use Reenviar convite.",
+  );
+  expect(await listarUsuarios(ctx, admin)).toContainEqual(
+    expect.objectContaining({ nome: "Nina", situacao: "convidado" }),
+  );
+});
+
+test("falha no e-mail de redefinição não aparece para quem pediu", async () => {
+  const nina = await usuarioDeNegocio("Nina");
+  derrubarCorreio();
+
+  await expect(pedirRedefinicaoDeSenha(ctx, { email: nina.email })).resolves.toBeUndefined();
+});
+
+test("desativar com um id malformado é recusado sem quebrar", async () => {
+  await expect(desativarUsuario(ctx, await administrador(), "nao-e-um-id")).rejects.toThrow(
+    "Usuário não encontrado.",
+  );
 });

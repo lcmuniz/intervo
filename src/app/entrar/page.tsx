@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { cartao } from "@/componentes/estilos";
 import { usuarioAtual } from "@/servidor/sessao";
 import { FormularioDeLogin } from "./formulario";
 
@@ -16,7 +17,7 @@ export default async function PaginaDeLogin({
 
   return (
     <main className="flex flex-1 items-center justify-center p-4">
-      <div className="w-full max-w-sm rounded-lg border border-neutral-200 bg-white p-6 shadow-sm">
+      <div className={`w-full max-w-sm ${cartao}`}>
         <h1 className="mb-6 text-xl font-semibold">Entrar no Intervo</h1>
         {senha === "definida" && (
           <p role="status" className="mb-4 text-sm text-green-800">

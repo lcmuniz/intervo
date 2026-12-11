@@ -6,6 +6,7 @@ A especificação deixou três escolhas em aberto para a primeira fatia. Decidim
 - **Autenticação: implementação própria, sem biblioteca.** Senhas com `scrypt` e sessões com token aleatório, ambos do `node:crypto`; o banco guarda apenas o hash do token. A sessão vive no banco e chega ao navegador em um cookie `httpOnly`.
 - **Testes de ponta a ponta: Playwright**, a instalar na fatia dos percursos de ponta a ponta.
 - Testes da camada de casos de uso: Vitest.
+- **Envio de e-mail: Nodemailer por SMTP**, atrás da interface `Correio`. Falar SMTP à mão não compensa, e SMTP não prende o sistema a um provedor.
 
 ## Considered Options
 

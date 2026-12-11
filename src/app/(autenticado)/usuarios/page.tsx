@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { AcessoNegado } from "@/casos-de-uso/contexto";
 import { listarUsuarios, type SituacaoDoUsuario } from "@/casos-de-uso/usuarios";
 import { Campo } from "@/componentes/campo";
 import { botaoSecundario, campo, cartao, rotulo } from "@/componentes/estilos";
@@ -20,8 +21,10 @@ const nomeDaSituacao: Record<SituacaoDoUsuario, string> = {
 
 export default async function PaginaDeUsuarios() {
   const ator = await exigirUsuario();
-  if (ator.papel !== "administrador") notFound();
-  const usuarios = await listarUsuarios(contexto(), ator);
+  const usuarios = await listarUsuarios(contexto(), ator).catch((erro) => {
+    if (erro instanceof AcessoNegado) notFound();
+    throw erro;
+  });
 
   return (
     <>

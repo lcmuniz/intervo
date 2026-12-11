@@ -6,6 +6,10 @@ import type { Correio } from "@/casos-de-uso/contexto";
 export function criarCorreio(): Correio {
   const url = process.env.SMTP_URL;
   if (!url) {
+    // o texto impresso contém links de senha: nunca em produção
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("SMTP_URL não definida. Em produção o envio de e-mail é obrigatório.");
+    }
     return {
       async enviar({ para, assunto, texto }) {
         console.log(`\n[e-mail não enviado: SMTP_URL ausente]\nPara: ${para}\nAssunto: ${assunto}\n\n${texto}\n`);

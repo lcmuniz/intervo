@@ -7,6 +7,7 @@ import {
   criarProjeto,
   desvincularUsuario,
   listarProjetos,
+  listarVinculaveis,
   obterProjeto,
   vincularUsuario,
 } from "./projetos";
@@ -159,4 +160,54 @@ test("só o Administrador cria, arquiva, vincula e desvincula", async () => {
     await expect(vincularUsuario(ctx, ator, vinculo)).rejects.toThrow(AcessoNegado);
     await expect(desvincularUsuario(ctx, ator, vinculo)).rejects.toThrow(AcessoNegado);
   }
+});
+
+test("as pessoas que podem ser vinculadas excluem Administradores, desativados e quem já está no Projeto", async () => {
+  const admin = await administrador();
+  const davi = await desenvolvedor("Davi");
+  const nina = await usuarioDeNegocio("Nina");
+  const bia = await usuarioDeNegocio("Bia");
+  const portal = await criarProjeto(ctx, admin, { nome: "Portal", descricao: "" });
+  await vincularUsuario(ctx, admin, { usuarioId: nina.id, projetoId: portal.id });
+  await desativarUsuario(ctx, admin, bia.id);
+
+  expect(await listarVinculaveis(ctx, admin, portal.id)).toEqual([
+    { id: davi.id, nome: "Davi", papel: "desenvolvedor" },
+  ]);
+  await expect(listarVinculaveis(ctx, davi, portal.id)).rejects.toThrow(AcessoNegado);
+});
+
+test("não se vincula usuário desativado nem a Projeto arquivado", async () => {
+  const admin = await administrador();
+  const nina = await usuarioDeNegocio("Nina");
+  const bia = await usuarioDeNegocio("Bia");
+  const portal = await criarProjeto(ctx, admin, { nome: "Portal", descricao: "" });
+  const folha = await criarProjeto(ctx, admin, { nome: "Folha", descricao: "" });
+  await desativarUsuario(ctx, admin, bia.id);
+  await arquivarProjeto(ctx, admin, folha.id);
+
+  await expect(
+    vincularUsuario(ctx, admin, { usuarioId: bia.id, projetoId: portal.id }),
+  ).rejects.toThrow("Este usuário está desativado.");
+  await expect(
+    vincularUsuario(ctx, admin, { usuarioId: nina.id, projetoId: folha.id }),
+  ).rejects.toThrow("Este Projeto está arquivado.");
+});
+
+test("ids malformados ou inexistentes são recusados sem quebrar", async () => {
+  const admin = await administrador();
+  const nina = await usuarioDeNegocio("Nina");
+  const portal = await criarProjeto(ctx, admin, { nome: "Portal", descricao: "" });
+  const inexistente = "00000000-0000-4000-8000-000000000000";
+
+  await expect(arquivarProjeto(ctx, admin, "x")).rejects.toThrow("Projeto não encontrado.");
+  await expect(
+    vincularUsuario(ctx, admin, { usuarioId: nina.id, projetoId: inexistente }),
+  ).rejects.toThrow("Projeto não encontrado.");
+  await expect(
+    vincularUsuario(ctx, admin, { usuarioId: "x", projetoId: portal.id }),
+  ).rejects.toThrow("Usuário não encontrado.");
+  await expect(
+    vincularUsuario(ctx, admin, { usuarioId: inexistente, projetoId: portal.id }),
+  ).rejects.toThrow("Usuário não encontrado.");
 });
