@@ -1,10 +1,11 @@
 import { acaoSair } from "@/app/entrar/acoes";
+import type { Papel } from "@/db/esquema";
 import { exigirUsuario } from "@/servidor/sessao";
 
-const nomeDoPapel = {
+const nomeDoPapel: Record<Papel, string> = {
   administrador: "Administrador",
   desenvolvedor: "Desenvolvedor",
-  negocio: "Negócio",
+  negocio: "Usuário de negócio",
 };
 
 export default async function LayoutAutenticado({

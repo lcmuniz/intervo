@@ -91,3 +91,13 @@ test("garantir o Administrador inicial de novo não troca a senha de quem já ex
     entrar(ctx, { email: admin.email, senha: admin.senha }),
   ).resolves.toBeDefined();
 });
+
+test("entrar de novo não derruba uma sessão ainda válida", async () => {
+  await garantirAdministradorInicial(ctx, admin);
+  const primeira = await entrar(ctx, { email: admin.email, senha: admin.senha });
+
+  avancarDias(1);
+  await entrar(ctx, { email: admin.email, senha: admin.senha });
+
+  expect(await usuarioDaSessao(ctx, primeira.token)).not.toBeNull();
+});

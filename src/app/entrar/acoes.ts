@@ -1,10 +1,9 @@
 "use server";
 
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { CredenciaisInvalidas, entrar, sair } from "@/casos-de-uso/acesso";
+import { CredenciaisInvalidas, entrar } from "@/casos-de-uso/acesso";
 import { contexto } from "@/servidor/contexto";
-import { COOKIE_DA_SESSAO } from "@/servidor/sessao";
+import { encerrarSessao, iniciarSessao } from "@/servidor/sessao";
 
 export type EstadoDoLogin = { erro: string; email: string };
 
@@ -26,20 +25,11 @@ export async function acaoEntrar(
     throw erro;
   }
 
-  (await cookies()).set(COOKIE_DA_SESSAO, sessao.token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    expires: sessao.expiraEm,
-  });
+  await iniciarSessao(sessao);
   redirect("/");
 }
 
 export async function acaoSair() {
-  const guardados = await cookies();
-  const token = guardados.get(COOKIE_DA_SESSAO)?.value;
-  if (token) await sair(contexto(), token);
-  guardados.delete(COOKIE_DA_SESSAO);
+  await encerrarSessao();
   redirect("/entrar");
 }

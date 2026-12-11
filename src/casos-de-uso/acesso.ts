@@ -5,8 +5,8 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { promisify } from "node:util";
-import { and, eq, gt } from "drizzle-orm";
-import { sessoes, usuarios } from "@/db/esquema";
+import { and, eq, gt, lte } from "drizzle-orm";
+import { type Papel, sessoes, usuarios } from "@/db/esquema";
 import type { Contexto } from "./contexto";
 
 const scryptAsync = promisify(scrypt);
@@ -16,7 +16,7 @@ export type Usuario = {
   id: string;
   email: string;
   nome: string;
-  papel: "administrador" | "desenvolvedor" | "negocio";
+  papel: Papel;
 };
 
 /** E-mail desconhecido e senha errada dão o mesmo erro, para não revelar quem tem conta. */
@@ -77,6 +77,13 @@ export async function entrar(
     usuario?.senhaHash ?? (await hashDeMentira),
   );
   if (!usuario || !confere) throw new CredenciaisInvalidas();
+
+  // aproveita o login para limpar as sessões vencidas deste usuário
+  await ctx.db
+    .delete(sessoes)
+    .where(
+      and(eq(sessoes.usuarioId, usuario.id), lte(sessoes.expiraEm, ctx.agora())),
+    );
 
   const token = randomBytes(32).toString("base64url");
   const expiraEm = new Date(ctx.agora().getTime() + DURACAO_DA_SESSAO_MS);

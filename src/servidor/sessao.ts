@@ -2,10 +2,27 @@ import "server-only";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { usuarioDaSessao } from "@/casos-de-uso/acesso";
+import { sair, usuarioDaSessao } from "@/casos-de-uso/acesso";
 import { contexto } from "./contexto";
 
-export const COOKIE_DA_SESSAO = "intervo_sessao";
+const COOKIE_DA_SESSAO = "intervo_sessao";
+
+export async function iniciarSessao(sessao: { token: string; expiraEm: Date }) {
+  (await cookies()).set(COOKIE_DA_SESSAO, sessao.token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    expires: sessao.expiraEm,
+  });
+}
+
+export async function encerrarSessao() {
+  const cookiesDaRequisicao = await cookies();
+  const token = cookiesDaRequisicao.get(COOKIE_DA_SESSAO)?.value;
+  if (token) await sair(contexto(), token);
+  cookiesDaRequisicao.delete(COOKIE_DA_SESSAO);
+}
 
 /** Usuário da requisição atual, ou null. Consulta o banco uma vez por requisição. */
 export const usuarioAtual = cache(async () => {

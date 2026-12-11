@@ -6,6 +6,8 @@ export const papel = pgEnum("papel", [
   "negocio",
 ]);
 
+export type Papel = (typeof papel.enumValues)[number];
+
 export const usuarios = pgTable("usuarios", {
   id: uuid().primaryKey().defaultRandom(),
   email: text().notNull().unique(),
