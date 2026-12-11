@@ -114,7 +114,8 @@ export default async function PaginaDeSprints({ params }: { params: Promise<{ id
                           {item.chamado && ` · Chamado: ${item.chamado.titulo}`}
                         </p>
                       </div>
-                      {aberta && (
+                      {/* Item Concluído não muda de Sprint */}
+                      {aberta && item.status !== "concluido" && (
                         <Formulario
                           acao={acaoMoverParaSprint}
                           enviar="Devolver ao Backlog"

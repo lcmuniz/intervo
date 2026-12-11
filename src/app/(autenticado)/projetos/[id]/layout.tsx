@@ -25,6 +25,7 @@ export default async function LayoutDoProjeto({
       <Abas
         abas={[
           { titulo: "Chamados", href: `/projetos/${projeto.id}`, raiz: true },
+          { titulo: "Progresso", href: `/projetos/${projeto.id}/progresso` },
           // Backlog e Itens são do Time; as páginas recusam quem chegar pelo endereço
           ...(ehDoTime(usuario.papel)
             ? [
