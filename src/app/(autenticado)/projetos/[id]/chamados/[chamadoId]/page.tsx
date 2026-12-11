@@ -15,8 +15,10 @@ import { carregarChamado, type ParametrosDoChamado } from "./carregar";
 export const metadata: Metadata = { title: "Chamado" };
 
 function descricaoDoEvento(evento: EventoDaLinhaDoTempo) {
-  if (evento.tipo === "item_vinculado") return `Item vinculado: ${evento.item}`;
-  if (evento.tipo === "item_desvinculado") return `Item desvinculado: ${evento.item}`;
+  // eventos antigos de vínculo podem não ter o título gravado
+  const item = evento.item ? `: ${evento.item}` : "";
+  if (evento.tipo === "item_vinculado") return `Item vinculado${item}`;
+  if (evento.tipo === "item_desvinculado") return `Item desvinculado${item}`;
   if (!evento.statusNovo) return "";
   return evento.statusAnterior
     ? `De ${nomeDoStatus[evento.statusAnterior]} para ${nomeDoStatus[evento.statusNovo]}`
@@ -163,7 +165,7 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
           <h2 id="itens" className="text-lg font-semibold">
             Itens
           </h2>
-          {ehDoTime(usuario.papel) && chamado.status === "em_analise" && !projeto.arquivado && (
+          {chamado.podeReceberItens && (
             <Link href={`${base}/itens/novo?chamado=${chamado.id}`} className={botaoSecundario}>
               Criar Item
             </Link>

@@ -22,8 +22,8 @@ function dadosDo(formulario: FormData) {
     descricao: texto(formulario, "descricao"),
     tipo: texto(formulario, "tipo") as TipoDeItem,
     responsavelId: texto(formulario, "responsavelId"),
-    // texto que não é número vira NaN, que o caso de uso recusa
-    pontos: pontos === "" ? null : Number(pontos),
+    // só dígitos: Number() aceitaria "1e2" e "0x10". O resto vira NaN, que o caso de uso recusa
+    pontos: pontos === "" ? null : /^\d+$/.test(pontos) ? Number(pontos) : NaN,
     chamadoId: texto(formulario, "chamadoId"),
   };
 }
@@ -62,12 +62,13 @@ export async function acaoCancelarItem(_: EstadoDaAcao, formulario: FormData) {
 
 export async function acaoMoverItem(_: EstadoDaAcao, formulario: FormData) {
   const ator = await exigirUsuario();
-  const movimento = texto(formulario, "movimento");
-  if (movimento !== "cima" && movimento !== "baixo" && movimento !== "topo") {
-    return { erro: "Movimento inválido." };
-  }
   const estado = await executar(() =>
-    moverItemNoBacklog(contexto(), ator, texto(formulario, "itemId"), movimento satisfies Movimento),
+    moverItemNoBacklog(
+      contexto(),
+      ator,
+      texto(formulario, "itemId"),
+      texto(formulario, "movimento") as Movimento,
+    ),
   );
   revalidatePath("/", "layout");
   return estado;

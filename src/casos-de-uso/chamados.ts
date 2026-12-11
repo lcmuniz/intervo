@@ -10,7 +10,7 @@ import {
   type Urgencia,
   usuarios,
 } from "@/db/esquema";
-import type { Usuario } from "./acesso";
+import { ehDoTime, type Usuario } from "./acesso";
 import { AcessoNegado, type Contexto, ehId, ErroDeNegocio } from "./contexto";
 import { exigirAcessoAoProjeto } from "./projetos";
 
@@ -120,9 +120,18 @@ export async function registrarVinculoComItem(
   conexao: Conexao,
   ctx: Contexto,
   autor: Usuario,
-  vinculo: { chamadoId: string; itemId: string; tipo: "item_vinculado" | "item_desvinculado" },
+  vinculo: {
+    chamadoId: string;
+    itemId: string;
+    tipo: "item_vinculado" | "item_desvinculado";
+    /** Gravado no evento: depois de desvinculado, o Item deixa de ser assunto do negócio, e o que ele virar não aparece aqui. */
+    tituloDoItem: string;
+  },
 ) {
-  await conexao.insert(eventosDoChamado).values({ ...vinculo, autorId: autor.id, em: ctx.agora() });
+  const { tituloDoItem, ...evento } = vinculo;
+  await conexao
+    .insert(eventosDoChamado)
+    .values({ ...evento, detalhe: tituloDoItem, autorId: autor.id, em: ctx.agora() });
 }
 
 /** Triagem é do Administrador, sobre Chamado Aberto de Projeto que não foi arquivado. */
@@ -151,11 +160,9 @@ export async function obterChamado(ctx: Contexto, ator: Usuario, chamadoId: stri
       statusAnterior: eventosDoChamado.statusAnterior,
       statusNovo: eventosDoChamado.statusNovo,
       detalhe: eventosDoChamado.detalhe,
-      item: itens.titulo,
     })
     .from(eventosDoChamado)
     .innerJoin(usuarios, eq(usuarios.id, eventosDoChamado.autorId))
-    .leftJoin(itens, eq(itens.id, eventosDoChamado.itemId))
     .where(eq(eventosDoChamado.chamadoId, chamado.id))
     .orderBy(asc(eventosDoChamado.sequencia));
   // título e status são o que o negócio vê de um Item; o detalhe fica com o Time
@@ -183,14 +190,19 @@ export async function obterChamado(ctx: Contexto, ator: Usuario, chamadoId: stri
       chamado.situacao === "recusado"
         ? { motivo: chamado.motivoDaRecusa ?? "", duplicadoDe: original ?? null }
         : null,
-    // as colunas de status são texto livre, mas só registrarMudancaDeStatus grava nelas
-    linhaDoTempo: linhaDoTempo as EventoDaLinhaDoTempo[],
+    // as colunas de status são texto livre, mas só registrarMudancaDeStatus grava nelas.
+    // Nos eventos de vínculo, `detalhe` guarda o título que o Item tinha naquele momento.
+    linhaDoTempo: linhaDoTempo.map(({ detalhe, ...evento }) =>
+      evento.tipo === "status" ? { ...evento, detalhe, item: null } : { ...evento, detalhe: null, item: detalhe },
+    ) as EventoDaLinhaDoTempo[],
     itens: itensDoChamado.map(({ canceladoEm, ...item }) => ({
       ...item,
       cancelado: canceladoEm !== null,
     })),
     podeEditar: podeEditar(ator, chamado),
     podeTriar: podeTriar(ator, chamado),
+    podeReceberItens:
+      ehDoTime(ator.papel) && chamado.situacao === "em_analise" && !chamado.projetoArquivado,
   };
 }
 

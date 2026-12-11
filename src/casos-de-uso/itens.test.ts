@@ -13,7 +13,7 @@ import {
   moverItemNoBacklog,
   obterItem,
 } from "./itens";
-import { criarProjeto, vincularUsuario } from "./projetos";
+import { arquivarProjeto, criarProjeto, vincularUsuario } from "./projetos";
 import { aceitarChamado, recusarChamado } from "./triagem";
 
 const { ctx, enviados } = contextoDeTeste();
@@ -336,4 +336,59 @@ test("editar um Item sem trocar de Chamado não acrescenta nada à Linha do temp
   await editarItem(ctx, davi, id, { ...item, titulo: "Outro título", chamadoId });
 
   expect((await obterChamado(ctx, nina, chamadoId)).linhaDoTempo).toHaveLength(antes.length);
+});
+
+test("depois de desvinculado, o que o Item virar não chega ao negócio pela Linha do tempo", async () => {
+  const nina = await usuarioDeNegocio("Nina");
+  const davi = await desenvolvedor("Davi");
+  const projeto = await projetoCom("Portal", nina, davi);
+  const chamadoId = await chamadoDe(nina, projeto.id);
+  const { id } = await criarItem(ctx, davi, { projetoId: projeto.id, chamadoId, ...item });
+
+  await editarItem(ctx, davi, id, { ...item, chamadoId: null });
+  await editarItem(ctx, davi, id, { ...item, titulo: "Segredo do Time", chamadoId: null });
+
+  const visto = JSON.stringify(await obterChamado(ctx, nina, chamadoId));
+  expect(visto).not.toContain("Segredo do Time");
+  expect(visto).toContain("Corrigir emissão");
+});
+
+test("Itens de Projeto arquivado não são criados, editados, cancelados nem movidos", async () => {
+  const admin = await administrador();
+  const projeto = await projetoCom("Portal");
+  const { id } = await criarItem(ctx, admin, { projetoId: projeto.id, ...item });
+  await arquivarProjeto(ctx, admin, projeto.id);
+  const arquivado = "Este Projeto está arquivado.";
+
+  await expect(criarItem(ctx, admin, { projetoId: projeto.id, ...item })).rejects.toThrow(arquivado);
+  await expect(editarItem(ctx, admin, id, { ...item, titulo: "Outro" })).rejects.toThrow(arquivado);
+  await expect(cancelarItem(ctx, admin, id)).rejects.toThrow(arquivado);
+  await expect(moverItemNoBacklog(ctx, admin, id, "topo")).rejects.toThrow(arquivado);
+  expect(await obterItem(ctx, admin, id)).toMatchObject({ titulo: "Corrigir emissão", cancelado: false });
+});
+
+test("Itens criados ao mesmo tempo ficam em posições distintas do Backlog", async () => {
+  const admin = await administrador();
+  const projeto = await projetoCom("Portal");
+
+  const criados = await Promise.all(
+    ["A", "B", "C", "D"].map((titulo) => criarItem(ctx, admin, { projetoId: projeto.id, ...item, titulo })),
+  );
+  // se dois tivessem a mesma Ordem, mover um deles para cima não trocaria de lugar com o outro
+  const ultimo = (await listarBacklog(ctx, admin, projeto.id)).at(-1)!;
+  await moverItemNoBacklog(ctx, admin, ultimo.id, "cima");
+  await moverItemNoBacklog(ctx, admin, ultimo.id, "cima");
+  await moverItemNoBacklog(ctx, admin, ultimo.id, "cima");
+
+  expect(criados).toHaveLength(4);
+  expect((await listarBacklog(ctx, admin, projeto.id))[0].id).toBe(ultimo.id);
+});
+
+test("movimento inválido é recusado", async () => {
+  const admin = await administrador();
+  const projeto = await projetoCom("Portal");
+  const { id } = await criarItem(ctx, admin, { projetoId: projeto.id, ...item });
+
+  // @ts-expect-error valor inválido de propósito, como chegaria de um formulário adulterado
+  await expect(moverItemNoBacklog(ctx, admin, id, "lado")).rejects.toThrow("Movimento inválido.");
 });
