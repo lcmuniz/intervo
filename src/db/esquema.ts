@@ -133,3 +133,23 @@ export const eventosDoChamado = pgTable(
   },
   (t) => [index("eventos_do_chamado_chamado_sequencia").on(t.chamadoId, t.sequencia)],
 );
+
+export const comentarios = pgTable(
+  "comentarios",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    // ordem de gravação: desempata comentários do mesmo instante
+    sequencia: serial().notNull(),
+    chamadoId: uuid("chamado_id")
+      .notNull()
+      .references(() => chamados.id),
+    autorId: uuid("autor_id")
+      .notNull()
+      .references(() => usuarios.id),
+    texto: text().notNull(),
+    /** Comentário interno: só o Time vê. */
+    interno: boolean().notNull().default(false),
+    criadoEm: instante("criado_em").notNull(),
+  },
+  (t) => [index("comentarios_chamado_sequencia").on(t.chamadoId, t.sequencia)],
+);

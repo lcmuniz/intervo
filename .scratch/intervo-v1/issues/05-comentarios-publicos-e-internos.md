@@ -6,12 +6,12 @@ Especificação: `.scratch/intervo-v1/spec.md` (histórias 25, 29 a 33).
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Usuário de negócio publica Comentário público em qualquer Chamado do seu Projeto
-- [ ] Membro do Time publica Comentário público ou Comentário interno; o padrão é público, e o interno exige marcação explícita
-- [ ] Usuário de negócio não consegue criar Comentário interno, mesmo forçando a requisição
-- [ ] Nenhuma leitura feita por um Usuário de negócio devolve Comentário interno, nem contagem que o denuncie; testes cobrem isso na camada de casos de uso
-- [ ] Comentários aparecem na página do Chamado em ordem cronológica, com autor e data; os internos ficam visualmente distintos para o Time
-- [ ] Comentar não altera o status do Chamado
-- [ ] Quem não está vinculado ao Projeto não comenta nem lê comentários
+- [x] Usuário de negócio publica Comentário público em qualquer Chamado do seu Projeto
+- [x] Membro do Time publica Comentário público ou Comentário interno; o padrão é público, e o interno exige marcação explícita
+- [x] Usuário de negócio não consegue criar Comentário interno, mesmo forçando a requisição
+- [x] Nenhuma leitura feita por um Usuário de negócio devolve Comentário interno, nem contagem que o denuncie; testes cobrem isso na camada de casos de uso
+- [x] Comentários aparecem na página do Chamado em ordem cronológica, com autor e data; os internos ficam visualmente distintos para o Time
+- [x] Comentar não altera o status do Chamado
+- [x] Quem não está vinculado ao Projeto não comenta nem lê comentários

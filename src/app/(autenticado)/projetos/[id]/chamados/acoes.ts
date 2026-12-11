@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { abrirChamado, editarChamado } from "@/casos-de-uso/chamados";
+import { comentar } from "@/casos-de-uso/comentarios";
 import { aceitarChamado, recusarChamado } from "@/casos-de-uso/triagem";
 import type { TipoDeChamado, Urgencia } from "@/db/esquema";
 import { type EstadoDaAcao, executar, texto } from "@/servidor/acao";
@@ -57,6 +58,21 @@ export async function acaoRecusarChamado(_: EstadoDaAcao, formulario: FormData) 
       motivo: texto(formulario, "motivo"),
       duplicadoDeId: texto(formulario, "duplicadoDeId"),
     }),
+  );
+  revalidatePath("/", "layout");
+  return estado;
+}
+
+export async function acaoComentar(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  const estado = await executar(
+    () =>
+      comentar(contexto(), ator, texto(formulario, "chamadoId"), {
+        texto: texto(formulario, "texto"),
+        // caixa desmarcada não vem no formulário: o padrão é público
+        interno: formulario.get("interno") === "sim",
+      }),
+    "Comentário publicado.",
   );
   revalidatePath("/", "layout");
   return estado;

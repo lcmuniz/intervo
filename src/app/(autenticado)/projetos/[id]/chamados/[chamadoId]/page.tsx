@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { listarChamados } from "@/casos-de-uso/chamados";
+import { listarComentarios, TAMANHO_MAXIMO_DO_COMENTARIO } from "@/casos-de-uso/comentarios";
 import { TAMANHO_MAXIMO_DO_MOTIVO } from "@/casos-de-uso/triagem";
 import { dataEHora, nomeDaUrgencia, nomeDoStatus, nomeDoTipo } from "@/componentes/chamados";
-import { botaoSecundario, campo, cartao, rotulo } from "@/componentes/estilos";
+import { botaoPrimario, botaoSecundario, campo, cartao, rotulo } from "@/componentes/estilos";
 import { Formulario } from "@/componentes/formulario";
 import { contexto } from "@/servidor/contexto";
-import { acaoAceitarChamado, acaoRecusarChamado } from "../acoes";
+import { acaoAceitarChamado, acaoComentar, acaoRecusarChamado } from "../acoes";
 import { carregarChamado, type ParametrosDoChamado } from "./carregar";
 
 export const metadata: Metadata = { title: "Chamado" };
@@ -14,6 +15,8 @@ export const metadata: Metadata = { title: "Chamado" };
 export default async function PaginaDoChamado(props: ParametrosDoChamado) {
   const { usuario, projeto, chamado } = await carregarChamado(props);
   const base = `/projetos/${projeto.id}`;
+  const comentarios = await listarComentarios(contexto(), usuario, chamado.id);
+  const ehDoTime = usuario.papel !== "negocio";
   const outrosChamados = chamado.podeTriar
     ? (await listarChamados(contexto(), usuario, projeto.id)).filter((c) => c.id !== chamado.id)
     : [];
@@ -144,6 +147,65 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
           </div>
         </section>
       )}
+
+      <section aria-labelledby="comentarios" className={cartao}>
+        <h2 id="comentarios" className="text-lg font-semibold">
+          Comentários
+        </h2>
+        {comentarios.length === 0 ? (
+          <p className="mt-2 text-neutral-600">Nenhum comentário ainda.</p>
+        ) : (
+          <ol className="mt-3 flex flex-col gap-3">
+            {comentarios.map((comentario) => (
+              <li
+                key={comentario.id}
+                className={`rounded-md border p-3 ${
+                  comentario.interno
+                    ? "border-amber-300 bg-amber-50"
+                    : "border-neutral-200 bg-neutral-50"
+                }`}
+              >
+                <p className="text-sm">
+                  <span className="font-medium">{comentario.autor}</span>
+                  {comentario.doTime && <span className="text-neutral-600"> (Time)</span>}{" "}
+                  <span className="text-neutral-600">em {dataEHora(comentario.criadoEm)}</span>
+                  {comentario.interno && (
+                    <span className="ml-2 rounded bg-amber-200 px-1.5 py-0.5 text-xs font-medium text-amber-950">
+                      Interno: só o Time vê
+                    </span>
+                  )}
+                </p>
+                <p className="mt-1 whitespace-pre-wrap">{comentario.texto}</p>
+              </li>
+            ))}
+          </ol>
+        )}
+
+        <div className="mt-5 border-t border-neutral-200 pt-4">
+          <Formulario acao={acaoComentar} enviar="Comentar" classeDoBotao={`${botaoPrimario} self-start`}>
+            <input type="hidden" name="chamadoId" value={chamado.id} />
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="texto" className={rotulo}>
+                Novo comentário
+              </label>
+              <textarea
+                id="texto"
+                name="texto"
+                rows={3}
+                required
+                maxLength={TAMANHO_MAXIMO_DO_COMENTARIO}
+                className={campo}
+              />
+            </div>
+            {ehDoTime && (
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" name="interno" value="sim" />
+                Comentário interno (só o Time vê)
+              </label>
+            )}
+          </Formulario>
+        </div>
+      </section>
 
       <section aria-labelledby="linha-do-tempo" className={cartao}>
         <h2 id="linha-do-tempo" className="text-lg font-semibold">
