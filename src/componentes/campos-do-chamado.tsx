@@ -1,4 +1,8 @@
-import { tipoDeChamado, type TipoDeChamado, urgencia, type Urgencia } from "@/db/esquema";
+import {
+  TAMANHO_MAXIMO_DA_DESCRICAO,
+  TAMANHO_MAXIMO_DO_TITULO,
+} from "@/casos-de-uso/chamados";
+import { tipoDeChamado, urgencia, type Urgencia } from "@/db/esquema";
 import { Campo } from "./campo";
 import { nomeDaUrgencia, nomeDoTipo } from "./chamados";
 import { campo, rotulo } from "./estilos";
@@ -31,17 +35,17 @@ function Opcoes<T extends string>({
   );
 }
 
-/** Campos que o Solicitante preenche. Sem `tipo`, o tipo não é oferecido (edição). */
+/** Campos que o Solicitante preenche. O tipo só é oferecido na abertura (`comTipo`). */
 export function CamposDoChamado({
   inicial,
   comTipo = false,
 }: {
-  inicial?: { titulo: string; descricao: string; urgencia: Urgencia; tipo?: TipoDeChamado };
+  inicial?: { titulo: string; descricao: string; urgencia: Urgencia };
   comTipo?: boolean;
 }) {
   return (
     <>
-      <Campo nome="titulo" titulo="Título" required maxLength={200} defaultValue={inicial?.titulo} />
+      <Campo nome="titulo" titulo="Título" required maxLength={TAMANHO_MAXIMO_DO_TITULO} defaultValue={inicial?.titulo} />
       <div className="flex flex-col gap-1.5">
         <label htmlFor="descricao" className={rotulo}>
           Descrição
@@ -51,6 +55,7 @@ export function CamposDoChamado({
           name="descricao"
           rows={8}
           required
+          maxLength={TAMANHO_MAXIMO_DA_DESCRICAO}
           defaultValue={inicial?.descricao}
           aria-describedby="dica-da-descricao"
           className={campo}

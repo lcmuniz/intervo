@@ -1,17 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { listarChamados, type StatusDoChamado } from "@/casos-de-uso/chamados";
+import { listarChamados } from "@/casos-de-uso/chamados";
 import { dataEHora, nomeDaUrgencia, nomeDoStatus, nomeDoTipo } from "@/componentes/chamados";
 import { botaoPrimario, botaoSecundario, campo, cartao, rotulo } from "@/componentes/estilos";
-import { tipoDeChamado, type TipoDeChamado } from "@/db/esquema";
+import { tipoDeChamado } from "@/db/esquema";
 import { contexto } from "@/servidor/contexto";
 import { carregarProjeto } from "@/servidor/projeto";
 
 export const metadata: Metadata = { title: "Chamados" };
-
-/** Aceita do endereço só valores que existem; qualquer outra coisa vira "sem filtro". */
-const umDe = <T extends string>(valor: unknown, validos: Record<T, string>) =>
-  typeof valor === "string" && valor in validos ? (valor as T) : undefined;
 
 export default async function PaginaDeChamados({
   params,
@@ -22,10 +18,12 @@ export default async function PaginaDeChamados({
 }) {
   const { usuario, projeto } = await carregarProjeto((await params).id);
   const consulta = await searchParams;
+  // um parâmetro repetido no endereço chega como lista; só texto simples interessa
+  const texto = (valor: unknown) => (typeof valor === "string" ? valor : "");
   const filtro = {
-    status: umDe<StatusDoChamado>(consulta.status, nomeDoStatus),
-    tipo: umDe<TipoDeChamado>(consulta.tipo, nomeDoTipo),
-    busca: typeof consulta.busca === "string" ? consulta.busca : "",
+    status: texto(consulta.status),
+    tipo: texto(consulta.tipo),
+    busca: texto(consulta.busca),
   };
   const chamados = await listarChamados(contexto(), usuario, projeto.id, filtro);
   const filtrando = Boolean(filtro.status || filtro.tipo || filtro.busca.trim());
@@ -60,7 +58,7 @@ export default async function PaginaDeChamados({
           <label htmlFor="status" className={rotulo}>
             Status
           </label>
-          <select id="status" name="status" defaultValue={filtro.status ?? ""} className={campo}>
+          <select id="status" name="status" defaultValue={filtro.status} className={campo}>
             <option value="">Todos</option>
             {Object.entries(nomeDoStatus).map(([valor, nome]) => (
               <option key={valor} value={valor}>
@@ -73,7 +71,7 @@ export default async function PaginaDeChamados({
           <label htmlFor="tipo" className={rotulo}>
             Tipo
           </label>
-          <select id="tipo" name="tipo" defaultValue={filtro.tipo ?? ""} className={campo}>
+          <select id="tipo" name="tipo" defaultValue={filtro.tipo} className={campo}>
             <option value="">Todos</option>
             {tipoDeChamado.enumValues.map((valor) => (
               <option key={valor} value={valor}>

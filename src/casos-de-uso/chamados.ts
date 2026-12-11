@@ -11,7 +11,9 @@ import type { Usuario } from "./acesso";
 import { AcessoNegado, type Contexto, ehId, ErroDeNegocio } from "./contexto";
 import { exigirAcessoAoProjeto } from "./projetos";
 
-const TAMANHO_MAXIMO_DO_TITULO = 200;
+export const TAMANHO_MAXIMO_DO_TITULO = 200;
+export const TAMANHO_MAXIMO_DA_DESCRICAO = 20_000;
+const TAMANHO_MAXIMO_DA_BUSCA = 200;
 
 // Por enquanto o Status do chamado é só a parte manual; os derivados dos Itens chegam com as Sprints (ADR 0001).
 export type StatusDoChamado = (typeof chamados.situacao.enumValues)[number];
@@ -29,6 +31,11 @@ function validarConteudo(dados: Conteudo): Conteudo {
     );
   }
   if (!descricao) throw new ErroDeNegocio("Informe a descrição.");
+  if (descricao.length > TAMANHO_MAXIMO_DA_DESCRICAO) {
+    throw new ErroDeNegocio(
+      `A descrição pode ter no máximo ${TAMANHO_MAXIMO_DA_DESCRICAO} caracteres.`,
+    );
+  }
   if (!urgencia.enumValues.includes(dados.urgencia)) {
     throw new ErroDeNegocio("Escolha a Urgência.");
   }
@@ -101,21 +108,23 @@ export async function editarChamado(
 ) {
   const chamado = await exigirAcessoAoChamado(ctx, ator, chamadoId);
   if (chamado.solicitanteId !== ator.id) throw new AcessoNegado();
-  if (chamado.situacao !== "aberto") {
+  const conteudo = validarConteudo(dados);
+  // a condição vai no próprio UPDATE: a Triagem pode acontecer entre a leitura e a gravação
+  const gravados = await ctx.db
+    .update(chamados)
+    .set(conteudo)
+    .where(and(eq(chamados.id, chamadoId), eq(chamados.situacao, "aberto")))
+    .returning({ id: chamados.id });
+  if (!gravados.length) {
     throw new ErroDeNegocio("Este Chamado já passou pela Triagem e não pode mais ser editado.");
   }
-  await ctx.db
-    .update(chamados)
-    .set(validarConteudo(dados))
-    // repete a condição no banco: a Triagem pode acontecer entre a leitura e a gravação
-    .where(and(eq(chamados.id, chamadoId), eq(chamados.situacao, "aberto")));
 }
 
-export type FiltroDeChamados = {
-  status?: StatusDoChamado;
-  tipo?: TipoDeChamado;
-  busca?: string;
-};
+/** Vem do endereço da página: valores que não existem são ignorados, não recusados. */
+export type FiltroDeChamados = { status?: string; tipo?: string; busca?: string };
+
+const umDe = <T extends string>(validos: readonly T[], valor: string | undefined) =>
+  validos.find((valido) => valido === valor);
 
 /** Todos os Chamados do Projeto, de qualquer Solicitante, do mais novo ao mais antigo. */
 export async function listarChamados(
@@ -125,7 +134,9 @@ export async function listarChamados(
   filtro: FiltroDeChamados = {},
 ) {
   await exigirAcessoAoProjeto(ctx, ator, projetoId);
-  const busca = filtro.busca?.trim();
+  const status = umDe(chamados.situacao.enumValues, filtro.status);
+  const tipo = umDe(tipoDeChamado.enumValues, filtro.tipo);
+  const busca = filtro.busca?.trim().slice(0, TAMANHO_MAXIMO_DA_BUSCA);
   // % e _ digitados pelo usuário são texto, não curingas
   const padrao = busca && `%${busca.replace(/[\\%_]/g, "\\$&")}%`;
 
@@ -144,8 +155,8 @@ export async function listarChamados(
     .where(
       and(
         eq(chamados.projetoId, projetoId),
-        filtro.status && eq(chamados.situacao, filtro.status),
-        filtro.tipo && eq(chamados.tipo, filtro.tipo),
+        status && eq(chamados.situacao, status),
+        tipo && eq(chamados.tipo, tipo),
         padrao ? or(ilike(chamados.titulo, padrao), ilike(chamados.descricao, padrao)) : undefined,
       ),
     )

@@ -9,7 +9,12 @@ import {
   obterChamado,
 } from "./chamados";
 import { AcessoNegado } from "./contexto";
-import { criarProjeto, vincularUsuario } from "./projetos";
+import {
+  arquivarProjeto,
+  criarProjeto,
+  desvincularUsuario,
+  vincularUsuario,
+} from "./projetos";
 
 const { ctx, enviados, avancarHoras } = contextoDeTeste();
 const { administrador, desenvolvedor, usuarioDeNegocio } = atores(ctx, enviados);
@@ -56,6 +61,7 @@ test.each([
   [{ tipo: "duvida" }, "Escolha o tipo do Chamado."],
   [{ urgencia: "urgentissima" }, "Escolha a Urgência."],
   [{ titulo: "x".repeat(201) }, "O título pode ter no máximo 200 caracteres."],
+  [{ descricao: "x".repeat(20_001) }, "A descrição pode ter no máximo 20000 caracteres."],
 ])("Chamado com campo inválido %o é recusado", async (troca, mensagem) => {
   const nina = await usuarioDeNegocio("Nina");
   const projeto = await projetoCom(nina);
@@ -211,4 +217,43 @@ test("o Chamado informa a quem o vê se ele pode editá-lo", async () => {
 
   expect((await obterChamado(ctx, nina, id)).podeEditar).toBe(true);
   expect((await obterChamado(ctx, bia, id)).podeEditar).toBe(false);
+});
+
+test("valores de filtro que não existem são ignorados em vez de quebrar a lista", async () => {
+  const nina = await usuarioDeNegocio("Nina");
+  const projeto = await projetoCom(nina);
+  await abrirChamado(ctx, nina, { projetoId: projeto.id, ...pedido });
+
+  expect(
+    await listarChamados(ctx, nina, projeto.id, { status: "toString", tipo: "constructor" }),
+  ).toHaveLength(1);
+});
+
+test("o Solicitante desvinculado do Projeto perde o acesso ao próprio Chamado", async () => {
+  const nina = await usuarioDeNegocio("Nina");
+  const projeto = await projetoCom(nina);
+  const { id } = await abrirChamado(ctx, nina, { projetoId: projeto.id, ...pedido });
+
+  await desvincularUsuario(ctx, await administrador(), { usuarioId: nina.id, projetoId: projeto.id });
+
+  await expect(obterChamado(ctx, nina, id)).rejects.toThrow(AcessoNegado);
+  await expect(
+    editarChamado(ctx, nina, id, { titulo: "x", descricao: "x", urgencia: "alta" }),
+  ).rejects.toThrow(AcessoNegado);
+});
+
+test("em Projeto arquivado, só o Administrador ainda lê os Chamados", async () => {
+  const admin = await administrador();
+  const nina = await usuarioDeNegocio("Nina");
+  const projeto = await projetoCom(nina);
+  const { id } = await abrirChamado(ctx, nina, { projetoId: projeto.id, ...pedido });
+
+  await arquivarProjeto(ctx, admin, projeto.id);
+
+  expect(await listarChamados(ctx, admin, projeto.id)).toHaveLength(1);
+  await expect(listarChamados(ctx, nina, projeto.id)).rejects.toThrow(AcessoNegado);
+  await expect(obterChamado(ctx, nina, id)).rejects.toThrow(AcessoNegado);
+  await expect(abrirChamado(ctx, nina, { projetoId: projeto.id, ...pedido })).rejects.toThrow(
+    AcessoNegado,
+  );
 });
