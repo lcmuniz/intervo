@@ -4,6 +4,8 @@ import path from "node:path";
 import type { Armazenamento, LimitesDeAnexo } from "@/casos-de-uso/contexto";
 
 // Fora da pasta pública: nenhum anexo é servido sem passar pela rota que confere o acesso.
+// A pasta vem da configuração, então os acessos a disco abaixo levam turbopackIgnore:
+// sem isso o build tentaria empacotar o projeto inteiro junto com o servidor.
 const pasta = path.resolve(process.env.ANEXOS_DIR ?? "./dados/anexos");
 
 /** A chave é sempre um UUID gerado pelo caso de uso; conferir aqui impede qualquer caminho para fora da pasta. */
@@ -14,12 +16,12 @@ function caminho(chave: string) {
 
 export const armazenamentoEmDisco: Armazenamento = {
   async gravar(chave, dados) {
-    await mkdir(pasta, { recursive: true });
+    await mkdir(/* turbopackIgnore: true */ pasta, { recursive: true });
     // "wx": nunca sobrescreve um arquivo existente
-    await writeFile(caminho(chave), dados, { flag: "wx" });
+    await writeFile(/* turbopackIgnore: true */ caminho(chave), dados, { flag: "wx" });
   },
   async ler(chave) {
-    return readFile(caminho(chave));
+    return readFile(/* turbopackIgnore: true */ caminho(chave));
   },
 };
 
