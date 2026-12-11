@@ -87,8 +87,8 @@ test("o Comentário interno é visto pelo Time e nunca pelo Usuário de negócio
   await comentar(ctx, davi, chamadoId, { texto: "Parece dívida técnica", interno: true });
   await comentar(ctx, admin, chamadoId, { texto: "Concordo, vou recusar", interno: true });
 
-  for (const doTime of [davi, admin]) {
-    expect(await listarComentarios(ctx, doTime, chamadoId)).toEqual([
+  for (const membroDoTime of [davi, admin]) {
+    expect(await listarComentarios(ctx, membroDoTime, chamadoId)).toEqual([
       expect.objectContaining({ texto: "Público da Nina", interno: false }),
       expect.objectContaining({ texto: "Parece dívida técnica", interno: true }),
       expect.objectContaining({ texto: "Concordo, vou recusar", interno: true }),
@@ -163,4 +163,13 @@ test("quem não está vinculado ao Projeto não comenta nem lê comentários", a
     await expect(listarComentarios(ctx, estranho, chamadoId)).rejects.toThrow(AcessoNegado);
   }
   await expect(listarComentarios(ctx, nina, "x")).rejects.toThrow(AcessoNegado);
+});
+
+test("quebras de linha vindas do navegador contam como um caractere cada", async () => {
+  const nina = await usuarioDeNegocio("Nina");
+  const chamadoId = await chamadoCom(nina);
+
+  await comentar(ctx, nina, chamadoId, { texto: "a\r\n".repeat(5_000).trim() });
+
+  expect((await listarComentarios(ctx, nina, chamadoId))[0].texto).toHaveLength(9_999);
 });

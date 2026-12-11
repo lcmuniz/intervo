@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ehDoTime } from "@/casos-de-uso/acesso";
 import { listarChamados } from "@/casos-de-uso/chamados";
 import { listarComentarios, TAMANHO_MAXIMO_DO_COMENTARIO } from "@/casos-de-uso/comentarios";
 import { TAMANHO_MAXIMO_DO_MOTIVO } from "@/casos-de-uso/triagem";
@@ -16,7 +17,6 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
   const { usuario, projeto, chamado } = await carregarChamado(props);
   const base = `/projetos/${projeto.id}`;
   const comentarios = await listarComentarios(contexto(), usuario, chamado.id);
-  const ehDoTime = usuario.papel !== "negocio";
   const outrosChamados = chamado.podeTriar
     ? (await listarChamados(contexto(), usuario, projeto.id)).filter((c) => c.id !== chamado.id)
     : [];
@@ -197,7 +197,7 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
                 className={campo}
               />
             </div>
-            {ehDoTime && (
+            {ehDoTime(usuario.papel) && (
               <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" name="interno" value="sim" />
                 Comentário interno (só o Time vê)

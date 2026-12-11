@@ -1,15 +1,15 @@
 import { and, asc, eq } from "drizzle-orm";
 import { comentarios, usuarios } from "@/db/esquema";
-import type { Usuario } from "./acesso";
+import { ehDoTime, type Usuario } from "./acesso";
 import { exigirAcessoAoChamado } from "./chamados";
 import { AcessoNegado, type Contexto, ErroDeNegocio } from "./contexto";
 
 export const TAMANHO_MAXIMO_DO_COMENTARIO = 10_000;
 
-/** Comentário interno é conversa do Time: o Usuário de negócio não o cria nem o lê. */
-const ehDoTime = (usuario: Usuario) => usuario.papel !== "negocio";
-
-/** Público por padrão; `interno` precisa ser pedido explicitamente, e só pelo Time. */
+/**
+ * Público por padrão; `interno` precisa ser pedido explicitamente, e só pelo Time:
+ * o Usuário de negócio não cria Comentário interno nem o lê.
+ */
 export async function comentar(
   ctx: Contexto,
   ator: Usuario,
@@ -18,8 +18,9 @@ export async function comentar(
 ) {
   await exigirAcessoAoChamado(ctx, ator, chamadoId);
   const interno = dados.interno === true;
-  if (interno && !ehDoTime(ator)) throw new AcessoNegado();
-  const texto = dados.texto.trim();
+  if (interno && !ehDoTime(ator.papel)) throw new AcessoNegado();
+  // o navegador envia quebras de linha como CRLF, mas conta cada uma como um caractere no limite do campo
+  const texto = dados.texto.replace(/\r\n/g, "\n").trim();
   if (!texto) throw new ErroDeNegocio("Escreva o comentário.");
   if (texto.length > TAMANHO_MAXIMO_DO_COMENTARIO) {
     throw new ErroDeNegocio(
@@ -55,12 +56,12 @@ export async function listarComentarios(ctx: Contexto, ator: Usuario, chamadoId:
     .where(
       and(
         eq(comentarios.chamadoId, chamadoId),
-        ehDoTime(ator) ? undefined : eq(comentarios.interno, false),
+        ehDoTime(ator.papel) ? undefined : eq(comentarios.interno, false),
       ),
     )
     .orderBy(asc(comentarios.sequencia));
   return linhas.map(({ papelDoAutor, ...comentario }) => ({
     ...comentario,
-    doTime: papelDoAutor !== "negocio",
+    doTime: ehDoTime(papelDoAutor),
   }));
 }

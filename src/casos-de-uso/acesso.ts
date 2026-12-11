@@ -94,6 +94,9 @@ export async function sair(ctx: Contexto, token: string) {
   await ctx.db.delete(sessoes).where(eq(sessoes.tokenHash, hashDoToken(token)));
 }
 
+/** O Time são Administradores e Desenvolvedores, em oposição aos Usuários de negócio. */
+export const ehDoTime = (papel: Papel) => papel !== "negocio";
+
 export function exigirAdministrador(ator: Usuario) {
   if (ator.papel !== "administrador") throw new AcessoNegado();
 }
