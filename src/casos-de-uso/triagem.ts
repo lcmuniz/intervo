@@ -4,6 +4,7 @@ import { exigirAdministrador, type Usuario } from "./acesso";
 import { exigirAcessoAoChamado } from "./chamados";
 import { type Contexto, ehId, ErroDeNegocio, NaoEncontrado } from "./contexto";
 import { registrarMudancaDeStatus } from "./linha-do-tempo";
+import { notificarMudancaDeStatus } from "./notificacoes";
 
 export const TAMANHO_MAXIMO_DO_MOTIVO = 2000;
 
@@ -40,6 +41,12 @@ async function concluirTriagem(
     | { situacao: "em_analise" }
     | { situacao: "recusado"; motivoDaRecusa: string; duplicadoDeId: string | null },
 ) {
+  const mudanca = {
+    chamadoId,
+    statusAnterior: "aberto",
+    statusNovo: resultado.situacao,
+    detalhe: resultado.situacao === "recusado" ? resultado.motivoDaRecusa : undefined,
+  } as const;
   await ctx.db.transaction(async (tx) => {
     const mudados = await tx
       .update(chamados)
@@ -48,13 +55,10 @@ async function concluirTriagem(
       .returning({ id: chamados.id });
     if (!mudados.length) throw new ErroDeNegocio("Este Chamado já passou pela Triagem.");
 
-    await registrarMudancaDeStatus(tx, ctx, ator, {
-      chamadoId,
-      statusAnterior: "aberto",
-      statusNovo: resultado.situacao,
-      detalhe: resultado.situacao === "recusado" ? resultado.motivoDaRecusa : undefined,
-    });
+    await registrarMudancaDeStatus(tx, ctx, ator, mudanca);
   });
+  // depois de gravado: falha de envio não desfaz a Triagem
+  await notificarMudancaDeStatus(ctx, mudanca);
 }
 
 /** O Chamado a triar, se o ator pode triá-lo. A fila não mostra Projetos arquivados; a Triagem também não os aceita. */

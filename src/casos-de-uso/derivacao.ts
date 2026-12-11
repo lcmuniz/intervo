@@ -19,6 +19,16 @@ export const statusDoChamado = [
   "recusado",
 ] as const satisfies readonly StatusDoChamado[];
 
+/** Como cada status aparece para as pessoas, na tela e nos e-mails. */
+export const nomeDoStatus: Record<StatusDoChamado, string> = {
+  aberto: "Aberto",
+  em_analise: "Em análise",
+  planejado: "Planejado",
+  em_desenvolvimento: "Em desenvolvimento",
+  concluido: "Concluído",
+  recusado: "Recusado",
+};
+
 export type ItemParaDerivacao = {
   status: StatusDoItem;
   cancelado: boolean;

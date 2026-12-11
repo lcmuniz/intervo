@@ -5,6 +5,7 @@ import type { Usuario } from "./acesso";
 import type { Contexto } from "./contexto";
 import { derivarStatus, type ItemParaDerivacao, type StatusEPrevisao } from "./derivacao";
 import { registrarMudancaDeStatus } from "./linha-do-tempo";
+import { type MudancaDeStatus, notificarMudancaDeStatus } from "./notificacoes";
 
 /** Lê do banco o que a derivação precisa e a aplica a cada Chamado pedido. */
 export async function carregarStatus(conexao: Conexao, chamadoIds: string[]) {
@@ -56,7 +57,8 @@ export async function comRecalculo<T>(
 ): Promise<T> {
   const ids = [...new Set(chamadoIds.filter((id): id is string => Boolean(id)))];
 
-  return ctx.db.transaction(async (tx) => {
+  const mudancas: MudancaDeStatus[] = [];
+  const resultado = await ctx.db.transaction(async (tx) => {
     // trava os Chamados, sempre na mesma ordem: duas operações sobre o mesmo Chamado
     // não comparam o antes e o depois uma por cima da outra
     if (ids.length) {
@@ -75,14 +77,19 @@ export async function comRecalculo<T>(
       const anterior = antes.get(id);
       const novo = depois.get(id);
       if (anterior && novo && anterior.status !== novo.status) {
-        await registrarMudancaDeStatus(tx, ctx, ator, {
+        const mudanca = {
           chamadoId: id,
           statusAnterior: anterior.status,
           statusNovo: novo.status,
           detalhe,
-        });
+        };
+        await registrarMudancaDeStatus(tx, ctx, ator, mudanca);
+        mudancas.push(mudanca);
       }
     }
     return resultado;
   });
+  // só depois de a transação fechar: se ela for desfeita, ninguém recebe e-mail de algo que não aconteceu
+  for (const mudanca of mudancas) await notificarMudancaDeStatus(ctx, mudanca);
+  return resultado;
 }

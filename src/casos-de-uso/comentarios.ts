@@ -2,6 +2,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { comentarios, usuarios } from "@/db/esquema";
 import { ehDoTime, type Usuario } from "./acesso";
 import { exigirAcessoAoChamado } from "./chamados";
+import { notificarComentarioPublico } from "./notificacoes";
 import { AcessoNegado, type Contexto, ErroDeNegocio } from "./contexto";
 
 export const TAMANHO_MAXIMO_DO_COMENTARIO = 10_000;
@@ -34,6 +35,10 @@ export async function comentar(
     interno,
     criadoEm: ctx.agora(),
   });
+  // o interno nunca sai por e-mail
+  if (!interno) {
+    await notificarComentarioPublico(ctx, { chamadoId, autorId: ator.id, autor: ator.nome, texto });
+  }
 }
 
 /**

@@ -1,4 +1,3 @@
-import type { StatusDoChamado } from "@/casos-de-uso/chamados";
 import type { TipoDeChamado, Urgencia } from "@/db/esquema";
 
 export const nomeDoTipo: Record<TipoDeChamado, string> = {
@@ -12,14 +11,7 @@ export const nomeDaUrgencia: Record<Urgencia, string> = {
   alta: "Alta",
 };
 
-export const nomeDoStatus: Record<StatusDoChamado, string> = {
-  aberto: "Aberto",
-  em_analise: "Em análise",
-  planejado: "Planejado",
-  em_desenvolvimento: "Em desenvolvimento",
-  concluido: "Concluído",
-  recusado: "Recusado",
-};
+export { nomeDoStatus } from "@/casos-de-uso/derivacao";
 
 const formato = new Intl.DateTimeFormat("pt-BR", {
   dateStyle: "short",
