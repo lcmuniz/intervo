@@ -28,6 +28,10 @@ O Administrador inicial só é criado uma vez. Alterar `ADMIN_SENHA` depois não
 
 Convites, redefinições de senha e avisos ao Solicitante (mudança de status do Chamado e Comentário público de outra pessoa) saem por e-mail. Uma falha no envio de um aviso não desfaz a operação: fica registrada no log do servidor. Em desenvolvimento, sem `SMTP_URL` no `.env`, o e-mail não é enviado: o texto, com o link, é impresso no terminal do servidor. Para enviar de verdade, defina `SMTP_URL`, `EMAIL_REMETENTE` e `APP_URL` (o endereço público usado nos links). Em produção, `SMTP_URL` é obrigatória.
 
+### Anexos
+
+Os arquivos anexados a Chamados e comentários ficam em `./dados/anexos` (configurável por `ANEXOS_DIR`), fora da pasta pública, e só são entregues pela rota `/anexos/[id]`, que confere o acesso. Tamanho máximo e tipos aceitos vêm de `ANEXOS_TAMANHO_MAXIMO_MB` e `ANEXOS_TIPOS`. Essa pasta precisa entrar no backup junto com o banco.
+
 ## Testes
 
 ```bash

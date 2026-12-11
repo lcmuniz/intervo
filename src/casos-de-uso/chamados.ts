@@ -11,6 +11,12 @@ import {
   usuarios,
 } from "@/db/esquema";
 import { ehDoTime, type Usuario } from "./acesso";
+import {
+  type ArquivoRecebido,
+  guardarAnexos,
+  listarAnexosDoChamado,
+  validarAnexos,
+} from "./anexos-armazenados";
 import { AcessoNegado, type Contexto, ehId, ErroDeNegocio } from "./contexto";
 import { statusDoChamado, type StatusDoChamado } from "./derivacao";
 import { registrarMudancaDeStatus } from "./linha-do-tempo";
@@ -61,7 +67,7 @@ function validarConteudo(dados: Conteudo): Conteudo {
 export async function abrirChamado(
   ctx: Contexto,
   ator: Usuario,
-  dados: Conteudo & { projetoId: string; tipo: TipoDeChamado },
+  dados: Conteudo & { projetoId: string; tipo: TipoDeChamado; anexos?: ArquivoRecebido[] },
 ) {
   if (ator.papel !== "negocio") throw new AcessoNegado();
   await exigirAcessoAoProjeto(ctx, ator, dados.projetoId);
@@ -69,6 +75,7 @@ export async function abrirChamado(
   if (!tipoDeChamado.enumValues.includes(dados.tipo)) {
     throw new ErroDeNegocio("Escolha o tipo do Chamado.");
   }
+  const anexos = validarAnexos(ctx, dados.anexos);
 
   return ctx.db.transaction(async (tx) => {
     const [chamado] = await tx
@@ -86,6 +93,7 @@ export async function abrirChamado(
       statusAnterior: null,
       statusNovo: "aberto",
     });
+    await guardarAnexos(tx, ctx, ator, { chamadoId: chamado.id }, anexos);
     return chamado;
   });
 }
@@ -168,6 +176,8 @@ export async function obterChamado(ctx: Contexto, ator: Usuario, chamadoId: stri
     linhaDoTempo: linhaDoTempo.map(({ detalhe, ...evento }) =>
       evento.tipo === "status" ? { ...evento, detalhe, item: null } : { ...evento, detalhe: null, item: detalhe },
     ) as EventoDaLinhaDoTempo[],
+    /** Arquivos enviados na abertura. Os de comentários vêm com os comentários. */
+    anexos: await listarAnexosDoChamado(ctx.db, chamado.id),
     itens: itensDoChamado.map(({ canceladoEm, ...item }) => ({
       ...item,
       cancelado: canceladoEm !== null,

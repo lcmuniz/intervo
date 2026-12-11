@@ -21,6 +21,20 @@ export async function executar(
   }
 }
 
+/** Arquivos de um campo `<input type="file" multiple>`. Um campo vazio chega como um arquivo sem nome e sem bytes. */
+export async function arquivos(formulario: FormData, campo: string) {
+  const enviados = formulario
+    .getAll(campo)
+    .filter((valor): valor is File => valor instanceof File && (valor.size > 0 || valor.name !== ""));
+  return Promise.all(
+    enviados.map(async (arquivo) => ({
+      nome: arquivo.name,
+      tipo: arquivo.type,
+      dados: new Uint8Array(await arquivo.arrayBuffer()),
+    })),
+  );
+}
+
 export const texto = (formulario: FormData, campo: string) => {
   const valor = formulario.get(campo);
   return typeof valor === "string" ? valor : "";

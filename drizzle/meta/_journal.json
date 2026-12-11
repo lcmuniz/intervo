@@ -57,6 +57,13 @@
       "when": 1796992002825,
       "tag": "0007_cynical_vargas",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796993632672,
+      "tag": "0008_free_speedball",
+      "breakpoints": true
     }
   ]
 }

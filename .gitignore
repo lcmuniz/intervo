@@ -43,3 +43,6 @@ next-env.d.ts
 # dados locais
 temp/
 !.env.example
+
+# anexos enviados pelos usuários
+/dados/

@@ -71,7 +71,7 @@ export default async function PaginaDeProgresso({ params }: { params: Promise<{ 
           </>
         ) : (
           <p className="mt-2 text-neutral-600">
-            Não há Sprint em andamento neste Projeto no momento.
+            Não há Sprint ativa neste Projeto no momento.
           </p>
         )}
       </section>

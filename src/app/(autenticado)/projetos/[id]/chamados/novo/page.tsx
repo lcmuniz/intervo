@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { CampoDeAnexos } from "@/componentes/anexos";
 import { CamposDoChamado } from "@/componentes/campos-do-chamado";
 import { cartao } from "@/componentes/estilos";
 import { Formulario } from "@/componentes/formulario";
+import { contexto } from "@/servidor/contexto";
 import { carregarProjeto } from "@/servidor/projeto";
 import { acaoAbrirChamado } from "../acoes";
 
@@ -19,6 +21,7 @@ export default async function PaginaAbrirChamado({ params }: { params: Promise<{
       <Formulario acao={acaoAbrirChamado} enviar="Abrir Chamado">
         <input type="hidden" name="projetoId" value={projeto.id} />
         <CamposDoChamado comTipo />
+        <CampoDeAnexos limites={contexto().limitesDeAnexo} />
       </Formulario>
     </div>
   );

@@ -44,21 +44,46 @@ export async function carregarStatus(conexao: Conexao, chamadoIds: string[]) {
  * Chamados dados, e registra na Linha do tempo cada mudança que ela causar.
  * Todo caso de uso que pode mudar o status calculado passa por aqui (ADR 0001).
  */
+type IdsDeChamados = (string | null | undefined)[];
+
+/**
+ * Trava Sprints até o fim da transação. Encerrar pede a trava exclusiva ("update");
+ * mover um Item para a Sprint ou mudar o status de um Item dela pede a compartilhada
+ * ("share"). Assim o encerramento nunca cruza com uma dessas operações, e nenhum Item
+ * pendente fica preso em uma Sprint encerrada. Sempre antes de travar Chamados.
+ */
+export async function travarSprints(
+  tx: Conexao,
+  sprintIds: (string | null | undefined)[],
+  modo: "update" | "share",
+) {
+  const ids = [...new Set(sprintIds.filter((id): id is string => Boolean(id)))];
+  if (!ids.length) return;
+  await tx
+    .select({ id: sprints.id })
+    .from(sprints)
+    .where(inArray(sprints.id, ids))
+    .orderBy(asc(sprints.id))
+    .for(modo);
+}
+
 // shortcut: quem chama lê o Chamado do Item antes de abrir a transação; se outro usuário trocar o Chamado
 // desse Item no mesmo instante, a mudança de status do Chamado novo fica sem registro na Linha do tempo.
 // Se isso aparecer na prática, travar a linha do Item e reler o Chamado aqui dentro.
 export async function comRecalculo<T>(
   ctx: Contexto,
   ator: Usuario,
-  chamadoIds: (string | null | undefined)[],
+  chamadoIds: IdsDeChamados | ((tx: Conexao) => Promise<IdsDeChamados>),
   operacao: (tx: Conexao) => Promise<T>,
   /** Texto que acompanha os eventos de mudança de status, como "Reabertura". */
   detalhe?: string,
 ): Promise<T> {
-  const ids = [...new Set(chamadoIds.filter((id): id is string => Boolean(id)))];
-
   const mudancas: MudancaDeStatus[] = [];
   const resultado = await ctx.db.transaction(async (tx) => {
+    // como função, os ids são lidos já dentro da transação, depois das travas que ela mesma pegar
+    const informados = typeof chamadoIds === "function" ? await chamadoIds(tx) : chamadoIds;
+    const ids = [...new Set(informados.filter((id): id is string => Boolean(id)))];
+
     // trava os Chamados, sempre na mesma ordem: duas operações sobre o mesmo Chamado
     // não comparam o antes e o depois uma por cima da outra
     if (ids.length) {

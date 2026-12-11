@@ -10,7 +10,7 @@ import {
   ITEM_CANCELADO,
   listarResponsaveisPossiveis,
 } from "./itens";
-import { comRecalculo } from "./status-do-chamado";
+import { comRecalculo, travarSprints } from "./status-do-chamado";
 
 /** A Sprint ativa do Projeto, se houver. */
 async function sprintAtiva(conexao: Conexao, projetoId: string) {
@@ -105,7 +105,12 @@ export async function mudarStatusDoItem(
   if (!statusDoItem.enumValues.includes(status)) throw new ErroDeNegocio("Status inválido.");
   if (item.canceladoEm) throw new ErroDeNegocio(ITEM_CANCELADO);
 
-  await comRecalculo(ctx, ator, [item.chamadoId], async (tx) => {
+  const idsDosChamados = async (tx: Conexao) => {
+    // a Sprint ativa fica travada contra o encerramento enquanto o status muda
+    await travarSprints(tx, [(await sprintAtiva(tx, item.projetoId))?.id], "share");
+    return [item.chamadoId];
+  };
+  await comRecalculo(ctx, ator, idsDosChamados, async (tx) => {
     // as condições vão no UPDATE: o Item pode sair da Sprint ou ser cancelado entre a leitura e a gravação
     const ativa = await sprintAtiva(tx, item.projetoId);
     const mudados = ativa

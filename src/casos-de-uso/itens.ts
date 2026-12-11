@@ -31,8 +31,16 @@ export const ITEM_CANCELADO = "Este Item foi cancelado.";
  */
 export function recusarSeItemConcluido(item: { status: string }, oQue: string) {
   if (item.status === "concluido") {
-    throw new ErroDeNegocio(`Um Item Concluído não pode ${oQue}. Mova-o de coluna no Quadro antes.`);
+    throw new ErroDeNegocio(
+      `Um Item Concluído não pode ${oQue}. Para retomá-lo, mova-o de coluna no Quadro ou reabra o Chamado.`,
+    );
   }
+}
+
+/** A mesma regra, relida dentro da transação: o Item pode ter sido concluído desde a leitura da página. */
+export async function recusarSeItemConcluidoAgora(tx: Conexao, itemId: string, oQue: string) {
+  const [item] = await tx.select({ status: itens.status }).from(itens).where(eq(itens.id, itemId));
+  if (item) recusarSeItemConcluido(item, oQue);
 }
 
 /** O que o Time preenche em um Item. Na edição, o que não vier fica vazio: não há "manter como está". */
@@ -220,6 +228,9 @@ export async function editarItem(ctx: Contexto, ator: Usuario, itemId: string, d
   if (valores.chamadoId !== item.chamadoId) recusarSeItemConcluido(item, "trocar de Chamado");
 
   await comRecalculo(ctx, ator, [item.chamadoId, valores.chamadoId], async (tx) => {
+    if (valores.chamadoId !== item.chamadoId) {
+      await recusarSeItemConcluidoAgora(tx, itemId, "trocar de Chamado");
+    }
     // a condição vai no próprio UPDATE: o cancelamento pode acontecer entre a leitura e a gravação
     const gravados = await tx
       .update(itens)
@@ -253,6 +264,7 @@ export async function cancelarItem(ctx: Contexto, ator: Usuario, itemId: string)
   await exigirTimeEmProjetoAtivo(ctx, ator, item.projetoId);
   if (!item.canceladoEm) recusarSeItemConcluido(item, "ser cancelado");
   await comRecalculo(ctx, ator, [item.chamadoId], async (tx) => {
+    if (!item.canceladoEm) await recusarSeItemConcluidoAgora(tx, itemId, "ser cancelado");
     const cancelados = await tx
       .update(itens)
       .set({ canceladoEm: ctx.agora() })

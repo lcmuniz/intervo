@@ -1,12 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ehDoTime } from "@/casos-de-uso/acesso";
-import { type EventoDaLinhaDoTempo, listarChamados } from "@/casos-de-uso/chamados";
+import {
+  type EventoDaLinhaDoTempo,
+  listarChamados,
+  TAMANHO_MAXIMO_DO_TITULO,
+} from "@/casos-de-uso/chamados";
 import { listarComentarios, TAMANHO_MAXIMO_DO_COMENTARIO } from "@/casos-de-uso/comentarios";
 import { TAMANHO_MAXIMO_DO_MOTIVO } from "@/casos-de-uso/triagem";
 import { dataEHora, dia, nomeDaUrgencia, nomeDoStatus, nomeDoTipo } from "@/componentes/chamados";
 import { botaoPrimario, botaoSecundario, campo, cartao, rotulo } from "@/componentes/estilos";
 import { Formulario } from "@/componentes/formulario";
+import { CampoDeAnexos, ListaDeAnexos } from "@/componentes/anexos";
 import { Campo } from "@/componentes/campo";
 import { nomeDoStatusDoItem, nomeDoTipoDeItem } from "@/componentes/itens";
 import { tipoDeItem } from "@/db/esquema";
@@ -98,6 +103,12 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
 
         <h2 className="mt-6 text-sm font-medium text-neutral-600">Descrição</h2>
         <p className="mt-1 whitespace-pre-wrap">{chamado.descricao}</p>
+        {chamado.anexos.length > 0 && (
+          <>
+            <h2 className="mt-6 text-sm font-medium text-neutral-600">Anexos</h2>
+            <ListaDeAnexos anexos={chamado.anexos} />
+          </>
+        )}
       </article>
 
       {chamado.podeTriar && (
@@ -228,7 +239,12 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
                   >
                     <input type="hidden" name="chamadoId" value={chamado.id} />
                     <input type="hidden" name="modo" value="novo" />
-                    <Campo nome="titulo" titulo="Título do Item" required maxLength={200} />
+                    <Campo
+                      nome="titulo"
+                      titulo="Título do Item"
+                      required
+                      maxLength={TAMANHO_MAXIMO_DO_TITULO}
+                    />
                     <fieldset>
                       <legend className={rotulo}>Tipo</legend>
                       <div className="mt-1.5 flex flex-wrap gap-x-5 gap-y-2">
@@ -313,6 +329,7 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
                   )}
                 </p>
                 <p className="mt-1 whitespace-pre-wrap">{comentario.texto}</p>
+                <ListaDeAnexos anexos={comentario.anexos} />
               </li>
             ))}
           </ol>
@@ -334,6 +351,7 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
                 className={campo}
               />
             </div>
+            <CampoDeAnexos id="anexos-do-comentario" limites={contexto().limitesDeAnexo} />
             {ehDoTime(usuario.papel) && (
               <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" name="interno" value="sim" />

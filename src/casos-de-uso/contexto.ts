@@ -5,6 +5,19 @@ export type Mensagem = { para: string; assunto: string; texto: string };
 /** Envio de e-mail. Em produção é SMTP; nos testes, uma lista em memória. */
 export type Correio = { enviar(mensagem: Mensagem): Promise<void> };
 
+/** Onde ficam os bytes dos anexos. Em produção é o disco do servidor; nos testes, a memória. */
+export type Armazenamento = {
+  gravar(chave: string, dados: Uint8Array): Promise<void>;
+  ler(chave: string): Promise<Uint8Array>;
+};
+
+/** Limites dos anexos, vindos da configuração do servidor. */
+export type LimitesDeAnexo = {
+  tamanhoMaximoEmBytes: number;
+  /** Tipos MIME aceitos, como "image/png". */
+  tiposAceitos: string[];
+};
+
 /** Dependências que todo caso de uso recebe. Nos testes, `agora` é controlado. */
 export type Contexto = {
   db: Db;
@@ -12,6 +25,8 @@ export type Contexto = {
   correio: Correio;
   /** Endereço público da aplicação, usado nos links enviados por e-mail. */
   urlBase: string;
+  armazenamento: Armazenamento;
+  limitesDeAnexo: LimitesDeAnexo;
 };
 
 /** Erro esperado, com mensagem que pode ser mostrada ao usuário. */

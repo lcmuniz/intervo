@@ -44,6 +44,7 @@ test("o Usuário de negócio comenta em qualquer Chamado do Projeto, não só no
       doTime: false,
       interno: false,
       criadoEm: new Date("2026-01-05T12:00:00Z"),
+      anexos: [],
     },
   ]);
 });

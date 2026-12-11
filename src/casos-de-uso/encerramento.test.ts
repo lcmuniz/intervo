@@ -180,3 +180,27 @@ test("o Usuário de negócio e o Desenvolvedor de fora não encerram Sprint; Pro
     "Este Projeto está arquivado.",
   );
 });
+
+test("encerrar ao mesmo tempo em que Itens entram na Sprint e mudam de coluna não deixa Item pendente preso nela", async () => {
+  const admin = await administrador();
+  const nina = await usuarioDeNegocio("Nina");
+  const projeto = await projetoCom("Portal", nina);
+  const chamadoId = await chamadoAceito(nina, projeto.id);
+  const dentro = await item(projeto.id, "Dentro", chamadoId);
+  const entrando = await item(projeto.id, "Entrando", chamadoId);
+  const interno = await item(projeto.id, "Interno");
+  const sprint = await sprintAtivaCom(projeto.id, dentro, interno);
+
+  // cada operação pode ganhar ou perder a corrida; o que importa é o estado final
+  await Promise.allSettled([
+    encerrarSprint(ctx, admin, sprint.id),
+    moverItemParaSprint(ctx, admin, entrando, sprint.id),
+    mudarStatusDoItem(ctx, admin, dentro, "em_andamento"),
+    mudarStatusDoItem(ctx, admin, interno, "em_revisao"),
+  ]);
+
+  const [encerrada] = await listarSprints(ctx, admin, projeto.id);
+  expect(encerrada.situacao).toBe("encerrada");
+  expect(encerrada.itens.filter((i) => i.status !== "concluido")).toEqual([]);
+  expect(await obterChamado(ctx, nina, chamadoId)).toMatchObject({ previsao: null });
+});

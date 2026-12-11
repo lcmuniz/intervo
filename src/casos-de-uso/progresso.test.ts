@@ -155,3 +155,21 @@ test("o Time também vê o Progresso; quem não está vinculado ao Projeto, não
     await expect(obterProgressoDasSprints(ctx, estranho, projeto.id)).rejects.toThrow(AcessoNegado);
   }
 });
+
+test("o Progresso só mostra 100% quando tudo terminou, e só mostra 0% quando nada terminou", async () => {
+  const admin = await administrador();
+  const nina = await usuarioDeNegocio("Nina");
+  const projeto = await projetoCom("Portal", nina);
+  const itens = [];
+  for (let i = 0; i < 3; i++) itens.push(await item(projeto.id, `Item ${i}`));
+  await sprintAtivaCom(projeto.id, primeira, ...itens);
+  const progresso = async () => (await obterProgressoDasSprints(ctx, nina, projeto.id)).ativa?.progresso;
+
+  expect(await progresso()).toBe(0);
+  await mudarStatusDoItem(ctx, admin, itens[0], "concluido");
+  await mudarStatusDoItem(ctx, admin, itens[1], "concluido");
+  // 2 de 3 é 66,7%: arredondar para cima sugeriria mais do que foi feito
+  expect(await progresso()).toBe(66);
+  await mudarStatusDoItem(ctx, admin, itens[2], "concluido");
+  expect(await progresso()).toBe(100);
+});

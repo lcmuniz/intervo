@@ -233,3 +233,28 @@ export const comentarios = pgTable(
   },
   (t) => [index("comentarios_chamado_sequencia").on(t.chamadoId, t.sequencia)],
 );
+
+/** Arquivo anexado a um Chamado, na abertura ou em um comentário. Nunca é apagado. */
+export const anexos = pgTable(
+  "anexos",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    // ordem de envio
+    sequencia: serial().notNull(),
+    chamadoId: uuid("chamado_id")
+      .notNull()
+      .references(() => chamados.id),
+    // nulo: anexado na abertura do Chamado. Preenchido: herda a visibilidade do comentário
+    comentarioId: uuid("comentario_id").references(() => comentarios.id),
+    autorId: uuid("autor_id")
+      .notNull()
+      .references(() => usuarios.id),
+    nomeOriginal: text("nome_original").notNull(),
+    tipo: text().notNull(),
+    tamanho: integer().notNull(),
+    // nome do arquivo no armazenamento: gerado aqui, sem nada do que o usuário enviou
+    chave: text().notNull().unique(),
+    criadoEm: instante("criado_em").notNull(),
+  },
+  (t) => [index("anexos_chamado").on(t.chamadoId), index("anexos_comentario").on(t.comentarioId)],
+);

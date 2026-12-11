@@ -6,13 +6,13 @@ Especificação: `.scratch/intervo-v1/spec.md` (histórias 15, 34).
 
 **Blocked by:** 05
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] É possível anexar um ou mais arquivos na abertura do Chamado e em um comentário
-- [ ] Tipos aceitos e tamanho máximo vêm de configuração e são validados no servidor; arquivo fora do limite é recusado com mensagem clara
-- [ ] Os arquivos são gravados fora da pasta pública, com nome interno que não depende do nome enviado pelo usuário
-- [ ] O download exige sessão e vínculo ao Projeto; testes cobrem a recusa para usuário de outro Projeto
-- [ ] Anexo de Comentário interno não é listado nem entregue a Usuário de negócio; um teste cobre isso
-- [ ] A página do Chamado lista os anexos com nome original e tamanho; imagens têm pré-visualização
-- [ ] O arquivo é entregue com o tipo de conteúdo correto e sem permitir execução no navegador
-- [ ] Anexos não são apagados
+- [x] É possível anexar um ou mais arquivos na abertura do Chamado e em um comentário
+- [x] Tipos aceitos e tamanho máximo vêm de configuração e são validados no servidor; arquivo fora do limite é recusado com mensagem clara
+- [x] Os arquivos são gravados fora da pasta pública, com nome interno que não depende do nome enviado pelo usuário
+- [x] O download exige sessão e vínculo ao Projeto; testes cobrem a recusa para usuário de outro Projeto
+- [x] Anexo de Comentário interno não é listado nem entregue a Usuário de negócio; um teste cobre isso
+- [x] A página do Chamado lista os anexos com nome original e tamanho; imagens têm pré-visualização
+- [x] O arquivo é entregue com o tipo de conteúdo correto e sem permitir execução no navegador
+- [x] Anexos não são apagados

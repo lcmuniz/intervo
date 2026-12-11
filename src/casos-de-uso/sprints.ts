@@ -8,8 +8,9 @@ import {
   exigirTimeNoProjeto,
   ITEM_CANCELADO,
   recusarSeItemConcluido,
+  recusarSeItemConcluidoAgora,
 } from "./itens";
-import { comRecalculo } from "./status-do-chamado";
+import { comRecalculo, travarSprints } from "./status-do-chamado";
 
 const TAMANHO_MAXIMO_DO_NOME = 100;
 
@@ -94,15 +95,18 @@ export async function encerrarSprint(ctx: Contexto, ator: Usuario, sprintId: str
   const sprint = await exigirAcessoASprint(ctx, ator, sprintId);
   await exigirTimeEmProjetoAtivo(ctx, ator, sprint.projetoId);
 
-  const afetados = await ctx.db
-    .selectDistinct({ chamadoId: itens.chamadoId })
-    .from(itens)
-    .where(and(eq(itens.sprintId, sprintId), isNotNull(itens.chamadoId)));
-
   await comRecalculo(
     ctx,
     ator,
-    afetados.map((linha) => linha.chamadoId),
+    async (tx) => {
+      // com a Sprint travada, ninguém põe Item nela nem muda o status de um Item dela até o encerramento terminar
+      await travarSprints(tx, [sprintId], "update");
+      const afetados = await tx
+        .selectDistinct({ chamadoId: itens.chamadoId })
+        .from(itens)
+        .where(and(eq(itens.sprintId, sprintId), isNotNull(itens.chamadoId)));
+      return afetados.map((linha) => linha.chamadoId);
+    },
     async (tx) => {
       // a condição vai no UPDATE: de dois encerramentos simultâneos, só um passa
       const encerradas = await tx
@@ -148,14 +152,34 @@ export async function moverItemParaSprint(
     }
   }
 
-  await comRecalculo(ctx, ator, [item.chamadoId], async (tx) => {
-    const movidos = await tx
-      .update(itens)
-      .set({ sprintId })
-      .where(and(eq(itens.id, itemId), isNull(itens.canceladoEm)))
-      .returning({ id: itens.id });
-    if (!movidos.length) throw new ErroDeNegocio(ITEM_CANCELADO);
-  });
+  await comRecalculo(
+    ctx,
+    ator,
+    async (tx) => {
+      // a Sprint de origem e a de destino ficam travadas contra o encerramento
+      await travarSprints(tx, [item.sprintId, sprintId], "share");
+      return [item.chamadoId];
+    },
+    async (tx) => {
+      await recusarSeItemConcluidoAgora(tx, itemId, "mudar de Sprint");
+      if (sprintId) {
+        // relida com a trava: pode ter sido encerrada desde a checagem acima
+        const [destino] = await tx
+          .select({ situacao: sprints.situacao })
+          .from(sprints)
+          .where(eq(sprints.id, sprintId));
+        if (destino?.situacao === "encerrada") {
+          throw new ErroDeNegocio("Uma Sprint encerrada não recebe Itens.");
+        }
+      }
+      const movidos = await tx
+        .update(itens)
+        .set({ sprintId })
+        .where(and(eq(itens.id, itemId), isNull(itens.canceladoEm)))
+        .returning({ id: itens.id });
+      if (!movidos.length) throw new ErroDeNegocio(ITEM_CANCELADO);
+    },
+  );
 }
 
 const ordemDaSituacao = { ativa: 0, planejada: 1, encerrada: 2 };

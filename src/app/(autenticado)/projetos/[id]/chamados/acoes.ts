@@ -7,7 +7,7 @@ import { comentar } from "@/casos-de-uso/comentarios";
 import { reabrirChamado } from "@/casos-de-uso/reabertura";
 import { aceitarChamado, recusarChamado } from "@/casos-de-uso/triagem";
 import type { TipoDeChamado, TipoDeItem, Urgencia } from "@/db/esquema";
-import { type EstadoDaAcao, executar, texto } from "@/servidor/acao";
+import { arquivos, type EstadoDaAcao, executar, texto } from "@/servidor/acao";
 import { contexto } from "@/servidor/contexto";
 import { exigirUsuario } from "@/servidor/sessao";
 
@@ -22,11 +22,13 @@ export async function acaoAbrirChamado(_: EstadoDaAcao, formulario: FormData) {
   const ator = await exigirUsuario();
   const projetoId = texto(formulario, "projetoId");
   let id = "";
+  const anexos = await arquivos(formulario, "anexos");
   const estado = await executar(async () => {
     ({ id } = await abrirChamado(contexto(), ator, {
       projetoId,
       tipo: texto(formulario, "tipo") as TipoDeChamado,
       ...conteudoDo(formulario),
+      anexos,
     }));
   });
   if (estado.erro) return estado;
@@ -66,12 +68,14 @@ export async function acaoRecusarChamado(_: EstadoDaAcao, formulario: FormData) 
 
 export async function acaoComentar(_: EstadoDaAcao, formulario: FormData) {
   const ator = await exigirUsuario();
+  const anexos = await arquivos(formulario, "anexos");
   const estado = await executar(
     () =>
       comentar(contexto(), ator, texto(formulario, "chamadoId"), {
         texto: texto(formulario, "texto"),
         // caixa desmarcada não vem no formulário: o padrão é público
         interno: formulario.get("interno") === "sim",
+        anexos,
       }),
     "Comentário publicado.",
   );

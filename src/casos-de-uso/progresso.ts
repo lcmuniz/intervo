@@ -5,6 +5,13 @@ import type { Contexto } from "./contexto";
 import { exigirAcessoAoProjeto } from "./projetos";
 import { carregarStatus } from "./status-do-chamado";
 
+/** Percentual inteiro que só mostra 100 quando tudo terminou e só mostra 0 quando nada terminou. */
+function percentual(feitos: number, total: number) {
+  if (total === 0 || feitos === 0) return 0;
+  if (feitos === total) return 100;
+  return Math.min(99, Math.max(1, Math.floor((100 * feitos) / total)));
+}
+
 /**
  * O que o negócio acompanha das Sprints do Projeto: a ativa, com o Progresso da
  * sprint e os Chamados contemplados, e as encerradas, com os Chamados que
@@ -59,16 +66,16 @@ export async function obterProgressoDasSprints(ctx: Contexto, ator: Usuario, pro
 
   const resumo = (sprint: (typeof lista)[number]) => {
     const daSprint = linhas.filter((linha) => linha.sprintId === sprint.id);
-    const contemplados = new Set(daSprint.map((linha) => linha.chamadoId));
+    const concluidos = daSprint.filter((linha) => linha.status === "concluido");
+    // numa Sprint encerrada, o que conta é o que foi concluído nela
+    const contemplados = new Set(
+      (sprint.situacao === "encerrada" ? concluidos : daSprint).map((linha) => linha.chamadoId),
+    );
     return {
       nome: sprint.nome,
       inicio: sprint.inicio,
       fim: sprint.fim,
-      progresso: daSprint.length
-        ? Math.round(
-            (100 * daSprint.filter((linha) => linha.status === "concluido").length) / daSprint.length,
-          )
-        : 0,
+      progresso: percentual(concluidos.length, daSprint.length),
       chamados: titulos
         .filter((chamado) => contemplados.has(chamado.id))
         .map(({ id, titulo }) => ({ id, titulo, status: calculados.get(id)!.status })),

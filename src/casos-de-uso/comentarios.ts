@@ -1,6 +1,12 @@
 import { and, asc, eq } from "drizzle-orm";
 import { comentarios, usuarios } from "@/db/esquema";
 import { ehDoTime, type Usuario } from "./acesso";
+import {
+  type ArquivoRecebido,
+  guardarAnexos,
+  listarAnexosDosComentarios,
+  validarAnexos,
+} from "./anexos-armazenados";
 import { exigirAcessoAoChamado } from "./chamados";
 import { notificarComentarioPublico } from "./notificacoes";
 import { AcessoNegado, type Contexto, ErroDeNegocio } from "./contexto";
@@ -15,7 +21,7 @@ export async function comentar(
   ctx: Contexto,
   ator: Usuario,
   chamadoId: string,
-  dados: { texto: string; interno?: boolean },
+  dados: { texto: string; interno?: boolean; anexos?: ArquivoRecebido[] },
 ) {
   await exigirAcessoAoChamado(ctx, ator, chamadoId);
   const interno = dados.interno === true;
@@ -28,12 +34,15 @@ export async function comentar(
       `O comentário pode ter no máximo ${TAMANHO_MAXIMO_DO_COMENTARIO} caracteres.`,
     );
   }
-  await ctx.db.insert(comentarios).values({
-    chamadoId,
-    autorId: ator.id,
-    texto,
-    interno,
-    criadoEm: ctx.agora(),
+  const anexos = validarAnexos(ctx, dados.anexos);
+
+  await ctx.db.transaction(async (tx) => {
+    const [comentario] = await tx
+      .insert(comentarios)
+      .values({ chamadoId, autorId: ator.id, texto, interno, criadoEm: ctx.agora() })
+      .returning({ id: comentarios.id });
+    // o anexo herda a visibilidade do comentário
+    await guardarAnexos(tx, ctx, ator, { chamadoId, comentarioId: comentario.id }, anexos);
   });
   // o interno nunca sai por e-mail
   if (!interno) {
@@ -65,8 +74,14 @@ export async function listarComentarios(ctx: Contexto, ator: Usuario, chamadoId:
       ),
     )
     .orderBy(asc(comentarios.sequencia));
+  // só dos comentários já filtrados acima: anexo de interno não chega ao negócio
+  const anexos = await listarAnexosDosComentarios(
+    ctx.db,
+    linhas.map((linha) => linha.id),
+  );
   return linhas.map(({ papelDoAutor, ...comentario }) => ({
     ...comentario,
     doTime: ehDoTime(papelDoAutor),
+    anexos: anexos.get(comentario.id) ?? [],
   }));
 }

@@ -280,7 +280,7 @@ test("um Item Concluído não é cancelado, não troca de Chamado e não muda de
   const dados = { titulo: "A", descricao: "", tipo: "historia" } as const;
 
   await expect(cancelarItem(ctx, admin, a)).rejects.toThrow(
-    "Um Item Concluído não pode ser cancelado. Mova-o de coluna no Quadro antes.",
+    "Um Item Concluído não pode ser cancelado. Para retomá-lo, mova-o de coluna no Quadro ou reabra o Chamado.",
   );
   await expect(editarItem(ctx, admin, a, { ...dados, chamadoId: outro })).rejects.toThrow(
     "Um Item Concluído não pode trocar de Chamado.",
