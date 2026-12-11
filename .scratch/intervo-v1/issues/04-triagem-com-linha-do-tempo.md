@@ -8,14 +8,14 @@ Especificação: `.scratch/intervo-v1/spec.md` (histórias 17, 21 a 24, 26, 28, 
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Administrador vê a fila de Chamados Abertos de todos os Projetos, do mais antigo para o mais novo
-- [ ] Aceitar leva o Chamado de Aberto a Em análise
-- [ ] Recusar exige motivo; sem motivo a operação é recusada
-- [ ] A Recusa pode apontar para outro Chamado do mesmo Projeto como original do duplicado, e a página mostra o link
-- [ ] O motivo da Recusa é visível ao negócio na página do Chamado
-- [ ] Depois da Triagem, o Solicitante não consegue editar título, descrição nem Urgência
-- [ ] Cada mudança de status gera um evento na Linha do tempo com autor e data, visível ao negócio
-- [ ] Desenvolvedor e Usuário de negócio não executam Triagem; testes cobrem a recusa
-- [ ] Só é possível fazer Triagem de Chamado Aberto
+- [x] Administrador vê a fila de Chamados Abertos de todos os Projetos, do mais antigo para o mais novo
+- [x] Aceitar leva o Chamado de Aberto a Em análise
+- [x] Recusar exige motivo; sem motivo a operação é recusada
+- [x] A Recusa pode apontar para outro Chamado do mesmo Projeto como original do duplicado, e a página mostra o link
+- [x] O motivo da Recusa é visível ao negócio na página do Chamado
+- [x] Depois da Triagem, o Solicitante não consegue editar título, descrição nem Urgência
+- [x] Cada mudança de status gera um evento na Linha do tempo com autor e data, visível ao negócio
+- [x] Desenvolvedor e Usuário de negócio não executam Triagem; testes cobrem a recusa
+- [x] Só é possível fazer Triagem de Chamado Aberto

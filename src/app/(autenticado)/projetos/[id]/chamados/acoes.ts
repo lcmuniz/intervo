@@ -1,7 +1,9 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { abrirChamado, editarChamado } from "@/casos-de-uso/chamados";
+import { aceitarChamado, recusarChamado } from "@/casos-de-uso/triagem";
 import type { TipoDeChamado, Urgencia } from "@/db/esquema";
 import { type EstadoDaAcao, executar, texto } from "@/servidor/acao";
 import { contexto } from "@/servidor/contexto";
@@ -37,4 +39,25 @@ export async function acaoEditarChamado(_: EstadoDaAcao, formulario: FormData) {
   );
   if (estado.erro) return estado;
   redirect(`/projetos/${texto(formulario, "projetoId")}/chamados/${chamadoId}`);
+}
+
+export async function acaoAceitarChamado(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  const estado = await executar(() =>
+    aceitarChamado(contexto(), ator, texto(formulario, "chamadoId")),
+  );
+  revalidatePath("/", "layout");
+  return estado;
+}
+
+export async function acaoRecusarChamado(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  const estado = await executar(() =>
+    recusarChamado(contexto(), ator, texto(formulario, "chamadoId"), {
+      motivo: texto(formulario, "motivo"),
+      duplicadoDeId: texto(formulario, "duplicadoDeId"),
+    }),
+  );
+  revalidatePath("/", "layout");
+  return estado;
 }

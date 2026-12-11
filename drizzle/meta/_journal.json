@@ -22,6 +22,13 @@
       "when": 1796949289058,
       "tag": "0002_sad_hobgoblin",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796949714797,
+      "tag": "0003_happy_bloodstorm",
+      "breakpoints": true
     }
   ]
 }

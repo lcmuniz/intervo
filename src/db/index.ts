@@ -8,6 +8,9 @@ export function criarDb(url: string) {
 
 export type Db = ReturnType<typeof criarDb>;
 
+/** O banco ou uma transação aberta nele: o que uma função precisa para ler e gravar. */
+export type Conexao = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
+
 export function migrar(db: Db) {
   return migrate(db, { migrationsFolder: "./drizzle" });
 }

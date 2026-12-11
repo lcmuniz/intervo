@@ -1,48 +1,178 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { listarChamados } from "@/casos-de-uso/chamados";
+import { TAMANHO_MAXIMO_DO_MOTIVO } from "@/casos-de-uso/triagem";
 import { dataEHora, nomeDaUrgencia, nomeDoStatus, nomeDoTipo } from "@/componentes/chamados";
-import { botaoSecundario, cartao } from "@/componentes/estilos";
+import { botaoSecundario, campo, cartao, rotulo } from "@/componentes/estilos";
+import { Formulario } from "@/componentes/formulario";
+import { contexto } from "@/servidor/contexto";
+import { acaoAceitarChamado, acaoRecusarChamado } from "../acoes";
 import { carregarChamado, type ParametrosDoChamado } from "./carregar";
 
 export const metadata: Metadata = { title: "Chamado" };
 
 export default async function PaginaDoChamado(props: ParametrosDoChamado) {
-  const { projeto, chamado } = await carregarChamado(props);
+  const { usuario, projeto, chamado } = await carregarChamado(props);
   const base = `/projetos/${projeto.id}`;
+  const outrosChamados = chamado.podeTriar
+    ? (await listarChamados(contexto(), usuario, projeto.id)).filter((c) => c.id !== chamado.id)
+    : [];
 
   return (
-    <article className={cartao}>
-      <p className="text-sm">
-        <Link href={base} className="underline">
-          Chamados
-        </Link>
-      </p>
-      <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
-        <h1 className="text-xl font-semibold">{chamado.titulo}</h1>
-        {chamado.podeEditar && (
-          <Link href={`${base}/chamados/${chamado.id}/editar`} className={botaoSecundario}>
-            Editar
+    <div className="flex flex-col gap-6">
+      <article className={cartao}>
+        <p className="text-sm">
+          <Link href={base} className="underline">
+            Chamados
           </Link>
+        </p>
+        <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
+          <h1 className="text-xl font-semibold">{chamado.titulo}</h1>
+          {chamado.podeEditar && (
+            <Link href={`${base}/chamados/${chamado.id}/editar`} className={botaoSecundario}>
+              Editar
+            </Link>
+          )}
+        </div>
+
+        <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-5">
+          {[
+            ["Status", nomeDoStatus[chamado.status]],
+            ["Tipo", nomeDoTipo[chamado.tipo]],
+            ["Urgência", nomeDaUrgencia[chamado.urgencia]],
+            ["Solicitante", chamado.solicitante.nome],
+            ["Aberto em", dataEHora(chamado.abertoEm)],
+          ].map(([termo, valor]) => (
+            <div key={termo}>
+              <dt className="text-neutral-600">{termo}</dt>
+              <dd className="font-medium">{valor}</dd>
+            </div>
+          ))}
+        </dl>
+
+        {chamado.recusa && (
+          <section
+            aria-labelledby="recusa"
+            className="mt-6 rounded-md border border-red-200 bg-red-50 p-4"
+          >
+            <h2 id="recusa" className="text-sm font-semibold text-red-900">
+              Motivo da Recusa
+            </h2>
+            <p className="mt-1 whitespace-pre-wrap">{chamado.recusa.motivo}</p>
+            {chamado.recusa.duplicadoDe && (
+              <p className="mt-2 text-sm">
+                Duplicado de{" "}
+                <Link
+                  href={`${base}/chamados/${chamado.recusa.duplicadoDe.id}`}
+                  className="font-medium underline"
+                >
+                  {chamado.recusa.duplicadoDe.titulo}
+                </Link>
+              </p>
+            )}
+          </section>
         )}
-      </div>
 
-      <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-5">
-        {[
-          ["Status", nomeDoStatus[chamado.status]],
-          ["Tipo", nomeDoTipo[chamado.tipo]],
-          ["Urgência", nomeDaUrgencia[chamado.urgencia]],
-          ["Solicitante", chamado.solicitante.nome],
-          ["Aberto em", dataEHora(chamado.abertoEm)],
-        ].map(([termo, valor]) => (
-          <div key={termo}>
-            <dt className="text-neutral-600">{termo}</dt>
-            <dd className="font-medium">{valor}</dd>
+        <h2 className="mt-6 text-sm font-medium text-neutral-600">Descrição</h2>
+        <p className="mt-1 whitespace-pre-wrap">{chamado.descricao}</p>
+      </article>
+
+      {chamado.podeTriar && (
+        <section aria-labelledby="triagem" className={cartao}>
+          <h2 id="triagem" className="text-lg font-semibold">
+            Triagem
+          </h2>
+          <p className="mt-1 text-sm text-neutral-600">
+            Para pedir mais informações ao Solicitante, deixe o Chamado Aberto.
+          </p>
+          <div className="mt-4 grid gap-6 sm:grid-cols-2">
+            <div>
+              <h3 className="font-medium">Aceitar</h3>
+              <p className="mt-1 mb-3 text-sm text-neutral-600">
+                O Chamado passa a Em análise e pode receber Itens.
+              </p>
+              <Formulario
+                acao={acaoAceitarChamado}
+                enviar="Aceitar Chamado"
+                className="flex flex-col items-start gap-2"
+              >
+                <input type="hidden" name="chamadoId" value={chamado.id} />
+              </Formulario>
+            </div>
+            <div>
+              <h3 className="mb-3 font-medium">Recusar</h3>
+              <Formulario
+                acao={acaoRecusarChamado}
+                enviar="Recusar Chamado"
+                classeDoBotao={`${botaoSecundario} self-start`}
+              >
+                <input type="hidden" name="chamadoId" value={chamado.id} />
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="motivo" className={rotulo}>
+                    Motivo
+                  </label>
+                  <textarea
+                    id="motivo"
+                    name="motivo"
+                    rows={3}
+                    required
+                    maxLength={TAMANHO_MAXIMO_DO_MOTIVO}
+                    aria-describedby="dica-do-motivo"
+                    className={campo}
+                  />
+                  <p id="dica-do-motivo" className="text-sm text-neutral-600">
+                    O Solicitante e os demais vinculados verão este texto.
+                  </p>
+                </div>
+                {outrosChamados.length > 0 && (
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor="duplicadoDeId" className={rotulo}>
+                      Duplicado de (opcional)
+                    </label>
+                    <select id="duplicadoDeId" name="duplicadoDeId" defaultValue="" className={campo}>
+                      <option value="">Não é duplicado</option>
+                      {outrosChamados.map((outro) => (
+                        <option key={outro.id} value={outro.id}>
+                          {outro.titulo}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </Formulario>
+            </div>
           </div>
-        ))}
-      </dl>
+        </section>
+      )}
 
-      <h2 className="mt-6 text-sm font-medium text-neutral-600">Descrição</h2>
-      <p className="mt-1 whitespace-pre-wrap">{chamado.descricao}</p>
-    </article>
+      <section aria-labelledby="linha-do-tempo" className={cartao}>
+        <h2 id="linha-do-tempo" className="text-lg font-semibold">
+          Linha do tempo
+        </h2>
+        {chamado.linhaDoTempo.length === 0 ? (
+          <p className="mt-2 text-neutral-600">Sem registros.</p>
+        ) : (
+          <ol className="mt-3 flex flex-col gap-3 border-l border-neutral-300 pl-4">
+            {chamado.linhaDoTempo.map((evento, indice) => (
+              <li key={indice} className="text-sm">
+                <p>
+                  <span className="font-medium">
+                    {evento.statusAnterior
+                      ? `De ${nomeDoStatus[evento.statusAnterior]} para ${nomeDoStatus[evento.statusNovo]}`
+                      : "Chamado aberto"}
+                  </span>{" "}
+                  <span className="text-neutral-600">
+                    por {evento.autor} em {dataEHora(evento.em)}
+                  </span>
+                </p>
+                {evento.detalhe && (
+                  <p className="mt-0.5 whitespace-pre-wrap text-neutral-700">{evento.detalhe}</p>
+                )}
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+    </div>
   );
 }

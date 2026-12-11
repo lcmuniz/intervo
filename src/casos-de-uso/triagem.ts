@@ -1,0 +1,105 @@
+import { and, asc, eq, isNull } from "drizzle-orm";
+import { chamados, projetos, usuarios } from "@/db/esquema";
+import { exigirAdministrador, type Usuario } from "./acesso";
+import { exigirAcessoAoChamado, registrarMudancaDeStatus } from "./chamados";
+import { type Contexto, ehId, ErroDeNegocio, NaoEncontrado } from "./contexto";
+
+export const TAMANHO_MAXIMO_DO_MOTIVO = 2000;
+
+/** Chamados Abertos de todos os Projetos ativos, do que espera há mais tempo ao mais recente. */
+export async function listarFilaDeTriagem(ctx: Contexto, ator: Usuario) {
+  exigirAdministrador(ator);
+  return ctx.db
+    .select({
+      id: chamados.id,
+      projetoId: chamados.projetoId,
+      projeto: projetos.nome,
+      titulo: chamados.titulo,
+      tipo: chamados.tipo,
+      urgencia: chamados.urgencia,
+      solicitante: usuarios.nome,
+      abertoEm: chamados.abertoEm,
+    })
+    .from(chamados)
+    .innerJoin(projetos, eq(projetos.id, chamados.projetoId))
+    .innerJoin(usuarios, eq(usuarios.id, chamados.solicitanteId))
+    .where(and(eq(chamados.situacao, "aberto"), isNull(projetos.arquivadoEm)))
+    .orderBy(asc(chamados.abertoEm));
+}
+
+/**
+ * Tira o Chamado de Aberto e registra a mudança na Linha do tempo. A condição
+ * vai no próprio UPDATE, para que duas Triagens simultâneas não passem as duas.
+ */
+async function concluirTriagem(
+  ctx: Contexto,
+  ator: Usuario,
+  chamadoId: string,
+  resultado:
+    | { situacao: "em_analise" }
+    | { situacao: "recusado"; motivoDaRecusa: string; duplicadoDeId: string | null },
+) {
+  await ctx.db.transaction(async (tx) => {
+    const mudados = await tx
+      .update(chamados)
+      .set(resultado)
+      .where(and(eq(chamados.id, chamadoId), eq(chamados.situacao, "aberto")))
+      .returning({ id: chamados.id });
+    if (!mudados.length) throw new ErroDeNegocio("Este Chamado já passou pela Triagem.");
+
+    await registrarMudancaDeStatus(tx, ctx, ator, {
+      chamadoId,
+      statusAnterior: "aberto",
+      statusNovo: resultado.situacao,
+      detalhe: resultado.situacao === "recusado" ? resultado.motivoDaRecusa : undefined,
+    });
+  });
+}
+
+export async function aceitarChamado(ctx: Contexto, ator: Usuario, chamadoId: string) {
+  exigirAdministrador(ator);
+  await exigirAcessoAoChamado(ctx, ator, chamadoId);
+  await concluirTriagem(ctx, ator, chamadoId, { situacao: "em_analise" });
+}
+
+/** O motivo é obrigatório e fica visível ao negócio. Um duplicado pode apontar para o Chamado original. */
+export async function recusarChamado(
+  ctx: Contexto,
+  ator: Usuario,
+  chamadoId: string,
+  dados: { motivo: string; duplicadoDeId?: string },
+) {
+  exigirAdministrador(ator);
+  const chamado = await exigirAcessoAoChamado(ctx, ator, chamadoId);
+
+  const motivo = dados.motivo.trim();
+  if (!motivo) throw new ErroDeNegocio("Informe o motivo da Recusa.");
+  if (motivo.length > TAMANHO_MAXIMO_DO_MOTIVO) {
+    throw new ErroDeNegocio(
+      `O motivo pode ter no máximo ${TAMANHO_MAXIMO_DO_MOTIVO} caracteres.`,
+    );
+  }
+
+  const duplicadoDeId = dados.duplicadoDeId || null;
+  if (duplicadoDeId) {
+    if (duplicadoDeId === chamado.id) {
+      throw new ErroDeNegocio("Um Chamado não pode ser duplicado dele mesmo.");
+    }
+    const [original] = ehId(duplicadoDeId)
+      ? await ctx.db
+          .select({ projetoId: chamados.projetoId })
+          .from(chamados)
+          .where(eq(chamados.id, duplicadoDeId))
+      : [];
+    if (!original) throw new NaoEncontrado("Chamado original");
+    if (original.projetoId !== chamado.projetoId) {
+      throw new ErroDeNegocio("O Chamado original precisa ser do mesmo Projeto.");
+    }
+  }
+
+  await concluirTriagem(ctx, ator, chamadoId, {
+    situacao: "recusado",
+    motivoDaRecusa: motivo,
+    duplicadoDeId,
+  });
+}

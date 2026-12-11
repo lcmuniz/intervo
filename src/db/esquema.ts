@@ -1,4 +1,5 @@
 import {
+  type AnyPgColumn,
   boolean,
   index,
   pgEnum,
@@ -102,6 +103,30 @@ export const chamados = pgTable(
     urgencia: urgencia().notNull(),
     situacao: situacaoDoChamado().notNull().default("aberto"),
     abertoEm: instante("aberto_em").notNull(),
+    // preenchidos só enquanto o Chamado está Recusado
+    motivoDaRecusa: text("motivo_da_recusa"),
+    duplicadoDeId: uuid("duplicado_de_id").references((): AnyPgColumn => chamados.id),
   },
   (t) => [index("chamados_projeto_aberto_em").on(t.projetoId, t.abertoEm)],
+);
+
+/** Linha do tempo do Chamado: cada mudança de status, com quem a causou e quando. */
+export const eventosDoChamado = pgTable(
+  "eventos_do_chamado",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    chamadoId: uuid("chamado_id")
+      .notNull()
+      .references(() => chamados.id),
+    autorId: uuid("autor_id")
+      .notNull()
+      .references(() => usuarios.id),
+    em: instante("em").notNull(),
+    // texto, e não o enum da parte manual: os status derivados dos Itens também passam por aqui
+    statusAnterior: text("status_anterior"),
+    statusNovo: text("status_novo").notNull(),
+    /** Texto que acompanha a mudança, como o motivo de uma Recusa. */
+    detalhe: text(),
+  },
+  (t) => [index("eventos_do_chamado_chamado_em").on(t.chamadoId, t.em)],
 );

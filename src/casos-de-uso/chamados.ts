@@ -1,6 +1,8 @@
-import { and, desc, eq, ilike, or } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, or } from "drizzle-orm";
+import type { Conexao } from "@/db";
 import {
   chamados,
+  eventosDoChamado,
   tipoDeChamado,
   type TipoDeChamado,
   urgencia,
@@ -17,6 +19,14 @@ const TAMANHO_MAXIMO_DA_BUSCA = 200;
 
 // Por enquanto o Status do chamado é só a parte manual; os derivados dos Itens chegam com as Sprints (ADR 0001).
 export type StatusDoChamado = (typeof chamados.situacao.enumValues)[number];
+
+export type EventoDaLinhaDoTempo = {
+  em: Date;
+  autor: string;
+  statusAnterior: StatusDoChamado | null;
+  statusNovo: StatusDoChamado;
+  detalhe: string | null;
+};
 
 type Conteudo = { titulo: string; descricao: string; urgencia: Urgencia };
 
@@ -54,21 +64,43 @@ export async function abrirChamado(
     throw new ErroDeNegocio("Escolha o tipo do Chamado.");
   }
 
-  const [chamado] = await ctx.db
-    .insert(chamados)
-    .values({
-      ...conteudo,
-      tipo: dados.tipo,
-      projetoId: dados.projetoId,
-      solicitanteId: ator.id,
-      abertoEm: ctx.agora(),
-    })
-    .returning({ id: chamados.id });
-  return chamado;
+  return ctx.db.transaction(async (tx) => {
+    const [chamado] = await tx
+      .insert(chamados)
+      .values({
+        ...conteudo,
+        tipo: dados.tipo,
+        projetoId: dados.projetoId,
+        solicitanteId: ator.id,
+        abertoEm: ctx.agora(),
+      })
+      .returning({ id: chamados.id });
+    await registrarMudancaDeStatus(tx, ctx, ator, {
+      chamadoId: chamado.id,
+      statusAnterior: null,
+      statusNovo: "aberto",
+    });
+    return chamado;
+  });
+}
+
+/** Acrescenta um evento à Linha do tempo. Chame na mesma transação que mudou o status. */
+export async function registrarMudancaDeStatus(
+  conexao: Conexao,
+  ctx: Contexto,
+  autor: Usuario,
+  mudanca: {
+    chamadoId: string;
+    statusAnterior: StatusDoChamado | null;
+    statusNovo: StatusDoChamado;
+    detalhe?: string;
+  },
+) {
+  await conexao.insert(eventosDoChamado).values({ ...mudanca, autorId: autor.id, em: ctx.agora() });
 }
 
 /** Devolve o Chamado se o ator alcança o Projeto dele; AcessoNegado caso contrário, exista ele ou não. */
-async function exigirAcessoAoChamado(ctx: Contexto, ator: Usuario, chamadoId: string) {
+export async function exigirAcessoAoChamado(ctx: Contexto, ator: Usuario, chamadoId: string) {
   if (!ehId(chamadoId)) throw new AcessoNegado();
   const [chamado] = await ctx.db.select().from(chamados).where(eq(chamados.id, chamadoId));
   if (!chamado) throw new AcessoNegado();
@@ -85,6 +117,24 @@ export async function obterChamado(ctx: Contexto, ator: Usuario, chamadoId: stri
     .select({ id: usuarios.id, nome: usuarios.nome })
     .from(usuarios)
     .where(eq(usuarios.id, chamado.solicitanteId));
+  const [original] = chamado.duplicadoDeId
+    ? await ctx.db
+        .select({ id: chamados.id, titulo: chamados.titulo })
+        .from(chamados)
+        .where(eq(chamados.id, chamado.duplicadoDeId))
+    : [];
+  const linhaDoTempo = await ctx.db
+    .select({
+      em: eventosDoChamado.em,
+      autor: usuarios.nome,
+      statusAnterior: eventosDoChamado.statusAnterior,
+      statusNovo: eventosDoChamado.statusNovo,
+      detalhe: eventosDoChamado.detalhe,
+    })
+    .from(eventosDoChamado)
+    .innerJoin(usuarios, eq(usuarios.id, eventosDoChamado.autorId))
+    .where(eq(eventosDoChamado.chamadoId, chamado.id))
+    .orderBy(asc(eventosDoChamado.em));
   return {
     id: chamado.id,
     projetoId: chamado.projetoId,
@@ -95,7 +145,14 @@ export async function obterChamado(ctx: Contexto, ator: Usuario, chamadoId: stri
     status: chamado.situacao as StatusDoChamado,
     abertoEm: chamado.abertoEm,
     solicitante,
+    recusa:
+      chamado.situacao === "recusado"
+        ? { motivo: chamado.motivoDaRecusa ?? "", duplicadoDe: original ?? null }
+        : null,
+    // a coluna é texto livre, mas só registrarMudancaDeStatus grava nela
+    linhaDoTempo: linhaDoTempo as EventoDaLinhaDoTempo[],
     podeEditar: podeEditar(ator, chamado),
+    podeTriar: ator.papel === "administrador" && chamado.situacao === "aberto",
   };
 }
 

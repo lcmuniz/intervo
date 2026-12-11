@@ -21,9 +21,14 @@ export default async function LayoutAutenticado({
               Projetos
             </Link>
             {usuario.papel === "administrador" && (
-              <Link href="/usuarios" className="text-sm hover:underline">
-                Usuários
-              </Link>
+              <>
+                <Link href="/triagem" className="text-sm hover:underline">
+                  Triagem
+                </Link>
+                <Link href="/usuarios" className="text-sm hover:underline">
+                  Usuários
+                </Link>
+              </>
             )}
           </nav>
           <div className="flex items-center gap-4 text-sm">
