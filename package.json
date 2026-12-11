@@ -10,7 +10,8 @@
     "db:gerar": "drizzle-kit generate",
     "db:preparar": "tsx --env-file=.env scripts/preparar-banco.mts",
     "test": "docker compose up -d --wait && vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "e2e": "docker compose up -d --wait && playwright test"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",
@@ -22,6 +23,7 @@
     "server-only": "^0.0.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
     "@types/nodemailer": "^8.0.2",

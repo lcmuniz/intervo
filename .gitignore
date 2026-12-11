@@ -46,3 +46,7 @@ temp/
 
 # anexos enviados pelos usuários
 /dados/
+
+# playwright
+/test-results/
+/playwright-report/

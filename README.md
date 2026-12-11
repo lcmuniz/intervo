@@ -38,7 +38,12 @@ Os arquivos anexados a Chamados e comentários ficam em `./dados/anexos` (config
 pnpm test        # casos de uso contra um PostgreSQL real (banco intervo_teste, recriado a cada execução)
 pnpm typecheck
 pnpm lint
+pnpm e2e         # dois percursos no navegador (Playwright), contra o banco intervo_e2e, recriado a cada execução
 ```
+
+Na primeira vez, instale o navegador de teste com `pnpm exec playwright install chromium`.
+
+`pnpm e2e` recria o banco, compila a aplicação e a sobe na porta 3211. As pessoas e os Projetos de que os percursos precisam estão em `e2e/dados.ts` e são criados por `scripts/preparar-e2e.mts`; todo o resto os próprios testes criam pela interface. As linhas "Falha ao notificar o Solicitante" que aparecem na saída são esperadas: nos testes não há servidor de e-mail.
 
 ## Banco de dados
 

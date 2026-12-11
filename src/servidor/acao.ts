@@ -21,11 +21,15 @@ export async function executar(
   }
 }
 
-/** Arquivos de um campo `<input type="file" multiple>`. Um campo vazio chega como um arquivo sem nome e sem bytes. */
+/**
+ * Arquivos de um campo `<input type="file" multiple>`. Um campo deixado em branco
+ * chega como um arquivo de zero bytes (com nome vazio ou "undefined", conforme o
+ * ambiente), então entradas sem bytes são ignoradas: não há o que anexar nelas.
+ */
 export async function arquivos(formulario: FormData, campo: string) {
   const enviados = formulario
     .getAll(campo)
-    .filter((valor): valor is File => valor instanceof File && (valor.size > 0 || valor.name !== ""));
+    .filter((valor): valor is File => valor instanceof File && valor.size > 0);
   return Promise.all(
     enviados.map(async (arquivo) => ({
       nome: arquivo.name,

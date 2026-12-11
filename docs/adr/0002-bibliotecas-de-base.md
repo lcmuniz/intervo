@@ -4,7 +4,7 @@ A especificação deixou três escolhas em aberto para a primeira fatia. Decidim
 
 - **Acesso ao banco: Drizzle ORM com o driver `pg`.** O esquema fica em TypeScript, as migrações são arquivos SQL gerados e versionados, e as consultas continuam próximas do SQL. Os testes da camada de casos de uso rodam contra um PostgreSQL real, então não precisamos de uma abstração que simule o banco.
 - **Autenticação: implementação própria, sem biblioteca.** Senhas com `scrypt` e sessões com token aleatório, ambos do `node:crypto`; o banco guarda apenas o hash do token. A sessão vive no banco e chega ao navegador em um cookie `httpOnly`.
-- **Testes de ponta a ponta: Playwright**, a instalar na fatia dos percursos de ponta a ponta.
+- **Testes de ponta a ponta: Playwright**, com dois percursos em `e2e/`.
 - Testes da camada de casos de uso: Vitest.
 - **Envio de e-mail: Nodemailer por SMTP**, atrás da interface `Correio`. Falar SMTP à mão não compensa, e SMTP não prende o sistema a um provedor.
 

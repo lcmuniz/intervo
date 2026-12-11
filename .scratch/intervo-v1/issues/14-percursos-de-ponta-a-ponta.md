@@ -6,10 +6,10 @@ Especificação: `.scratch/intervo-v1/spec.md` (Testing Decisions).
 
 **Blocked by:** 05, 09
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Percurso do negócio: um Usuário de negócio entra, abre um Chamado, vê o status evoluir de Aberto a Concluído conforme o Time trabalha, vê a Previsão e a Linha do tempo, e não encontra Comentário interno nem acesso ao Quadro
-- [ ] Percurso do Time: o Administrador faz a Triagem de um Chamado, um Desenvolvedor cria Itens, monta e inicia uma Sprint, move os Itens no Quadro até Concluído e encerra a Sprint
-- [ ] Os testes rodam contra um banco de teste limpo e criam os próprios dados
-- [ ] Os testes rodam com um único comando documentado
-- [ ] Os testes localizam elementos por papel e texto acessível, não por classes de estilo
+- [x] Percurso do negócio: um Usuário de negócio entra, abre um Chamado, vê o status evoluir de Aberto a Concluído conforme o Time trabalha, vê a Previsão e a Linha do tempo, e não encontra Comentário interno nem acesso ao Quadro
+- [x] Percurso do Time: o Administrador faz a Triagem de um Chamado, um Desenvolvedor cria Itens, monta e inicia uma Sprint, move os Itens no Quadro até Concluído e encerra a Sprint
+- [x] Os testes rodam contra um banco de teste limpo e criam os próprios dados
+- [x] Os testes rodam com um único comando documentado
+- [x] Os testes localizam elementos por papel e texto acessível, não por classes de estilo
