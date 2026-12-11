@@ -6,12 +6,12 @@ import type { Armazenamento, LimitesDeAnexo } from "@/casos-de-uso/contexto";
 // Fora da pasta pública: nenhum anexo é servido sem passar pela rota que confere o acesso.
 // A pasta vem da configuração, então os acessos a disco abaixo levam turbopackIgnore:
 // sem isso o build tentaria empacotar o projeto inteiro junto com o servidor.
-const pasta = path.resolve(process.env.ANEXOS_DIR ?? "./dados/anexos");
+const pasta = path.resolve(/* turbopackIgnore: true */ process.env.ANEXOS_DIR ?? "./dados/anexos");
 
 /** A chave é sempre um UUID gerado pelo caso de uso; conferir aqui impede qualquer caminho para fora da pasta. */
 function caminho(chave: string) {
   if (!/^[0-9a-f-]{36}$/.test(chave)) throw new Error("Chave de anexo inválida.");
-  return path.join(pasta, chave);
+  return path.join(/* turbopackIgnore: true */ pasta, chave);
 }
 
 export const armazenamentoEmDisco: Armazenamento = {
