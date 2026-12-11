@@ -56,7 +56,7 @@ pnpm db:preparar   # aplica as migrações pendentes
 
 ## Organização do código
 
-- `src/casos-de-uso/`: a regra de negócio. Não depende do Next.js. Cada função recebe um `Contexto` (banco, relógio e envio de e-mail) e, quando há alguém autenticado, o usuário que age; é ali que se decide se ele pode. Erros esperados são `ErroDeNegocio`, com mensagem pronta para o usuário. É aqui que os testes atuam.
+- `src/casos-de-uso/`: a regra de negócio. Não depende do Next.js. Cada função recebe um `Contexto` (banco, relógio, envio de e-mail e armazenamento de anexos) e, quando há alguém autenticado, o usuário que age; é ali que se decide se ele pode. Erros esperados são `ErroDeNegocio`, com mensagem pronta para o usuário. É aqui que os testes atuam.
 - `src/db/`: esquema e conexão.
 - `src/servidor/`: ligação entre o Next.js e os casos de uso (sessão por cookie, contexto).
 - `src/componentes/`: componentes de interface compartilhados.

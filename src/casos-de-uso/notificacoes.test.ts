@@ -4,6 +4,7 @@ import { cenario } from "../../testes/cenario";
 import { contextoDeTeste } from "../../testes/contexto";
 import { abrirChamado, obterChamado } from "./chamados";
 import { comentar, listarComentarios } from "./comentarios";
+import { desvincularUsuario } from "./projetos";
 import { mudarStatusDoItem } from "./quadro";
 import { reabrirChamado } from "./reabertura";
 import { criarSprint, iniciarSprint, moverItemParaSprint } from "./sprints";
@@ -187,4 +188,36 @@ test("operação recusada não envia e-mail", async () => {
   await expect(recusarChamado(ctx, admin, chamadoId, { motivo: " " })).rejects.toThrow();
 
   expect(enviados).toEqual([]);
+});
+
+test("Solicitante desvinculado do Projeto não recebe mais e-mails do Chamado", async () => {
+  const admin = await administrador();
+  const nina = await usuarioDeNegocio("Nina");
+  const davi = await desenvolvedor("Davi");
+  const { chamadoId, projetoId } = await chamadoAberto(nina, davi);
+  await desvincularUsuario(ctx, admin, { usuarioId: nina.id, projetoId });
+
+  await aceitarChamado(ctx, admin, chamadoId);
+  await comentar(ctx, davi, chamadoId, { texto: "Ainda está aí?" });
+
+  expect(enviados).toEqual([]);
+});
+
+test("quebras de linha no título não chegam ao assunto do e-mail", async () => {
+  const admin = await administrador();
+  const nina = await usuarioDeNegocio("Nina");
+  const projeto = await projetoCom("Portal", nina);
+  const { id } = await abrirChamado(ctx, nina, {
+    projetoId: projeto.id,
+    titulo: "Erro\r\nBcc: alguem@exemplo.com",
+    descricao: "x",
+    tipo: "problema",
+    urgencia: "baixa",
+  });
+  enviados.length = 0;
+
+  await aceitarChamado(ctx, admin, id);
+
+  expect(enviados[0].assunto).toBe("Chamado “Erro Bcc: alguem@exemplo.com”: Em análise");
+  expect((await obterChamado(ctx, nina, id)).titulo).toBe("Erro Bcc: alguem@exemplo.com");
 });

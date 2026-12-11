@@ -1,10 +1,11 @@
-import { eq } from "drizzle-orm";
-import { chamados, usuarios } from "@/db/esquema";
+import { and, eq } from "drizzle-orm";
+import { chamados, usuarios, vinculos } from "@/db/esquema";
 import type { Contexto, Mensagem } from "./contexto";
 import { nomeDoStatus, type StatusDoChamado } from "./derivacao";
 
 /**
- * Envia um e-mail ao Solicitante do Chamado, se ele estiver ativo. Chame depois
+ * Envia um e-mail ao Solicitante do Chamado, se ele estiver ativo e ainda
+ * vinculado ao Projeto: quem perdeu o acesso ao Chamado não recebe mais notícias dele. Chame depois
  * de a operação estar gravada: uma falha de envio é registrada no log do
  * servidor e não desfaz nem interrompe o que a originou.
  */
@@ -27,6 +28,10 @@ async function avisarSolicitante(
       })
       .from(chamados)
       .innerJoin(usuarios, eq(usuarios.id, chamados.solicitanteId))
+      .innerJoin(
+        vinculos,
+        and(eq(vinculos.usuarioId, usuarios.id), eq(vinculos.projetoId, chamados.projetoId)),
+      )
       .where(eq(chamados.id, chamadoId));
     if (!chamado?.ativo || chamado.solicitanteId === autorId) return;
 

@@ -116,7 +116,8 @@ export async function validarItem(
   dados: DadosDoItem,
   chamadoAtualId: string | null = null,
 ) {
-  const titulo = dados.titulo.trim();
+  // título é uma linha só: quebras viram espaço (ele vai para listas e para o assunto de e-mails)
+  const titulo = dados.titulo.replace(/\s+/g, " ").trim();
   const descricao = dados.descricao.trim();
   if (!titulo) throw new ErroDeNegocio("Informe o título.");
   if (titulo.length > TAMANHO_MAXIMO_DO_TITULO) {

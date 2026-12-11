@@ -37,8 +37,25 @@ const TIPOS_PADRAO = [
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 ];
 
+// O teto acompanha `experimental.serverActions.bodySizeLimit` em next.config.ts (60 MB para até 5 arquivos):
+// acima dele o Next recusaria o envio antes de a aplicação poder explicar o motivo.
+const TETO_EM_MB = 10;
+
+function tamanhoMaximoEmMb() {
+  const configurado = process.env.ANEXOS_TAMANHO_MAXIMO_MB;
+  if (configurado === undefined) return TETO_EM_MB;
+  const valor = Number(configurado);
+  // um valor malformado viraria NaN e desligaria o limite sem ninguém perceber
+  if (configurado.trim() === "" || !Number.isFinite(valor) || valor <= 0 || valor > TETO_EM_MB) {
+    throw new Error(
+      `ANEXOS_TAMANHO_MAXIMO_MB inválido: "${configurado}". Use um número maior que 0 e até ${TETO_EM_MB}.`,
+    );
+  }
+  return valor;
+}
+
 export const limitesDeAnexo: LimitesDeAnexo = {
-  tamanhoMaximoEmBytes: Number(process.env.ANEXOS_TAMANHO_MAXIMO_MB ?? 10) * 1_000_000,
+  tamanhoMaximoEmBytes: tamanhoMaximoEmMb() * 1_000_000,
   tiposAceitos:
     process.env.ANEXOS_TIPOS?.split(",")
       .map((tipo) => tipo.trim())
