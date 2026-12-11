@@ -203,16 +203,20 @@ test("a Linha do tempo registra cada mudança de status, com autor e data, e o n
     {
       em: new Date("2026-01-05T12:00:00Z"),
       autor: "Nina",
+      tipo: "status",
       statusAnterior: null,
       statusNovo: "aberto",
       detalhe: null,
+      item: null,
     },
     {
       em: new Date("2026-01-05T15:00:00Z"),
       autor: "Ana Admin",
+      tipo: "status",
       statusAnterior: "aberto",
       statusNovo: "recusado",
       detalhe: "Fora do escopo.",
+      item: null,
     },
   ]);
 });

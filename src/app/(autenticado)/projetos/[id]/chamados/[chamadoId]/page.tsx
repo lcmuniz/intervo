@@ -1,17 +1,27 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ehDoTime } from "@/casos-de-uso/acesso";
-import { listarChamados } from "@/casos-de-uso/chamados";
+import { type EventoDaLinhaDoTempo, listarChamados } from "@/casos-de-uso/chamados";
 import { listarComentarios, TAMANHO_MAXIMO_DO_COMENTARIO } from "@/casos-de-uso/comentarios";
 import { TAMANHO_MAXIMO_DO_MOTIVO } from "@/casos-de-uso/triagem";
 import { dataEHora, nomeDaUrgencia, nomeDoStatus, nomeDoTipo } from "@/componentes/chamados";
 import { botaoPrimario, botaoSecundario, campo, cartao, rotulo } from "@/componentes/estilos";
 import { Formulario } from "@/componentes/formulario";
+import { nomeDoStatusDoItem } from "@/componentes/itens";
 import { contexto } from "@/servidor/contexto";
 import { acaoAceitarChamado, acaoComentar, acaoRecusarChamado } from "../acoes";
 import { carregarChamado, type ParametrosDoChamado } from "./carregar";
 
 export const metadata: Metadata = { title: "Chamado" };
+
+function descricaoDoEvento(evento: EventoDaLinhaDoTempo) {
+  if (evento.tipo === "item_vinculado") return `Item vinculado: ${evento.item}`;
+  if (evento.tipo === "item_desvinculado") return `Item desvinculado: ${evento.item}`;
+  if (!evento.statusNovo) return "";
+  return evento.statusAnterior
+    ? `De ${nomeDoStatus[evento.statusAnterior]} para ${nomeDoStatus[evento.statusNovo]}`
+    : "Chamado aberto";
+}
 
 export default async function PaginaDoChamado(props: ParametrosDoChamado) {
   const { usuario, projeto, chamado } = await carregarChamado(props);
@@ -148,6 +158,41 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
         </section>
       )}
 
+      <section aria-labelledby="itens" className={cartao}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="itens" className="text-lg font-semibold">
+            Itens
+          </h2>
+          {ehDoTime(usuario.papel) && chamado.status === "em_analise" && !projeto.arquivado && (
+            <Link href={`${base}/itens/novo?chamado=${chamado.id}`} className={botaoSecundario}>
+              Criar Item
+            </Link>
+          )}
+        </div>
+        {chamado.itens.length === 0 ? (
+          <p className="mt-2 text-neutral-600">
+            Nenhum Item ainda. O Time cria os Itens depois de aceitar o Chamado.
+          </p>
+        ) : (
+          <ul className="mt-3 divide-y divide-neutral-200">
+            {chamado.itens.map((item) => (
+              <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                {ehDoTime(usuario.papel) ? (
+                  <Link href={`${base}/itens/${item.id}`} className="underline">
+                    {item.titulo}
+                  </Link>
+                ) : (
+                  <span>{item.titulo}</span>
+                )}
+                <span className="text-sm text-neutral-600">
+                  {item.cancelado ? "Cancelado" : nomeDoStatusDoItem[item.status]}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
       <section aria-labelledby="comentarios" className={cartao}>
         <h2 id="comentarios" className="text-lg font-semibold">
           Comentários
@@ -218,11 +263,7 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
             {chamado.linhaDoTempo.map((evento, indice) => (
               <li key={indice} className="text-sm">
                 <p>
-                  <span className="font-medium">
-                    {evento.statusAnterior
-                      ? `De ${nomeDoStatus[evento.statusAnterior]} para ${nomeDoStatus[evento.statusNovo]}`
-                      : "Chamado aberto"}
-                  </span>{" "}
+                  <span className="font-medium">{descricaoDoEvento(evento)}</span>{" "}
                   <span className="text-neutral-600">
                     por {evento.autor} em {dataEHora(evento.em)}
                   </span>

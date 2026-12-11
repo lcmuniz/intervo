@@ -43,6 +43,13 @@
       "when": 1796950265366,
       "tag": "0005_right_mandrill",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796991133309,
+      "tag": "0006_absurd_arclight",
+      "breakpoints": true
     }
   ]
 }

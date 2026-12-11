@@ -2,6 +2,7 @@ import {
   type AnyPgColumn,
   boolean,
   index,
+  integer,
   pgEnum,
   pgTable,
   serial,
@@ -111,7 +112,51 @@ export const chamados = pgTable(
   (t) => [index("chamados_projeto_aberto_em").on(t.projetoId, t.abertoEm)],
 );
 
-/** Linha do tempo do Chamado: cada mudança de status, com quem a causou e quando. */
+export const tipoDeItem = pgEnum("tipo_de_item", ["historia", "defeito", "tarefa_tecnica"]);
+export type TipoDeItem = (typeof tipoDeItem.enumValues)[number];
+
+export const statusDoItem = pgEnum("status_do_item", [
+  "a_fazer",
+  "em_andamento",
+  "em_revisao",
+  "concluido",
+]);
+export type StatusDoItem = (typeof statusDoItem.enumValues)[number];
+
+/** Unidade de trabalho do Time. Pertence a no máximo um Chamado e pode não ter nenhum. */
+export const itens = pgTable(
+  "itens",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    projetoId: uuid("projeto_id")
+      .notNull()
+      .references(() => projetos.id),
+    chamadoId: uuid("chamado_id").references(() => chamados.id),
+    titulo: text().notNull(),
+    descricao: text().notNull(),
+    tipo: tipoDeItem().notNull(),
+    responsavelId: uuid("responsavel_id").references(() => usuarios.id),
+    pontos: integer(),
+    status: statusDoItem().notNull().default("a_fazer"),
+    /** Posição no Backlog do Projeto: menor vem primeiro. */
+    ordem: integer().notNull(),
+    // cancelado sai do Backlog, mas não é apagado
+    canceladoEm: instante("cancelado_em"),
+    criadoEm: instante("criado_em").notNull(),
+  },
+  (t) => [
+    index("itens_projeto_ordem").on(t.projetoId, t.ordem),
+    index("itens_chamado").on(t.chamadoId),
+  ],
+);
+
+export const tipoDeEvento = pgEnum("tipo_de_evento", [
+  "status",
+  "item_vinculado",
+  "item_desvinculado",
+]);
+
+/** Linha do tempo do Chamado: mudanças de status e vínculos com Itens, com quem as causou e quando. */
 export const eventosDoChamado = pgTable(
   "eventos_do_chamado",
   {
@@ -125,9 +170,12 @@ export const eventosDoChamado = pgTable(
       .notNull()
       .references(() => usuarios.id),
     em: instante("em").notNull(),
-    // texto, e não o enum da parte manual: os status derivados dos Itens também passam por aqui
+    tipo: tipoDeEvento().notNull().default("status"),
+    // preenchidos nos eventos de status. Texto, e não o enum da parte manual: os status derivados dos Itens também passam por aqui
     statusAnterior: text("status_anterior"),
-    statusNovo: text("status_novo").notNull(),
+    statusNovo: text("status_novo"),
+    // preenchido nos eventos de vínculo
+    itemId: uuid("item_id").references(() => itens.id),
     /** Texto que acompanha a mudança, como o motivo de uma Recusa. */
     detalhe: text(),
   },

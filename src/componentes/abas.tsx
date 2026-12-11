@@ -3,17 +3,26 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-/** Navegação entre as seções de um Projeto. A primeira aba cobre também os endereços abaixo dela. */
-export function Abas({ abas }: { abas: { titulo: string; href: string; raiz?: boolean }[] }) {
+type Aba = {
+  titulo: string;
+  href: string;
+  /** Outros endereços que também pertencem a esta aba. */
+  tambem?: string[];
+  /** A aba inicial: fica ativa em qualquer endereço que não seja de outra aba. */
+  raiz?: boolean;
+};
+
+/** Navegação entre as seções de um Projeto. */
+export function Abas({ abas }: { abas: Aba[] }) {
   const caminho = usePathname();
-  const outras = abas.filter((a) => !a.raiz).map((a) => a.href);
+  const cobre = (aba: Aba) =>
+    [aba.href, ...(aba.tambem ?? [])].some((prefixo) => caminho.startsWith(prefixo));
+  const outras = abas.filter((aba) => !aba.raiz);
 
   return (
     <nav aria-label="Seções do Projeto" className="mt-4 flex gap-1 border-b border-neutral-200">
       {abas.map((aba) => {
-        const atual = aba.raiz
-          ? !outras.some((href) => caminho.startsWith(href))
-          : caminho.startsWith(aba.href);
+        const atual = aba.raiz ? !outras.some(cobre) : cobre(aba);
         return (
           <Link
             key={aba.href}

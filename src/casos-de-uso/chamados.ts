@@ -3,6 +3,7 @@ import type { Conexao } from "@/db";
 import {
   chamados,
   eventosDoChamado,
+  itens,
   tipoDeChamado,
   type TipoDeChamado,
   urgencia,
@@ -20,12 +21,15 @@ const TAMANHO_MAXIMO_DA_BUSCA = 200;
 // Por enquanto o Status do chamado é só a parte manual; os derivados dos Itens chegam com as Sprints (ADR 0001).
 export type StatusDoChamado = (typeof chamados.situacao.enumValues)[number];
 
+/** Um evento é de status (com `statusNovo`) ou de vínculo com Item (com `item`, o título dele). */
 export type EventoDaLinhaDoTempo = {
+  tipo: (typeof eventosDoChamado.tipo.enumValues)[number];
   em: Date;
   autor: string;
   statusAnterior: StatusDoChamado | null;
-  statusNovo: StatusDoChamado;
+  statusNovo: StatusDoChamado | null;
   detalhe: string | null;
+  item: string | null;
 };
 
 type Conteudo = { titulo: string; descricao: string; urgencia: Urgencia };
@@ -111,6 +115,16 @@ export async function exigirAcessoAoChamado(ctx: Contexto, ator: Usuario, chamad
 const podeEditar = (ator: Usuario, chamado: { solicitanteId: string; situacao: string }) =>
   chamado.solicitanteId === ator.id && chamado.situacao === "aberto";
 
+/** Acrescenta à Linha do tempo que um Item entrou no Chamado ou saiu dele. Chame na mesma transação. */
+export async function registrarVinculoComItem(
+  conexao: Conexao,
+  ctx: Contexto,
+  autor: Usuario,
+  vinculo: { chamadoId: string; itemId: string; tipo: "item_vinculado" | "item_desvinculado" },
+) {
+  await conexao.insert(eventosDoChamado).values({ ...vinculo, autorId: autor.id, em: ctx.agora() });
+}
+
 /** Triagem é do Administrador, sobre Chamado Aberto de Projeto que não foi arquivado. */
 export const podeTriar = (
   ator: Usuario,
@@ -131,16 +145,30 @@ export async function obterChamado(ctx: Contexto, ator: Usuario, chamadoId: stri
     : [];
   const linhaDoTempo = await ctx.db
     .select({
+      tipo: eventosDoChamado.tipo,
       em: eventosDoChamado.em,
       autor: usuarios.nome,
       statusAnterior: eventosDoChamado.statusAnterior,
       statusNovo: eventosDoChamado.statusNovo,
       detalhe: eventosDoChamado.detalhe,
+      item: itens.titulo,
     })
     .from(eventosDoChamado)
     .innerJoin(usuarios, eq(usuarios.id, eventosDoChamado.autorId))
+    .leftJoin(itens, eq(itens.id, eventosDoChamado.itemId))
     .where(eq(eventosDoChamado.chamadoId, chamado.id))
     .orderBy(asc(eventosDoChamado.sequencia));
+  // título e status são o que o negócio vê de um Item; o detalhe fica com o Time
+  const itensDoChamado = await ctx.db
+    .select({
+      id: itens.id,
+      titulo: itens.titulo,
+      status: itens.status,
+      canceladoEm: itens.canceladoEm,
+    })
+    .from(itens)
+    .where(eq(itens.chamadoId, chamado.id))
+    .orderBy(asc(itens.ordem), asc(itens.criadoEm));
   return {
     id: chamado.id,
     projetoId: chamado.projetoId,
@@ -155,8 +183,12 @@ export async function obterChamado(ctx: Contexto, ator: Usuario, chamadoId: stri
       chamado.situacao === "recusado"
         ? { motivo: chamado.motivoDaRecusa ?? "", duplicadoDe: original ?? null }
         : null,
-    // a coluna é texto livre, mas só registrarMudancaDeStatus grava nela
+    // as colunas de status são texto livre, mas só registrarMudancaDeStatus grava nelas
     linhaDoTempo: linhaDoTempo as EventoDaLinhaDoTempo[],
+    itens: itensDoChamado.map(({ canceladoEm, ...item }) => ({
+      ...item,
+      cancelado: canceladoEm !== null,
+    })),
     podeEditar: podeEditar(ator, chamado),
     podeTriar: podeTriar(ator, chamado),
   };

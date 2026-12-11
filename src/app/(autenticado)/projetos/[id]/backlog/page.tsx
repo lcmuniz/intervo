@@ -1,0 +1,93 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { listarBacklog } from "@/casos-de-uso/itens";
+import { nomeDaUrgencia } from "@/componentes/chamados";
+import { botaoPrimario, botaoSecundario, cartao } from "@/componentes/estilos";
+import { Formulario } from "@/componentes/formulario";
+import { nomeDoTipoDeItem } from "@/componentes/itens";
+import { contexto } from "@/servidor/contexto";
+import { carregarProjeto, ou404 } from "@/servidor/projeto";
+import { acaoMoverItem } from "../itens/acoes";
+
+export const metadata: Metadata = { title: "Backlog" };
+
+const movimentos = [
+  { movimento: "topo", texto: "Topo", descricao: "Mover para o topo" },
+  { movimento: "cima", texto: "Subir", descricao: "Subir" },
+  { movimento: "baixo", texto: "Descer", descricao: "Descer" },
+] as const;
+
+export default async function PaginaDoBacklog({ params }: { params: Promise<{ id: string }> }) {
+  const { usuario, projeto } = await carregarProjeto((await params).id);
+  const itens = await ou404(listarBacklog(contexto(), usuario, projeto.id));
+  const base = `/projetos/${projeto.id}`;
+  const podeOrdenar = usuario.papel === "administrador" && !projeto.arquivado;
+
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-lg font-semibold">Backlog</h1>
+        {!projeto.arquivado && (
+          <Link href={`${base}/itens/novo`} className={botaoPrimario}>
+            Novo Item
+          </Link>
+        )}
+      </div>
+
+      {itens.length === 0 ? (
+        <p className="mt-8 text-neutral-600">
+          O Backlog está vazio. Crie um Item aqui ou a partir de um Chamado Em análise.
+        </p>
+      ) : (
+        <ol className={`mt-6 divide-y divide-neutral-200 p-0 ${cartao}`}>
+          {itens.map((item, indice) => (
+            <li key={item.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+              <span className="w-6 text-right text-sm text-neutral-500" aria-hidden="true">
+                {indice + 1}
+              </span>
+              <div className="min-w-0 flex-1">
+                <Link href={`${base}/itens/${item.id}`} className="font-medium underline">
+                  {item.titulo}
+                </Link>
+                <p className="mt-0.5 text-sm text-neutral-600">
+                  {nomeDoTipoDeItem[item.tipo]}
+                  {item.pontos !== null && ` · ${item.pontos} ${item.pontos === 1 ? "ponto" : "pontos"}`}
+                  {" · "}
+                  {item.responsavel ?? "Sem responsável"}
+                </p>
+                {item.chamado && (
+                  <p className="mt-0.5 text-sm">
+                    Chamado:{" "}
+                    <Link href={`${base}/chamados/${item.chamado.id}`} className="underline">
+                      {item.chamado.titulo}
+                    </Link>{" "}
+                    <span className="text-neutral-600">
+                      (Urgência {nomeDaUrgencia[item.chamado.urgencia]})
+                    </span>
+                  </p>
+                )}
+              </div>
+              {podeOrdenar && (
+                <div className="flex gap-1">
+                  {movimentos.map(({ movimento, texto, descricao }) => (
+                    <Formulario
+                      key={movimento}
+                      acao={acaoMoverItem}
+                      enviar={texto}
+                      descricaoDoBotao={`${descricao}: ${item.titulo}`}
+                      classeDoBotao={botaoSecundario}
+                      className="flex"
+                    >
+                      <input type="hidden" name="itemId" value={item.id} />
+                      <input type="hidden" name="movimento" value={movimento} />
+                    </Formulario>
+                  ))}
+                </div>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+    </>
+  );
+}

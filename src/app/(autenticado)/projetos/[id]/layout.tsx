@@ -1,3 +1,4 @@
+import { ehDoTime } from "@/casos-de-uso/acesso";
 import { Abas } from "@/componentes/abas";
 import { carregarProjeto } from "@/servidor/projeto";
 
@@ -8,7 +9,7 @@ export default async function LayoutDoProjeto({
   children: React.ReactNode;
   params: Promise<{ id: string }>;
 }) {
-  const { projeto } = await carregarProjeto((await params).id);
+  const { usuario, projeto } = await carregarProjeto((await params).id);
 
   return (
     <>
@@ -24,6 +25,16 @@ export default async function LayoutDoProjeto({
       <Abas
         abas={[
           { titulo: "Chamados", href: `/projetos/${projeto.id}`, raiz: true },
+          // Backlog e Itens são do Time; as páginas recusam quem chegar pelo endereço
+          ...(ehDoTime(usuario.papel)
+            ? [
+                {
+                  titulo: "Backlog",
+                  href: `/projetos/${projeto.id}/backlog`,
+                  tambem: [`/projetos/${projeto.id}/itens`],
+                },
+              ]
+            : []),
           { titulo: "Pessoas", href: `/projetos/${projeto.id}/pessoas` },
         ]}
       />
