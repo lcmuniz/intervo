@@ -6,15 +6,15 @@ Especificação: `.scratch/intervo-v1/spec.md` (histórias 50 a 54, 56, 57). ADR
 
 **Blocked by:** 07
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] O Quadro mostra somente os Itens da Sprint ativa do Projeto, agrupados nas quatro colunas fixas
-- [ ] Membro do Time move um Item para qualquer coluna, e o Status do item acompanha
-- [ ] O Quadro filtra por responsável
-- [ ] Projeto sem Sprint ativa mostra o Quadro vazio com uma mensagem clara
-- [ ] Chamado com algum Item fora de A fazer aparece como Em desenvolvimento
-- [ ] Chamado com todos os Itens não cancelados concluídos aparece como Concluído, sem ação de ninguém
-- [ ] Mover um Item de volta rebaixa o Status do chamado de acordo com as regras
-- [ ] Cada mudança de Status do chamado gera evento na Linha do tempo
-- [ ] Usuário de negócio não acessa o Quadro; testes cobrem a recusa na camada de casos de uso
-- [ ] Só é possível mudar o Status do item de Itens que estão na Sprint ativa
+- [x] O Quadro mostra somente os Itens da Sprint ativa do Projeto, agrupados nas quatro colunas fixas
+- [x] Membro do Time move um Item para qualquer coluna, e o Status do item acompanha
+- [x] O Quadro filtra por responsável
+- [x] Projeto sem Sprint ativa mostra o Quadro vazio com uma mensagem clara
+- [x] Chamado com algum Item fora de A fazer aparece como Em desenvolvimento
+- [x] Chamado com todos os Itens não cancelados concluídos aparece como Concluído, sem ação de ninguém
+- [x] Mover um Item de volta rebaixa o Status do chamado de acordo com as regras
+- [x] Cada mudança de Status do chamado gera evento na Linha do tempo
+- [x] Usuário de negócio não acessa o Quadro; testes cobrem a recusa na camada de casos de uso
+- [x] Só é possível mudar o Status do item de Itens que estão na Sprint ativa

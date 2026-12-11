@@ -30,10 +30,9 @@ export type ItemParaDerivacao = {
  * Status do chamado e Previsão a partir da parte manual e dos Itens vinculados.
  * Função pura: é a única fonte dessa regra, para a tela, a lista e a Linha do tempo.
  */
-export function derivarStatus(
-  situacao: SituacaoManual,
-  itens: ItemParaDerivacao[],
-): { status: StatusDoChamado; previsao: string | null } {
+export type StatusEPrevisao = { status: StatusDoChamado; previsao: string | null };
+
+export function derivarStatus(situacao: SituacaoManual, itens: ItemParaDerivacao[]): StatusEPrevisao {
   // Aberto e Recusado são resultado da Triagem e não dependem de Itens
   if (situacao !== "em_analise") return { status: situacao, previsao: null };
 

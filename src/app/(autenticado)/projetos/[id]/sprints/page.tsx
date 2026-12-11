@@ -9,7 +9,7 @@ import { nomeDoStatusDoItem, nomeDoTipoDeItem } from "@/componentes/itens";
 import type { SituacaoDaSprint } from "@/db/esquema";
 import { contexto } from "@/servidor/contexto";
 import { carregarProjeto, ou404 } from "@/servidor/projeto";
-import { acaoCriarSprint, acaoIniciarSprint, acaoMoverParaSprint } from "../itens/acoes";
+import { acaoCriarSprint, acaoIniciarSprint, acaoMoverParaSprint } from "./acoes";
 
 export const metadata: Metadata = { title: "Sprints" };
 

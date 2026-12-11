@@ -8,7 +8,8 @@ import { Formulario } from "@/componentes/formulario";
 import { nomeDoTipoDeItem } from "@/componentes/itens";
 import { contexto } from "@/servidor/contexto";
 import { carregarProjeto, ou404 } from "@/servidor/projeto";
-import { acaoMoverItem, acaoMoverParaSprint } from "../itens/acoes";
+import { acaoMoverItem } from "../itens/acoes";
+import { acaoMoverParaSprint } from "../sprints/acoes";
 
 export const metadata: Metadata = { title: "Backlog" };
 

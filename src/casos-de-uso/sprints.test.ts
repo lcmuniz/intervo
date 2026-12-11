@@ -46,6 +46,8 @@ test.each([
   [{ inicio: "02/02/2026" }, "Informe datas válidas de início e fim."],
   [{ fim: "2026-02-30" }, "Informe datas válidas de início e fim."],
   [{ fim: "" }, "Informe datas válidas de início e fim."],
+  [{ inicio: "0000-01-01" }, "Informe datas válidas de início e fim."],
+  [{ fim: "2026-13-01" }, "Informe datas válidas de início e fim."],
 ])("Sprint com %o é recusada", async (troca, mensagem) => {
   const admin = await administrador();
   const projeto = await projetoCom("Portal");

@@ -12,10 +12,13 @@ import { comRecalculo } from "./status-do-chamado";
 
 const TAMANHO_MAXIMO_DO_NOME = 100;
 
-/** AAAA-MM-DD que existe no calendário: 2026-02-30 não passa. */
-const ehDia = (texto: string) =>
-  /^\d{4}-\d{2}-\d{2}$/.test(texto) &&
-  new Date(`${texto}T00:00:00Z`).toISOString().slice(0, 10) === texto;
+/** AAAA-MM-DD que existe no calendário, em um ano plausível: 2026-02-30 e 0000-01-01 não passam. */
+function ehDia(texto: string) {
+  if (!/^(19|2\d)\d{2}-\d{2}-\d{2}$/.test(texto)) return false;
+  const data = new Date(`${texto}T00:00:00Z`);
+  // mês 13 dá data inválida; dia 30 de fevereiro "transborda" para março
+  return !Number.isNaN(data.getTime()) && data.toISOString().slice(0, 10) === texto;
+}
 
 async function exigirAcessoASprint(ctx: Contexto, ator: Usuario, sprintId: string) {
   if (!ehId(sprintId)) throw new AcessoNegado();

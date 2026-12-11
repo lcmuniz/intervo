@@ -34,6 +34,7 @@ export default async function LayoutDoProjeto({
                   tambem: [`/projetos/${projeto.id}/itens`],
                 },
                 { titulo: "Sprints", href: `/projetos/${projeto.id}/sprints` },
+                { titulo: "Quadro", href: `/projetos/${projeto.id}/quadro` },
               ]
             : []),
           { titulo: "Pessoas", href: `/projetos/${projeto.id}/pessoas` },

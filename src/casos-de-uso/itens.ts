@@ -141,15 +141,19 @@ async function validar(
     if (chamado.situacao !== "em_analise") {
       throw new ErroDeNegocio("Só um Chamado Em análise pode receber Itens.");
     }
-    // um Item novo tiraria o Chamado de Concluído sem ninguém decidir: isso é a Reabertura, do Administrador
-    if ((await carregarStatus(ctx.db, [chamadoId])).get(chamadoId)?.status === "concluido") {
-      throw new ErroDeNegocio(
-        "Este Chamado está Concluído. Para receber Itens, ele precisa ser reaberto.",
-      );
-    }
+    await recusarSeConcluido(ctx.db, chamadoId);
   }
 
   return { titulo, descricao, tipo: dados.tipo, pontos, responsavelId, chamadoId };
+}
+
+/** Um Item novo tiraria o Chamado de Concluído sem ninguém decidir: isso é a Reabertura, do Administrador. */
+async function recusarSeConcluido(conexao: Conexao, chamadoId: string) {
+  if ((await carregarStatus(conexao, [chamadoId])).get(chamadoId)?.status === "concluido") {
+    throw new ErroDeNegocio(
+      "Este Chamado está Concluído. Para receber Itens, ele precisa ser reaberto.",
+    );
+  }
 }
 
 /** O Item nasce A fazer, no fim do Backlog do Projeto. */
@@ -161,7 +165,9 @@ export async function criarItem(
   await exigirTimeEmProjetoAtivo(ctx, ator, dados.projetoId);
   const valores = await validar(ctx, dados.projetoId, dados);
 
-  return ctx.db.transaction(async (tx) => {
+  return comRecalculo(ctx, ator, [valores.chamadoId], async (tx) => {
+    // de novo, agora com o Chamado travado: o último Item dele pode ter sido concluído neste instante
+    if (valores.chamadoId) await recusarSeConcluido(tx, valores.chamadoId);
     await travarBacklog(tx, dados.projetoId);
     const [{ ultima }] = await tx
       .select({ ultima: max(itens.ordem) })

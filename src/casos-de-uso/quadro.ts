@@ -1,0 +1,122 @@
+import { and, asc, eq, isNull } from "drizzle-orm";
+import { chamados, itens, sprints, statusDoItem, type StatusDoItem, usuarios } from "@/db/esquema";
+import type { Usuario } from "./acesso";
+import { type Contexto, ErroDeNegocio } from "./contexto";
+import {
+  exigirAcessoAoItem,
+  exigirTimeEmProjetoAtivo,
+  exigirTimeNoProjeto,
+  ITEM_CANCELADO,
+  listarResponsaveisPossiveis,
+} from "./itens";
+import { comRecalculo } from "./status-do-chamado";
+
+/** A Sprint ativa do Projeto, se houver. */
+async function sprintAtiva(ctx: Contexto, projetoId: string) {
+  const [sprint] = await ctx.db
+    .select({ id: sprints.id, nome: sprints.nome, inicio: sprints.inicio, fim: sprints.fim })
+    .from(sprints)
+    .where(and(eq(sprints.projetoId, projetoId), eq(sprints.situacao, "ativa")));
+  return sprint ?? null;
+}
+
+/**
+ * Itens da Sprint ativa do Projeto, agrupados por Status do item. Sem Sprint
+ * ativa, `sprint` é nulo e as colunas vêm vazias. O filtro por responsável que
+ * não corresponde a ninguém do Time é ignorado.
+ */
+export async function obterQuadro(
+  ctx: Contexto,
+  ator: Usuario,
+  projetoId: string,
+  filtro: { responsavelId?: string } = {},
+) {
+  await exigirTimeNoProjeto(ctx, ator, projetoId);
+  const responsaveis = await listarResponsaveisPossiveis(ctx, ator, projetoId);
+  const responsavelId = responsaveis.find((pessoa) => pessoa.id === filtro.responsavelId)?.id;
+  const sprint = await sprintAtiva(ctx, projetoId);
+
+  const linhas = sprint
+    ? await ctx.db
+        .select({
+          id: itens.id,
+          titulo: itens.titulo,
+          tipo: itens.tipo,
+          status: itens.status,
+          pontos: itens.pontos,
+          responsavel: usuarios.nome,
+          chamadoId: chamados.id,
+          chamadoTitulo: chamados.titulo,
+        })
+        .from(itens)
+        .leftJoin(usuarios, eq(usuarios.id, itens.responsavelId))
+        .leftJoin(chamados, eq(chamados.id, itens.chamadoId))
+        .where(
+          and(
+            eq(itens.sprintId, sprint.id),
+            isNull(itens.canceladoEm),
+            responsavelId ? eq(itens.responsavelId, responsavelId) : undefined,
+          ),
+        )
+        .orderBy(asc(itens.ordem), asc(itens.criadoEm))
+    : [];
+
+  const colunas = Object.fromEntries(
+    statusDoItem.enumValues.map((status) => [
+      status,
+      linhas
+        .filter((linha) => linha.status === status)
+        .map((linha) => ({
+          id: linha.id,
+          titulo: linha.titulo,
+          tipo: linha.tipo,
+          pontos: linha.pontos,
+          responsavel: linha.responsavel,
+          chamado:
+            linha.chamadoId && linha.chamadoTitulo
+              ? { id: linha.chamadoId, titulo: linha.chamadoTitulo }
+              : null,
+        })),
+    ]),
+  ) as Record<StatusDoItem, ItemDoQuadro[]>;
+
+  return { sprint, colunas, responsaveis, responsavelId: responsavelId ?? null };
+}
+
+export type ItemDoQuadro = {
+  id: string;
+  titulo: string;
+  tipo: (typeof itens.tipo.enumValues)[number];
+  pontos: number | null;
+  responsavel: string | null;
+  chamado: { id: string; titulo: string } | null;
+};
+
+/** Move o Item para qualquer coluna do Quadro. O status do Chamado de origem é recalculado junto (ADR 0001). */
+export async function mudarStatusDoItem(
+  ctx: Contexto,
+  ator: Usuario,
+  itemId: string,
+  status: StatusDoItem,
+) {
+  const item = await exigirAcessoAoItem(ctx, ator, itemId);
+  await exigirTimeEmProjetoAtivo(ctx, ator, item.projetoId);
+  if (!statusDoItem.enumValues.includes(status)) throw new ErroDeNegocio("Status inválido.");
+  if (item.canceladoEm) throw new ErroDeNegocio(ITEM_CANCELADO);
+
+  await comRecalculo(ctx, ator, [item.chamadoId], async (tx) => {
+    // as condições vão no UPDATE: o Item pode sair da Sprint ou ser cancelado entre a leitura e a gravação
+    const [ativa] = await tx
+      .select({ id: sprints.id })
+      .from(sprints)
+      .where(and(eq(sprints.projetoId, item.projetoId), eq(sprints.situacao, "ativa")));
+    const mudados = ativa
+      ? await tx
+          .update(itens)
+          .set({ status })
+          .where(and(eq(itens.id, itemId), eq(itens.sprintId, ativa.id), isNull(itens.canceladoEm)))
+          .returning({ id: itens.id })
+      : [];
+    if (!mudados.length) throw new ErroDeNegocio("Só Itens da Sprint ativa mudam de status.");
+  });
+}

@@ -3,10 +3,8 @@ import type { Conexao } from "@/db";
 import { chamados, itens, sprints } from "@/db/esquema";
 import type { Usuario } from "./acesso";
 import type { Contexto } from "./contexto";
-import { derivarStatus, type ItemParaDerivacao, type StatusDoChamado } from "./derivacao";
+import { derivarStatus, type ItemParaDerivacao, type StatusEPrevisao } from "./derivacao";
 import { registrarMudancaDeStatus } from "./linha-do-tempo";
-
-export type StatusEPrevisao = { status: StatusDoChamado; previsao: string | null };
 
 /** Lê do banco o que a derivação precisa e a aplica a cada Chamado pedido. */
 export async function carregarStatus(conexao: Conexao, chamadoIds: string[]) {
@@ -43,8 +41,11 @@ export async function carregarStatus(conexao: Conexao, chamadoIds: string[]) {
 /**
  * Executa, em uma transação, uma operação que pode mudar o status calculado dos
  * Chamados dados, e registra na Linha do tempo cada mudança que ela causar.
- * Todo caso de uso que altera Itens ou Sprints passa por aqui (ADR 0001).
+ * Todo caso de uso que pode mudar o status calculado passa por aqui (ADR 0001).
  */
+// shortcut: quem chama lê o Chamado do Item antes de abrir a transação; se outro usuário trocar o Chamado
+// desse Item no mesmo instante, a mudança de status do Chamado novo fica sem registro na Linha do tempo.
+// Se isso aparecer na prática, travar a linha do Item e reler o Chamado aqui dentro.
 export async function comRecalculo<T>(
   ctx: Contexto,
   ator: Usuario,
