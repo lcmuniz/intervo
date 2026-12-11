@@ -1,0 +1,141 @@
+import { and, asc, eq, gt } from "drizzle-orm";
+import { type Papel, sessoes, tokensDeSenha, usuarios } from "@/db/esquema";
+import { exigirAdministrador, type Usuario } from "./acesso";
+import { type Contexto, ErroDeNegocio } from "./contexto";
+import { gerarHashDaSenha, gerarToken, hashDoToken, normalizarEmail } from "./segredos";
+
+const HORA_MS = 60 * 60 * 1000;
+const VALIDADE_DO_CONVITE_MS = 7 * 24 * HORA_MS;
+const VALIDADE_DA_REDEFINICAO_MS = HORA_MS;
+const TAMANHO_MINIMO_DA_SENHA = 10;
+
+/** Troca qualquer link anterior do usuário por um novo e devolve o endereço para o e-mail. */
+async function gerarLinkDeSenha(ctx: Contexto, usuarioId: string, validadeMs: number) {
+  const { token, tokenHash } = gerarToken();
+  await ctx.db.delete(tokensDeSenha).where(eq(tokensDeSenha.usuarioId, usuarioId));
+  await ctx.db.insert(tokensDeSenha).values({
+    tokenHash,
+    usuarioId,
+    expiraEm: new Date(ctx.agora().getTime() + validadeMs),
+  });
+  return `${ctx.urlBase}/definir-senha?token=${token}`;
+}
+
+/**
+ * Convida uma pessoa por e-mail. Convidar de novo quem ainda não definiu a
+ * senha reenvia o convite com um link novo.
+ */
+export async function convidarUsuario(
+  ctx: Contexto,
+  ator: Usuario,
+  dados: { email: string; nome: string; papel: Papel },
+) {
+  exigirAdministrador(ator);
+  const email = normalizarEmail(dados.email);
+  const nome = dados.nome.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new ErroDeNegocio("Informe um e-mail válido.");
+  }
+  if (!nome) throw new ErroDeNegocio("Informe o nome.");
+
+  let [usuario] = await ctx.db.select().from(usuarios).where(eq(usuarios.email, email));
+  if (usuario?.senhaHash || usuario?.ativo === false) {
+    throw new ErroDeNegocio("Já existe um usuário com este e-mail.");
+  }
+  if (!usuario) {
+    [usuario] = await ctx.db
+      .insert(usuarios)
+      .values({ email, nome, papel: dados.papel })
+      .returning();
+  }
+
+  const link = await gerarLinkDeSenha(ctx, usuario.id, VALIDADE_DO_CONVITE_MS);
+  await ctx.correio.enviar({
+    para: email,
+    assunto: "Convite para o Intervo",
+    texto: `Olá, ${usuario.nome}.\n\n${ator.nome} convidou você para o Intervo. Para definir sua senha e entrar, acesse:\n\n${link}\n\nO link vale por 7 dias.`,
+  });
+}
+
+/** Não revela se o e-mail tem conta: sempre termina sem erro. */
+export async function pedirRedefinicaoDeSenha(ctx: Contexto, dados: { email: string }) {
+  const [usuario] = await ctx.db
+    .select()
+    .from(usuarios)
+    .where(eq(usuarios.email, normalizarEmail(dados.email)));
+  if (!usuario?.ativo || !usuario.senhaHash) return;
+
+  const link = await gerarLinkDeSenha(ctx, usuario.id, VALIDADE_DA_REDEFINICAO_MS);
+  await ctx.correio.enviar({
+    para: usuario.email,
+    assunto: "Redefinição de senha do Intervo",
+    texto: `Olá, ${usuario.nome}.\n\nPara escolher uma nova senha, acesse:\n\n${link}\n\nO link vale por 1 hora. Se você não pediu a redefinição, ignore este e-mail.`,
+  });
+}
+
+/** Conclui tanto o convite quanto a redefinição: o link recebido por e-mail é o mesmo. */
+export async function definirSenhaComToken(
+  ctx: Contexto,
+  dados: { token: string; senha: string },
+) {
+  if (dados.senha.length < TAMANHO_MINIMO_DA_SENHA) {
+    throw new ErroDeNegocio(
+      `A senha precisa ter pelo menos ${TAMANHO_MINIMO_DA_SENHA} caracteres.`,
+    );
+  }
+  const senhaHash = await gerarHashDaSenha(dados.senha);
+
+  await ctx.db.transaction(async (tx) => {
+    // apagar e devolver numa só instrução garante o uso único mesmo com dois envios simultâneos
+    const [usado] = await tx
+      .delete(tokensDeSenha)
+      .where(
+        and(
+          eq(tokensDeSenha.tokenHash, hashDoToken(dados.token)),
+          gt(tokensDeSenha.expiraEm, ctx.agora()),
+        ),
+      )
+      .returning();
+    if (!usado) throw new ErroDeNegocio("Este link é inválido ou expirou.");
+
+    const alterados = await tx
+      .update(usuarios)
+      .set({ senhaHash })
+      .where(and(eq(usuarios.id, usado.usuarioId), eq(usuarios.ativo, true)))
+      .returning({ id: usuarios.id });
+    if (!alterados.length) throw new ErroDeNegocio("Este link é inválido ou expirou.");
+
+    await tx.delete(sessoes).where(eq(sessoes.usuarioId, usado.usuarioId));
+  });
+}
+
+export type SituacaoDoUsuario = "ativo" | "convidado" | "desativado";
+
+export async function listarUsuarios(ctx: Contexto, ator: Usuario) {
+  exigirAdministrador(ator);
+  const linhas = await ctx.db.select().from(usuarios).orderBy(asc(usuarios.nome));
+  return linhas.map((u) => ({
+    id: u.id,
+    email: u.email,
+    nome: u.nome,
+    papel: u.papel,
+    situacao: (!u.ativo
+      ? "desativado"
+      : u.senhaHash
+        ? "ativo"
+        : "convidado") as SituacaoDoUsuario,
+  }));
+}
+
+/** O usuário perde o acesso na hora; seu histórico permanece. */
+export async function desativarUsuario(ctx: Contexto, ator: Usuario, usuarioId: string) {
+  exigirAdministrador(ator);
+  if (usuarioId === ator.id) {
+    throw new ErroDeNegocio("Você não pode desativar a si mesmo.");
+  }
+  await ctx.db.transaction(async (tx) => {
+    await tx.update(usuarios).set({ ativo: false }).where(eq(usuarios.id, usuarioId));
+    await tx.delete(sessoes).where(eq(sessoes.usuarioId, usuarioId));
+    await tx.delete(tokensDeSenha).where(eq(tokensDeSenha.usuarioId, usuarioId));
+  });
+}

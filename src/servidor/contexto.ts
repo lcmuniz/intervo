@@ -1,11 +1,18 @@
 import "server-only";
-import type { Contexto } from "@/casos-de-uso/contexto";
+import type { Contexto, Correio } from "@/casos-de-uso/contexto";
 import { criarDb, type Db } from "@/db";
+import { criarCorreio } from "./correio";
 
 // Em desenvolvimento o módulo é recarregado a cada alteração; guardar no global evita abrir um pool por recarga.
-const guardado = globalThis as { intervoDb?: Db };
+const guardado = globalThis as { intervoDb?: Db; intervoCorreio?: Correio };
 
 export function contexto(): Contexto {
   guardado.intervoDb ??= criarDb(process.env.DATABASE_URL!);
-  return { db: guardado.intervoDb, agora: () => new Date() };
+  guardado.intervoCorreio ??= criarCorreio();
+  return {
+    db: guardado.intervoDb,
+    agora: () => new Date(),
+    correio: guardado.intervoCorreio,
+    urlBase: process.env.APP_URL ?? "http://localhost:3000",
+  };
 }

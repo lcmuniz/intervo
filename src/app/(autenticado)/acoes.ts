@@ -1,0 +1,88 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import {
+  arquivarProjeto,
+  criarProjeto,
+  desvincularUsuario,
+  vincularUsuario,
+} from "@/casos-de-uso/projetos";
+import { convidarUsuario, desativarUsuario } from "@/casos-de-uso/usuarios";
+import { papel, type Papel } from "@/db/esquema";
+import { type EstadoDaAcao, executar, texto } from "@/servidor/acao";
+import { contexto } from "@/servidor/contexto";
+import { exigirUsuario } from "@/servidor/sessao";
+
+export async function acaoCriarProjeto(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  let id = "";
+  const estado = await executar(async () => {
+    ({ id } = await criarProjeto(contexto(), ator, {
+      nome: texto(formulario, "nome"),
+      descricao: texto(formulario, "descricao"),
+    }));
+  });
+  if (estado.erro) return estado;
+  redirect(`/projetos/${id}`);
+}
+
+export async function acaoArquivarProjeto(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  const estado = await executar(() =>
+    arquivarProjeto(contexto(), ator, texto(formulario, "projetoId")),
+  );
+  if (estado.erro) return estado;
+  redirect("/");
+}
+
+const vinculoDo = (formulario: FormData) => ({
+  usuarioId: texto(formulario, "usuarioId"),
+  projetoId: texto(formulario, "projetoId"),
+});
+
+export async function acaoVincular(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  const vinculo = vinculoDo(formulario);
+  if (!vinculo.usuarioId) return { erro: "Escolha um usuário." };
+  const estado = await executar(() => vincularUsuario(contexto(), ator, vinculo));
+  revalidatePath(`/projetos/${vinculo.projetoId}`);
+  return estado;
+}
+
+export async function acaoDesvincular(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  const vinculo = vinculoDo(formulario);
+  const estado = await executar(() => desvincularUsuario(contexto(), ator, vinculo));
+  revalidatePath(`/projetos/${vinculo.projetoId}`);
+  return estado;
+}
+
+export async function acaoConvidar(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  const papelEscolhido = texto(formulario, "papel");
+  if (!papel.enumValues.includes(papelEscolhido as Papel)) {
+    return { erro: "Escolha um papel." };
+  }
+  const email = texto(formulario, "email");
+  const estado = await executar(
+    () =>
+      convidarUsuario(contexto(), ator, {
+        email,
+        nome: texto(formulario, "nome"),
+        papel: papelEscolhido as Papel,
+      }),
+    `Convite enviado para ${email}.`,
+  );
+  revalidatePath("/usuarios");
+  return estado;
+}
+
+export async function acaoDesativar(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  const estado = await executar(() =>
+    desativarUsuario(contexto(), ator, texto(formulario, "usuarioId")),
+  );
+  revalidatePath("/usuarios");
+  return estado;
+}

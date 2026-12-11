@@ -1,12 +1,8 @@
+import Link from "next/link";
 import { acaoSair } from "@/app/entrar/acoes";
-import type { Papel } from "@/db/esquema";
+import { botaoSecundario } from "@/componentes/estilos";
+import { nomeDoPapel } from "@/componentes/papeis";
 import { exigirUsuario } from "@/servidor/sessao";
-
-const nomeDoPapel: Record<Papel, string> = {
-  administrador: "Administrador",
-  desenvolvedor: "Desenvolvedor",
-  negocio: "Usuário de negócio",
-};
 
 export default async function LayoutAutenticado({
   children,
@@ -18,8 +14,18 @@ export default async function LayoutAutenticado({
   return (
     <>
       <header className="border-b border-neutral-200 bg-white">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3">
-          <span className="font-semibold">Intervo</span>
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
+          <nav aria-label="Principal" className="flex items-center gap-5">
+            <span className="font-semibold">Intervo</span>
+            <Link href="/" className="text-sm hover:underline">
+              Projetos
+            </Link>
+            {usuario.papel === "administrador" && (
+              <Link href="/usuarios" className="text-sm hover:underline">
+                Usuários
+              </Link>
+            )}
+          </nav>
           <div className="flex items-center gap-4 text-sm">
             <span>
               {usuario.nome}{" "}
@@ -28,10 +34,7 @@ export default async function LayoutAutenticado({
               </span>
             </span>
             <form action={acaoSair}>
-              <button
-                type="submit"
-                className="rounded-md border border-neutral-300 px-3 py-1.5 hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-900"
-              >
+              <button type="submit" className={botaoSecundario}>
                 Sair
               </button>
             </form>

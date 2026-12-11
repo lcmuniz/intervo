@@ -1,15 +1,14 @@
-import {
-  createHash,
-  randomBytes,
-  scrypt,
-  timingSafeEqual,
-} from "node:crypto";
-import { promisify } from "node:util";
 import { and, eq, gt, lte } from "drizzle-orm";
 import { type Papel, sessoes, usuarios } from "@/db/esquema";
-import type { Contexto } from "./contexto";
+import { AcessoNegado, type Contexto, ErroDeNegocio } from "./contexto";
+import {
+  gerarHashDaSenha,
+  gerarToken,
+  hashDoToken,
+  normalizarEmail,
+  senhaConfere,
+} from "./segredos";
 
-const scryptAsync = promisify(scrypt);
 const DURACAO_DA_SESSAO_MS = 7 * 24 * 60 * 60 * 1000;
 
 export type Usuario = {
@@ -19,36 +18,16 @@ export type Usuario = {
   papel: Papel;
 };
 
-/** E-mail desconhecido e senha errada dão o mesmo erro, para não revelar quem tem conta. */
-export class CredenciaisInvalidas extends Error {
+/** E-mail desconhecido, senha errada e usuário desativado dão o mesmo erro, para não revelar quem tem conta. */
+export class CredenciaisInvalidas extends ErroDeNegocio {
   constructor() {
     super("E-mail ou senha incorretos.");
   }
 }
 
-async function gerarHashDaSenha(senha: string) {
-  const sal = randomBytes(16);
-  const hash = (await scryptAsync(senha, sal, 64)) as Buffer;
-  return `${sal.toString("hex")}:${hash.toString("hex")}`;
-}
-
-async function senhaConfere(senha: string, guardado: string) {
-  const [sal, hash] = guardado.split(":").map((p) => Buffer.from(p, "hex"));
-  const calculado = (await scryptAsync(senha, sal, 64)) as Buffer;
-  return timingSafeEqual(calculado, hash);
-}
-
-// Hash de uma senha que ninguém tem: gasta o mesmo tempo quando o e-mail não existe.
-const hashDeMentira = gerarHashDaSenha(randomBytes(32).toString("hex"));
-
-const hashDoToken = (token: string) =>
-  createHash("sha256").update(token).digest("hex");
-
-const normalizarEmail = (email: string) => email.trim().toLowerCase();
-
 /** Cria o Administrador inicial se o e-mail ainda não existir. Não altera um existente. */
 export async function garantirAdministradorInicial(
-  ctx: Contexto,
+  ctx: Pick<Contexto, "db">,
   dados: { email: string; nome: string; senha: string },
 ) {
   await ctx.db
@@ -72,11 +51,8 @@ export async function entrar(
     .from(usuarios)
     .where(eq(usuarios.email, normalizarEmail(dados.email)));
 
-  const confere = await senhaConfere(
-    dados.senha,
-    usuario?.senhaHash ?? (await hashDeMentira),
-  );
-  if (!usuario || !confere) throw new CredenciaisInvalidas();
+  const confere = await senhaConfere(dados.senha, usuario?.senhaHash);
+  if (!usuario?.ativo || !confere) throw new CredenciaisInvalidas();
 
   // aproveita o login para limpar as sessões vencidas deste usuário
   await ctx.db
@@ -85,11 +61,9 @@ export async function entrar(
       and(eq(sessoes.usuarioId, usuario.id), lte(sessoes.expiraEm, ctx.agora())),
     );
 
-  const token = randomBytes(32).toString("base64url");
+  const { token, tokenHash } = gerarToken();
   const expiraEm = new Date(ctx.agora().getTime() + DURACAO_DA_SESSAO_MS);
-  await ctx.db
-    .insert(sessoes)
-    .values({ tokenHash: hashDoToken(token), usuarioId: usuario.id, expiraEm });
+  await ctx.db.insert(sessoes).values({ tokenHash, usuarioId: usuario.id, expiraEm });
   return { token, expiraEm };
 }
 
@@ -110,6 +84,7 @@ export async function usuarioDaSessao(
       and(
         eq(sessoes.tokenHash, hashDoToken(token)),
         gt(sessoes.expiraEm, ctx.agora()),
+        eq(usuarios.ativo, true),
       ),
     );
   return usuario ?? null;
@@ -117,4 +92,8 @@ export async function usuarioDaSessao(
 
 export async function sair(ctx: Contexto, token: string) {
   await ctx.db.delete(sessoes).where(eq(sessoes.tokenHash, hashDoToken(token)));
+}
+
+export function exigirAdministrador(ator: Usuario) {
+  if (ator.papel !== "administrador") throw new AcessoNegado();
 }

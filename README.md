@@ -24,6 +24,10 @@ pnpm dev
 
 O Administrador inicial só é criado uma vez. Alterar `ADMIN_SENHA` depois não troca a senha de um usuário já existente.
 
+### E-mail
+
+Convites e redefinições de senha saem por e-mail. Sem `SMTP_URL` no `.env`, o e-mail não é enviado: o texto, com o link, é impresso no terminal do servidor. Para enviar de verdade, defina `SMTP_URL`, `EMAIL_REMETENTE` e `APP_URL` (o endereço público usado nos links).
+
 ## Testes
 
 ```bash
@@ -43,7 +47,8 @@ pnpm db:preparar   # aplica as migrações pendentes
 
 ## Organização do código
 
-- `src/casos-de-uso/`: a regra de negócio. Não depende do Next.js. Cada função recebe um `Contexto` (banco e relógio) e, quando houver, o usuário que age. É aqui que os testes atuam.
+- `src/casos-de-uso/`: a regra de negócio. Não depende do Next.js. Cada função recebe um `Contexto` (banco, relógio e envio de e-mail) e o usuário que age, e decide ali se ele pode. Erros esperados são `ErroDeNegocio`, com mensagem pronta para o usuário. É aqui que os testes atuam.
 - `src/db/`: esquema e conexão.
 - `src/servidor/`: ligação entre o Next.js e os casos de uso (sessão por cookie, contexto).
+- `src/componentes/`: componentes de interface compartilhados.
 - `src/app/`: páginas e ações de servidor. Autenticam, chamam um caso de uso e apresentam o resultado.

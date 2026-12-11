@@ -12,7 +12,7 @@ function variavelDeAmbiente(nome: string) {
 const db = criarDb(variavelDeAmbiente("DATABASE_URL"));
 await migrar(db);
 await garantirAdministradorInicial(
-  { db, agora: () => new Date() },
+  { db },
   {
     email: variavelDeAmbiente("ADMIN_EMAIL"),
     nome: variavelDeAmbiente("ADMIN_NOME"),
