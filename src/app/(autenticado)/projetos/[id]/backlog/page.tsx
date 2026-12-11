@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { listarBacklog } from "@/casos-de-uso/itens";
+import { listarSprints } from "@/casos-de-uso/sprints";
 import { nomeDaUrgencia } from "@/componentes/chamados";
-import { botaoPrimario, botaoSecundario, cartao } from "@/componentes/estilos";
+import { botaoPrimario, botaoSecundario, campo, cartao } from "@/componentes/estilos";
 import { Formulario } from "@/componentes/formulario";
 import { nomeDoTipoDeItem } from "@/componentes/itens";
 import { contexto } from "@/servidor/contexto";
 import { carregarProjeto, ou404 } from "@/servidor/projeto";
-import { acaoMoverItem } from "../itens/acoes";
+import { acaoMoverItem, acaoMoverParaSprint } from "../itens/acoes";
 
 export const metadata: Metadata = { title: "Backlog" };
 
@@ -20,6 +21,11 @@ const movimentos = [
 export default async function PaginaDoBacklog({ params }: { params: Promise<{ id: string }> }) {
   const { usuario, projeto } = await carregarProjeto((await params).id);
   const itens = await ou404(listarBacklog(contexto(), usuario, projeto.id));
+  const sprintsAbertas = projeto.arquivado
+    ? []
+    : (await listarSprints(contexto(), usuario, projeto.id)).filter(
+        (sprint) => sprint.situacao !== "encerrada",
+      );
   const base = `/projetos/${projeto.id}`;
   const podeOrdenar = usuario.papel === "administrador" && !projeto.arquivado;
 
@@ -67,6 +73,33 @@ export default async function PaginaDoBacklog({ params }: { params: Promise<{ id
                   </p>
                 )}
               </div>
+              {sprintsAbertas.length > 0 && (
+                <Formulario
+                  acao={acaoMoverParaSprint}
+                  enviar="Planejar"
+                  descricaoDoBotao={`Planejar na Sprint escolhida: ${item.titulo}`}
+                  classeDoBotao={botaoSecundario}
+                  className="flex items-center gap-1"
+                >
+                  <input type="hidden" name="itemId" value={item.id} />
+                  <select
+                    name="sprintId"
+                    required
+                    defaultValue=""
+                    aria-label={`Sprint para ${item.titulo}`}
+                    className={`${campo} w-auto py-1.5 text-sm`}
+                  >
+                    <option value="" disabled>
+                      Sprint…
+                    </option>
+                    {sprintsAbertas.map((sprint) => (
+                      <option key={sprint.id} value={sprint.id}>
+                        {sprint.nome}
+                      </option>
+                    ))}
+                  </select>
+                </Formulario>
+              )}
               {podeOrdenar && (
                 <div className="flex gap-1">
                   {movimentos.map(({ movimento, texto, descricao }) => (

@@ -72,7 +72,9 @@ export default async function PaginaDoItem({
           </Link>
         </p>
         <h1 className="mt-2 text-xl font-semibold">{item.titulo}</h1>
-        <p className="mt-1 text-sm text-neutral-600">Status: {nomeDoStatusDoItem[item.status]}</p>
+        <p className="mt-1 text-sm text-neutral-600">
+          Status: {nomeDoStatusDoItem[item.status]} · {item.sprint?.nome ?? "No Backlog"}
+        </p>
         {origem}
         <div className="mt-5 border-t border-neutral-200 pt-4">
           <Formulario acao={acaoEditarItem} enviar="Salvar">

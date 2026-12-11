@@ -33,6 +33,7 @@ export default async function LayoutDoProjeto({
                   href: `/projetos/${projeto.id}/backlog`,
                   tambem: [`/projetos/${projeto.id}/itens`],
                 },
+                { titulo: "Sprints", href: `/projetos/${projeto.id}/sprints` },
               ]
             : []),
           { titulo: "Pessoas", href: `/projetos/${projeto.id}/pessoas` },

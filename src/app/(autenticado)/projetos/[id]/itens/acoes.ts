@@ -9,6 +9,7 @@ import {
   type Movimento,
   moverItemNoBacklog,
 } from "@/casos-de-uso/itens";
+import { criarSprint, iniciarSprint, moverItemParaSprint } from "@/casos-de-uso/sprints";
 import type { TipoDeItem } from "@/db/esquema";
 import { type EstadoDaAcao, executar, texto } from "@/servidor/acao";
 import { contexto } from "@/servidor/contexto";
@@ -68,6 +69,46 @@ export async function acaoMoverItem(_: EstadoDaAcao, formulario: FormData) {
       ator,
       texto(formulario, "itemId"),
       texto(formulario, "movimento") as Movimento,
+    ),
+  );
+  revalidatePath("/", "layout");
+  return estado;
+}
+
+export async function acaoCriarSprint(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  const estado = await executar(
+    () =>
+      criarSprint(contexto(), ator, {
+        projetoId: texto(formulario, "projetoId"),
+        nome: texto(formulario, "nome"),
+        inicio: texto(formulario, "inicio"),
+        fim: texto(formulario, "fim"),
+      }),
+    "Sprint criada.",
+  );
+  revalidatePath("/", "layout");
+  return estado;
+}
+
+export async function acaoIniciarSprint(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  const estado = await executar(() =>
+    iniciarSprint(contexto(), ator, texto(formulario, "sprintId")),
+  );
+  revalidatePath("/", "layout");
+  return estado;
+}
+
+/** `sprintId` vazio devolve o Item ao Backlog. */
+export async function acaoMoverParaSprint(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  const estado = await executar(() =>
+    moverItemParaSprint(
+      contexto(),
+      ator,
+      texto(formulario, "itemId"),
+      texto(formulario, "sprintId") || null,
     ),
   );
   revalidatePath("/", "layout");

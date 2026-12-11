@@ -50,6 +50,13 @@
       "when": 1796991133309,
       "tag": "0006_absurd_arclight",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796992002825,
+      "tag": "0007_cynical_vargas",
+      "breakpoints": true
     }
   ]
 }

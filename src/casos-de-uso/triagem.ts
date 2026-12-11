@@ -1,8 +1,9 @@
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { chamados, projetos, usuarios } from "@/db/esquema";
 import { exigirAdministrador, type Usuario } from "./acesso";
-import { exigirAcessoAoChamado, registrarMudancaDeStatus } from "./chamados";
+import { exigirAcessoAoChamado } from "./chamados";
 import { type Contexto, ehId, ErroDeNegocio, NaoEncontrado } from "./contexto";
+import { registrarMudancaDeStatus } from "./linha-do-tempo";
 
 export const TAMANHO_MAXIMO_DO_MOTIVO = 2000;
 

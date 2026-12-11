@@ -1,0 +1,358 @@
+import { expect, test } from "vitest";
+import { atores } from "../../testes/atores";
+import { cenario } from "../../testes/cenario";
+import { contextoDeTeste } from "../../testes/contexto";
+import { listarChamados, obterChamado } from "./chamados";
+import { AcessoNegado } from "./contexto";
+import { cancelarItem, criarItem, editarItem, listarBacklog, moverItemNoBacklog, obterItem } from "./itens";
+import { arquivarProjeto } from "./projetos";
+import { criarSprint, iniciarSprint, listarSprints, moverItemParaSprint } from "./sprints";
+
+const { ctx, enviados } = contextoDeTeste();
+const { administrador, desenvolvedor, usuarioDeNegocio } = atores(ctx, enviados);
+const { projetoCom, chamadoAceito, item } = cenario(ctx, administrador);
+
+const primeira = { nome: "Sprint 1", inicio: "2026-02-02", fim: "2026-02-13" };
+const segunda = { nome: "Sprint 2", inicio: "2026-02-16", fim: "2026-02-27" };
+const titulos = (itens: { titulo: string }[]) => itens.map((i) => i.titulo);
+
+/** Só as mudanças de status da Linha do tempo, como "de>para". */
+const mudancas = async (ator: Parameters<typeof obterChamado>[1], chamadoId: string) =>
+  (await obterChamado(ctx, ator, chamadoId)).linhaDoTempo
+    .filter((evento) => evento.tipo === "status" && evento.statusAnterior)
+    .map((evento) => `${evento.statusAnterior}>${evento.statusNovo}`);
+
+test("o Time cria uma Sprint planejada, com nome e datas", async () => {
+  const davi = await desenvolvedor("Davi");
+  const projeto = await projetoCom("Portal", davi);
+
+  await criarSprint(ctx, davi, { projetoId: projeto.id, ...primeira });
+
+  expect(await listarSprints(ctx, davi, projeto.id)).toEqual([
+    {
+      id: expect.any(String),
+      nome: "Sprint 1",
+      inicio: "2026-02-02",
+      fim: "2026-02-13",
+      situacao: "planejada",
+      itens: [],
+    },
+  ]);
+});
+
+test.each([
+  [{ nome: " " }, "Informe o nome da Sprint."],
+  [{ fim: "2026-02-01" }, "O fim da Sprint não pode ser antes do início."],
+  [{ inicio: "02/02/2026" }, "Informe datas válidas de início e fim."],
+  [{ fim: "2026-02-30" }, "Informe datas válidas de início e fim."],
+  [{ fim: "" }, "Informe datas válidas de início e fim."],
+])("Sprint com %o é recusada", async (troca, mensagem) => {
+  const admin = await administrador();
+  const projeto = await projetoCom("Portal");
+
+  await expect(
+    criarSprint(ctx, admin, { projetoId: projeto.id, ...primeira, ...troca }),
+  ).rejects.toThrow(mensagem);
+});
+
+test("uma Sprint de um dia só é aceita", async () => {
+  const admin = await administrador();
+  const projeto = await projetoCom("Portal");
+
+  await criarSprint(ctx, admin, { projetoId: projeto.id, ...primeira, fim: primeira.inicio });
+
+  expect(await listarSprints(ctx, admin, projeto.id)).toHaveLength(1);
+});
+
+test("o Time move Itens do Backlog para a Sprint e de volta", async () => {
+  const davi = await desenvolvedor("Davi");
+  const projeto = await projetoCom("Portal", davi);
+  const a = await item(projeto.id, "A");
+  await item(projeto.id, "B");
+  const sprint = await criarSprint(ctx, davi, { projetoId: projeto.id, ...primeira });
+
+  await moverItemParaSprint(ctx, davi, a, sprint.id);
+
+  expect(titulos(await listarBacklog(ctx, davi, projeto.id))).toEqual(["B"]);
+  expect(titulos((await listarSprints(ctx, davi, projeto.id))[0].itens)).toEqual(["A"]);
+  expect((await obterItem(ctx, davi, a)).sprint).toEqual({ id: sprint.id, nome: "Sprint 1" });
+
+  await moverItemParaSprint(ctx, davi, a, null);
+
+  expect(titulos(await listarBacklog(ctx, davi, projeto.id))).toEqual(["A", "B"]);
+  expect((await listarSprints(ctx, davi, projeto.id))[0].itens).toEqual([]);
+});
+
+test("iniciar torna a Sprint ativa, e só há uma ativa por Projeto", async () => {
+  const admin = await administrador();
+  const portal = await projetoCom("Portal");
+  const folha = await projetoCom("Folha");
+  const s1 = await criarSprint(ctx, admin, { projetoId: portal.id, ...primeira });
+  const s2 = await criarSprint(ctx, admin, { projetoId: portal.id, ...segunda });
+  const deOutroProjeto = await criarSprint(ctx, admin, { projetoId: folha.id, ...primeira });
+
+  await iniciarSprint(ctx, admin, s1.id);
+
+  await expect(iniciarSprint(ctx, admin, s2.id)).rejects.toThrow(
+    "Já existe uma Sprint ativa neste Projeto.",
+  );
+  await expect(iniciarSprint(ctx, admin, s1.id)).rejects.toThrow(
+    "Só uma Sprint planejada pode ser iniciada.",
+  );
+  await iniciarSprint(ctx, admin, deOutroProjeto.id);
+  // a ativa vem primeiro
+  expect(
+    (await listarSprints(ctx, admin, portal.id)).map((s) => [s.nome, s.situacao]),
+  ).toEqual([
+    ["Sprint 1", "ativa"],
+    ["Sprint 2", "planejada"],
+  ]);
+});
+
+test("de duas Sprints iniciadas ao mesmo tempo no mesmo Projeto, só uma fica ativa", async () => {
+  const admin = await administrador();
+  const projeto = await projetoCom("Portal");
+  const s1 = await criarSprint(ctx, admin, { projetoId: projeto.id, ...primeira });
+  const s2 = await criarSprint(ctx, admin, { projetoId: projeto.id, ...segunda });
+
+  const resultados = await Promise.allSettled([
+    iniciarSprint(ctx, admin, s1.id),
+    iniciarSprint(ctx, admin, s2.id),
+  ]);
+
+  expect(resultados.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+  expect(
+    (await listarSprints(ctx, admin, projeto.id)).filter((s) => s.situacao === "ativa"),
+  ).toHaveLength(1);
+});
+
+test("um Item só vai para Sprint do próprio Projeto, e Item cancelado não vai", async () => {
+  const admin = await administrador();
+  const portal = await projetoCom("Portal");
+  const folha = await projetoCom("Folha");
+  const a = await item(portal.id, "A");
+  const cancelado = await item(portal.id, "Cancelado");
+  await cancelarItem(ctx, admin, cancelado);
+  const daFolha = await criarSprint(ctx, admin, { projetoId: folha.id, ...primeira });
+  const doPortal = await criarSprint(ctx, admin, { projetoId: portal.id, ...primeira });
+
+  await expect(moverItemParaSprint(ctx, admin, a, daFolha.id)).rejects.toThrow(
+    "Sprint não encontrada.",
+  );
+  await expect(moverItemParaSprint(ctx, admin, a, "x")).rejects.toThrow("Sprint não encontrada.");
+  await expect(moverItemParaSprint(ctx, admin, cancelado, doPortal.id)).rejects.toThrow(
+    "Este Item foi cancelado.",
+  );
+});
+
+test("Item em Sprint não é reordenado no Backlog", async () => {
+  const admin = await administrador();
+  const projeto = await projetoCom("Portal");
+  const a = await item(projeto.id, "A");
+  const sprint = await criarSprint(ctx, admin, { projetoId: projeto.id, ...primeira });
+  await moverItemParaSprint(ctx, admin, a, sprint.id);
+
+  await expect(moverItemNoBacklog(ctx, admin, a, "topo")).rejects.toThrow(
+    "Este Item está em uma Sprint.",
+  );
+});
+
+test("o Usuário de negócio e o Desenvolvedor de fora não mexem com Sprints", async () => {
+  const admin = await administrador();
+  const nina = await usuarioDeNegocio("Nina");
+  const eva = await desenvolvedor("Eva");
+  const projeto = await projetoCom("Portal", nina);
+  const a = await item(projeto.id, "A");
+  const sprint = await criarSprint(ctx, admin, { projetoId: projeto.id, ...primeira });
+
+  for (const ator of [nina, eva]) {
+    await expect(criarSprint(ctx, ator, { projetoId: projeto.id, ...segunda })).rejects.toThrow(AcessoNegado);
+    await expect(listarSprints(ctx, ator, projeto.id)).rejects.toThrow(AcessoNegado);
+    await expect(iniciarSprint(ctx, ator, sprint.id)).rejects.toThrow(AcessoNegado);
+    await expect(moverItemParaSprint(ctx, ator, a, sprint.id)).rejects.toThrow(AcessoNegado);
+  }
+  await expect(iniciarSprint(ctx, admin, "x")).rejects.toThrow(AcessoNegado);
+});
+
+test("em Projeto arquivado não se cria, inicia nem preenche Sprint", async () => {
+  const admin = await administrador();
+  const projeto = await projetoCom("Portal");
+  const a = await item(projeto.id, "A");
+  const sprint = await criarSprint(ctx, admin, { projetoId: projeto.id, ...primeira });
+  await arquivarProjeto(ctx, admin, projeto.id);
+  const arquivado = "Este Projeto está arquivado.";
+
+  await expect(criarSprint(ctx, admin, { projetoId: projeto.id, ...segunda })).rejects.toThrow(arquivado);
+  await expect(iniciarSprint(ctx, admin, sprint.id)).rejects.toThrow(arquivado);
+  await expect(moverItemParaSprint(ctx, admin, a, sprint.id)).rejects.toThrow(arquivado);
+});
+
+test("com um Item em Sprint, o Chamado aparece Planejado e com Previsão para o negócio e para o Time", async () => {
+  const admin = await administrador();
+  const nina = await usuarioDeNegocio("Nina");
+  const projeto = await projetoCom("Portal", nina);
+  const chamadoId = await chamadoAceito(nina, projeto.id);
+  const a = await item(projeto.id, "Corrigir tela", chamadoId);
+  await item(projeto.id, "Cobrir com teste", chamadoId);
+  const sprint = await criarSprint(ctx, admin, { projetoId: projeto.id, ...primeira });
+  expect(await obterChamado(ctx, nina, chamadoId)).toMatchObject({ status: "em_analise", previsao: null });
+
+  await moverItemParaSprint(ctx, admin, a, sprint.id);
+
+  for (const ator of [nina, admin]) {
+    expect(await obterChamado(ctx, ator, chamadoId)).toMatchObject({
+      status: "planejado",
+      previsao: "2026-02-13",
+    });
+    expect(await listarChamados(ctx, ator, projeto.id)).toEqual([
+      expect.objectContaining({ status: "planejado", previsao: "2026-02-13" }),
+    ]);
+  }
+});
+
+test("o Chamado mostra ao negócio a Sprint de cada Item vinculado", async () => {
+  const admin = await administrador();
+  const nina = await usuarioDeNegocio("Nina");
+  const projeto = await projetoCom("Portal", nina);
+  const chamadoId = await chamadoAceito(nina, projeto.id);
+  const a = await item(projeto.id, "Na Sprint", chamadoId);
+  await item(projeto.id, "No Backlog", chamadoId);
+  const sprint = await criarSprint(ctx, admin, { projetoId: projeto.id, ...primeira });
+  await moverItemParaSprint(ctx, admin, a, sprint.id);
+
+  expect((await obterChamado(ctx, nina, chamadoId)).itens).toEqual([
+    expect.objectContaining({ titulo: "Na Sprint", sprint: "Sprint 1" }),
+    expect.objectContaining({ titulo: "No Backlog", sprint: null }),
+  ]);
+});
+
+test("a Previsão é o fim da Sprint mais distante entre as dos Itens do Chamado", async () => {
+  const admin = await administrador();
+  const nina = await usuarioDeNegocio("Nina");
+  const projeto = await projetoCom("Portal", nina);
+  const chamadoId = await chamadoAceito(nina, projeto.id);
+  const a = await item(projeto.id, "A", chamadoId);
+  const b = await item(projeto.id, "B", chamadoId);
+  const s1 = await criarSprint(ctx, admin, { projetoId: projeto.id, ...primeira });
+  const s2 = await criarSprint(ctx, admin, { projetoId: projeto.id, ...segunda });
+
+  await moverItemParaSprint(ctx, admin, a, s1.id);
+  await moverItemParaSprint(ctx, admin, b, s2.id);
+
+  expect((await obterChamado(ctx, nina, chamadoId)).previsao).toBe("2026-02-27");
+});
+
+test("retirar todos os Itens da Sprint devolve o Chamado a Em análise, sem Previsão", async () => {
+  const admin = await administrador();
+  const nina = await usuarioDeNegocio("Nina");
+  const projeto = await projetoCom("Portal", nina);
+  const chamadoId = await chamadoAceito(nina, projeto.id);
+  const a = await item(projeto.id, "A", chamadoId);
+  const sprint = await criarSprint(ctx, admin, { projetoId: projeto.id, ...primeira });
+  await moverItemParaSprint(ctx, admin, a, sprint.id);
+
+  await moverItemParaSprint(ctx, admin, a, null);
+
+  expect(await obterChamado(ctx, nina, chamadoId)).toMatchObject({ status: "em_analise", previsao: null });
+});
+
+test("cada mudança do status calculado entra na Linha do tempo, em nome de quem a causou", async () => {
+  const admin = await administrador();
+  const nina = await usuarioDeNegocio("Nina");
+  const davi = await desenvolvedor("Davi");
+  const projeto = await projetoCom("Portal", nina, davi);
+  const chamadoId = await chamadoAceito(nina, projeto.id);
+  const a = await item(projeto.id, "A", chamadoId);
+  const b = await item(projeto.id, "B", chamadoId);
+  const sprint = await criarSprint(ctx, admin, { projetoId: projeto.id, ...primeira });
+
+  await moverItemParaSprint(ctx, davi, a, sprint.id);
+  // o segundo Item na Sprint não muda o status: nada de novo na Linha do tempo
+  await moverItemParaSprint(ctx, davi, b, sprint.id);
+  await moverItemParaSprint(ctx, davi, a, null);
+  await moverItemParaSprint(ctx, davi, b, null);
+
+  expect(await mudancas(nina, chamadoId)).toEqual([
+    "aberto>em_analise",
+    "em_analise>planejado",
+    "planejado>em_analise",
+  ]);
+  expect((await obterChamado(ctx, nina, chamadoId)).linhaDoTempo.at(-1)).toMatchObject({
+    autor: "Davi",
+    statusNovo: "em_analise",
+  });
+});
+
+test("cancelar o único Item planejado devolve o Chamado a Em análise, com registro", async () => {
+  const admin = await administrador();
+  const nina = await usuarioDeNegocio("Nina");
+  const projeto = await projetoCom("Portal", nina);
+  const chamadoId = await chamadoAceito(nina, projeto.id);
+  const a = await item(projeto.id, "A", chamadoId);
+  const sprint = await criarSprint(ctx, admin, { projetoId: projeto.id, ...primeira });
+  await moverItemParaSprint(ctx, admin, a, sprint.id);
+
+  await cancelarItem(ctx, admin, a);
+
+  expect(await obterChamado(ctx, nina, chamadoId)).toMatchObject({ status: "em_analise", previsao: null });
+  expect(await mudancas(nina, chamadoId)).toEqual([
+    "aberto>em_analise",
+    "em_analise>planejado",
+    "planejado>em_analise",
+  ]);
+});
+
+test("trocar o Chamado de um Item planejado muda o status dos dois Chamados", async () => {
+  const admin = await administrador();
+  const nina = await usuarioDeNegocio("Nina");
+  const projeto = await projetoCom("Portal", nina);
+  const de = await chamadoAceito(nina, projeto.id, "De");
+  const para = await chamadoAceito(nina, projeto.id, "Para");
+  const a = await item(projeto.id, "A", de);
+  const sprint = await criarSprint(ctx, admin, { projetoId: projeto.id, ...primeira });
+  await moverItemParaSprint(ctx, admin, a, sprint.id);
+
+  await editarItem(ctx, admin, a, { titulo: "A", descricao: "", tipo: "historia", chamadoId: para });
+
+  expect(await obterChamado(ctx, nina, de)).toMatchObject({ status: "em_analise" });
+  expect(await obterChamado(ctx, nina, para)).toMatchObject({ status: "planejado", previsao: "2026-02-13" });
+  expect((await mudancas(nina, de)).at(-1)).toBe("planejado>em_analise");
+  expect((await mudancas(nina, para)).at(-1)).toBe("em_analise>planejado");
+});
+
+test("um Chamado Planejado ainda recebe Itens", async () => {
+  const admin = await administrador();
+  const nina = await usuarioDeNegocio("Nina");
+  const projeto = await projetoCom("Portal", nina);
+  const chamadoId = await chamadoAceito(nina, projeto.id);
+  const a = await item(projeto.id, "A", chamadoId);
+  const sprint = await criarSprint(ctx, admin, { projetoId: projeto.id, ...primeira });
+  await moverItemParaSprint(ctx, admin, a, sprint.id);
+
+  await criarItem(ctx, admin, {
+    projetoId: projeto.id,
+    chamadoId,
+    titulo: "B",
+    descricao: "",
+    tipo: "historia",
+  });
+
+  expect((await obterChamado(ctx, nina, chamadoId)).itens).toHaveLength(2);
+});
+
+test("o filtro por status encontra Chamados pelo status calculado", async () => {
+  const admin = await administrador();
+  const nina = await usuarioDeNegocio("Nina");
+  const projeto = await projetoCom("Portal", nina);
+  const planejado = await chamadoAceito(nina, projeto.id, "Planejado");
+  await chamadoAceito(nina, projeto.id, "Só aceito");
+  const a = await item(projeto.id, "A", planejado);
+  const sprint = await criarSprint(ctx, admin, { projetoId: projeto.id, ...primeira });
+  await moverItemParaSprint(ctx, admin, a, sprint.id);
+
+  const comStatus = async (status: string) =>
+    titulos(await listarChamados(ctx, nina, projeto.id, { status }));
+  expect(await comStatus("planejado")).toEqual(["Planejado"]);
+  expect(await comStatus("em_analise")).toEqual(["Só aceito"]);
+  expect(await comStatus("concluido")).toEqual([]);
+});

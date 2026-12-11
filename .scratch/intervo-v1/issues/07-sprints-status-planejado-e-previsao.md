@@ -8,16 +8,16 @@ Especificação: `.scratch/intervo-v1/spec.md` (histórias 45 a 48, 55, 58 a 60,
 
 **Blocked by:** 06
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Membro do Time cria Sprint com nome, início e fim; fim anterior ao início é recusado
-- [ ] Membro do Time move Itens do Backlog para uma Sprint planejada ou ativa, e de volta
-- [ ] Iniciar uma Sprint a torna ativa; iniciar outra enquanto há uma ativa no mesmo Projeto é recusado, e o banco garante essa unicidade
-- [ ] A derivação de status é uma função pura, sem acesso a banco, que recebe a situação manual do Chamado e a situação de seus Itens e devolve Status do chamado e Previsão
-- [ ] Uma tabela de casos testa a função diretamente: Chamado sem Itens, Itens só no Backlog, algum em Sprint, algum fora de A fazer, todos concluídos, Itens cancelados ignorados, Chamado Aberto e Recusado inalterados
-- [ ] Chamado com algum Item em Sprint aparece como Planejado para o negócio e para o Time
-- [ ] A Previsão é o fim da Sprint mais distante entre as dos Itens não concluídos e não cancelados; sem Item em Sprint, a página mostra "sem previsão"
-- [ ] Retirar todos os Itens da Sprint devolve o Chamado a Em análise, sem Previsão
-- [ ] Nenhum caso de uso permite definir manualmente Planejado, Em desenvolvimento ou Concluído
-- [ ] Toda mudança no resultado da derivação gera evento na Linha do tempo, na mesma transação que alterou o Item ou a Sprint
-- [ ] A página do Chamado mostra a Sprint de cada Item vinculado
+- [x] Membro do Time cria Sprint com nome, início e fim; fim anterior ao início é recusado
+- [x] Membro do Time move Itens do Backlog para uma Sprint planejada ou ativa, e de volta
+- [x] Iniciar uma Sprint a torna ativa; iniciar outra enquanto há uma ativa no mesmo Projeto é recusado, e o banco garante essa unicidade
+- [x] A derivação de status é uma função pura, sem acesso a banco, que recebe a situação manual do Chamado e a situação de seus Itens e devolve Status do chamado e Previsão
+- [x] Uma tabela de casos testa a função diretamente: Chamado sem Itens, Itens só no Backlog, algum em Sprint, algum fora de A fazer, todos concluídos, Itens cancelados ignorados, Chamado Aberto e Recusado inalterados
+- [x] Chamado com algum Item em Sprint aparece como Planejado para o negócio e para o Time
+- [x] A Previsão é o fim da Sprint mais distante entre as dos Itens não concluídos e não cancelados; sem Item em Sprint, a página mostra "sem previsão"
+- [x] Retirar todos os Itens da Sprint devolve o Chamado a Em análise, sem Previsão
+- [x] Nenhum caso de uso permite definir manualmente Planejado, Em desenvolvimento ou Concluído
+- [x] Toda mudança no resultado da derivação gera evento na Linha do tempo, na mesma transação que alterou o Item ou a Sprint
+- [x] A página do Chamado mostra a Sprint de cada Item vinculado

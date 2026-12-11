@@ -1,9 +1,9 @@
 import { and, asc, desc, eq, ilike, or } from "drizzle-orm";
-import type { Conexao } from "@/db";
 import {
   chamados,
   eventosDoChamado,
   itens,
+  sprints,
   tipoDeChamado,
   type TipoDeChamado,
   urgencia,
@@ -12,14 +12,16 @@ import {
 } from "@/db/esquema";
 import { ehDoTime, type Usuario } from "./acesso";
 import { AcessoNegado, type Contexto, ehId, ErroDeNegocio } from "./contexto";
+import { statusDoChamado, type StatusDoChamado } from "./derivacao";
+import { registrarMudancaDeStatus } from "./linha-do-tempo";
 import { exigirAcessoAoProjeto } from "./projetos";
+import { carregarStatus } from "./status-do-chamado";
+
+export type { StatusDoChamado };
 
 export const TAMANHO_MAXIMO_DO_TITULO = 200;
 export const TAMANHO_MAXIMO_DA_DESCRICAO = 20_000;
 const TAMANHO_MAXIMO_DA_BUSCA = 200;
-
-// Por enquanto o Status do chamado é só a parte manual; os derivados dos Itens chegam com as Sprints (ADR 0001).
-export type StatusDoChamado = (typeof chamados.situacao.enumValues)[number];
 
 /** Um evento é de status (com `statusNovo`) ou de vínculo com Item (com `item`, o título dele). */
 export type EventoDaLinhaDoTempo = {
@@ -88,21 +90,6 @@ export async function abrirChamado(
   });
 }
 
-/** Acrescenta um evento à Linha do tempo. Chame na mesma transação que mudou o status. */
-export async function registrarMudancaDeStatus(
-  conexao: Conexao,
-  ctx: Contexto,
-  autor: Usuario,
-  mudanca: {
-    chamadoId: string;
-    statusAnterior: StatusDoChamado | null;
-    statusNovo: StatusDoChamado;
-    detalhe?: string;
-  },
-) {
-  await conexao.insert(eventosDoChamado).values({ ...mudanca, autorId: autor.id, em: ctx.agora() });
-}
-
 /** Devolve o Chamado se o ator alcança o Projeto dele; AcessoNegado caso contrário, exista ele ou não. */
 export async function exigirAcessoAoChamado(ctx: Contexto, ator: Usuario, chamadoId: string) {
   if (!ehId(chamadoId)) throw new AcessoNegado();
@@ -114,25 +101,6 @@ export async function exigirAcessoAoChamado(ctx: Contexto, ator: Usuario, chamad
 
 const podeEditar = (ator: Usuario, chamado: { solicitanteId: string; situacao: string }) =>
   chamado.solicitanteId === ator.id && chamado.situacao === "aberto";
-
-/** Acrescenta à Linha do tempo que um Item entrou no Chamado ou saiu dele. Chame na mesma transação. */
-export async function registrarVinculoComItem(
-  conexao: Conexao,
-  ctx: Contexto,
-  autor: Usuario,
-  vinculo: {
-    chamadoId: string;
-    itemId: string;
-    tipo: "item_vinculado" | "item_desvinculado";
-    /** Gravado no evento: depois de desvinculado, o Item deixa de ser assunto do negócio, e o que ele virar não aparece aqui. */
-    tituloDoItem: string;
-  },
-) {
-  const { tituloDoItem, ...evento } = vinculo;
-  await conexao
-    .insert(eventosDoChamado)
-    .values({ ...evento, detalhe: tituloDoItem, autorId: autor.id, em: ctx.agora() });
-}
 
 /** Triagem é do Administrador, sobre Chamado Aberto de Projeto que não foi arquivado. */
 export const podeTriar = (
@@ -165,17 +133,20 @@ export async function obterChamado(ctx: Contexto, ator: Usuario, chamadoId: stri
     .innerJoin(usuarios, eq(usuarios.id, eventosDoChamado.autorId))
     .where(eq(eventosDoChamado.chamadoId, chamado.id))
     .orderBy(asc(eventosDoChamado.sequencia));
-  // título e status são o que o negócio vê de um Item; o detalhe fica com o Time
+  // título, status e Sprint são o que o negócio vê de um Item; o resto fica com o Time
   const itensDoChamado = await ctx.db
     .select({
       id: itens.id,
       titulo: itens.titulo,
       status: itens.status,
+      sprint: sprints.nome,
       canceladoEm: itens.canceladoEm,
     })
     .from(itens)
+    .leftJoin(sprints, eq(sprints.id, itens.sprintId))
     .where(eq(itens.chamadoId, chamado.id))
     .orderBy(asc(itens.ordem), asc(itens.criadoEm));
+  const { status, previsao } = (await carregarStatus(ctx.db, [chamado.id])).get(chamado.id)!;
   return {
     id: chamado.id,
     projetoId: chamado.projetoId,
@@ -183,7 +154,9 @@ export async function obterChamado(ctx: Contexto, ator: Usuario, chamadoId: stri
     descricao: chamado.descricao,
     tipo: chamado.tipo,
     urgencia: chamado.urgencia,
-    status: chamado.situacao as StatusDoChamado,
+    status,
+    /** Fim da Sprint mais distante dos Itens que faltam, como AAAA-MM-DD; null é "sem previsão". */
+    previsao,
     abertoEm: chamado.abertoEm,
     solicitante,
     recusa:
@@ -201,8 +174,12 @@ export async function obterChamado(ctx: Contexto, ator: Usuario, chamadoId: stri
     })),
     podeEditar: podeEditar(ator, chamado),
     podeTriar: podeTriar(ator, chamado),
+    // Chamado Concluído só volta a receber Itens pela Reabertura
     podeReceberItens:
-      ehDoTime(ator.papel) && chamado.situacao === "em_analise" && !chamado.projetoArquivado,
+      ehDoTime(ator.papel) &&
+      chamado.situacao === "em_analise" &&
+      status !== "concluido" &&
+      !chamado.projetoArquivado,
   };
 }
 
@@ -241,19 +218,18 @@ export async function listarChamados(
   filtro: FiltroDeChamados = {},
 ) {
   await exigirAcessoAoProjeto(ctx, ator, projetoId);
-  const status = umDe(chamados.situacao.enumValues, filtro.status);
+  const status = umDe(statusDoChamado, filtro.status);
   const tipo = umDe(tipoDeChamado.enumValues, filtro.tipo);
   const busca = filtro.busca?.trim().slice(0, TAMANHO_MAXIMO_DA_BUSCA);
   // % e _ digitados pelo usuário são texto, não curingas
   const padrao = busca && `%${busca.replace(/[\\%_]/g, "\\$&")}%`;
 
-  return ctx.db
+  const linhas = await ctx.db
     .select({
       id: chamados.id,
       titulo: chamados.titulo,
       tipo: chamados.tipo,
       urgencia: chamados.urgencia,
-      status: chamados.situacao,
       abertoEm: chamados.abertoEm,
       solicitante: usuarios.nome,
     })
@@ -262,10 +238,19 @@ export async function listarChamados(
     .where(
       and(
         eq(chamados.projetoId, projetoId),
-        status && eq(chamados.situacao, status),
         tipo && eq(chamados.tipo, tipo),
         padrao ? or(ilike(chamados.titulo, padrao), ilike(chamados.descricao, padrao)) : undefined,
       ),
     )
     .orderBy(desc(chamados.abertoEm));
+
+  // shortcut: o status é calculado e por isso filtrado aqui, depois de carregar os Chamados do Projeto;
+  // se um Projeto passar de alguns milhares de Chamados, guardar o status calculado em coluna e filtrar no banco.
+  const calculados = await carregarStatus(
+    ctx.db,
+    linhas.map((linha) => linha.id),
+  );
+  return linhas
+    .map((linha) => ({ ...linha, ...calculados.get(linha.id)! }))
+    .filter((chamado) => !status || chamado.status === status);
 }

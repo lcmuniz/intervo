@@ -4,7 +4,7 @@ import { ehDoTime } from "@/casos-de-uso/acesso";
 import { type EventoDaLinhaDoTempo, listarChamados } from "@/casos-de-uso/chamados";
 import { listarComentarios, TAMANHO_MAXIMO_DO_COMENTARIO } from "@/casos-de-uso/comentarios";
 import { TAMANHO_MAXIMO_DO_MOTIVO } from "@/casos-de-uso/triagem";
-import { dataEHora, nomeDaUrgencia, nomeDoStatus, nomeDoTipo } from "@/componentes/chamados";
+import { dataEHora, dia, nomeDaUrgencia, nomeDoStatus, nomeDoTipo } from "@/componentes/chamados";
 import { botaoPrimario, botaoSecundario, campo, cartao, rotulo } from "@/componentes/estilos";
 import { Formulario } from "@/componentes/formulario";
 import { nomeDoStatusDoItem } from "@/componentes/itens";
@@ -50,9 +50,10 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
           )}
         </div>
 
-        <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-5">
+        <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-3 lg:grid-cols-6">
           {[
             ["Status", nomeDoStatus[chamado.status]],
+            ["Previsão", chamado.previsao ? dia(chamado.previsao) : "Sem previsão"],
             ["Tipo", nomeDoTipo[chamado.tipo]],
             ["Urgência", nomeDaUrgencia[chamado.urgencia]],
             ["Solicitante", chamado.solicitante.nome],
@@ -187,7 +188,9 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
                   <span>{item.titulo}</span>
                 )}
                 <span className="text-sm text-neutral-600">
-                  {item.cancelado ? "Cancelado" : nomeDoStatusDoItem[item.status]}
+                  {item.cancelado
+                    ? "Cancelado"
+                    : `${nomeDoStatusDoItem[item.status]} · ${item.sprint ?? "Ainda sem Sprint"}`}
                 </span>
               </li>
             ))}

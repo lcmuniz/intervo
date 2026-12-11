@@ -4,26 +4,25 @@ import {
   chamados,
   itens,
   projetos,
+  sprints,
   tipoDeItem,
   type TipoDeItem,
   usuarios,
   vinculos,
 } from "@/db/esquema";
 import { ehDoTime, exigirAdministrador, type Usuario } from "./acesso";
-import {
-  registrarVinculoComItem,
-  TAMANHO_MAXIMO_DA_DESCRICAO,
-  TAMANHO_MAXIMO_DO_TITULO,
-} from "./chamados";
+import { TAMANHO_MAXIMO_DA_DESCRICAO, TAMANHO_MAXIMO_DO_TITULO } from "./chamados";
 import { AcessoNegado, type Contexto, ehId, ErroDeNegocio, NaoEncontrado } from "./contexto";
+import { registrarVinculoComItem } from "./linha-do-tempo";
 import { exigirAcessoAoProjeto } from "./projetos";
+import { carregarStatus, comRecalculo } from "./status-do-chamado";
 
 export const PONTOS_MAXIMOS = 999;
 
 export const movimentos = ["cima", "baixo", "topo"] as const;
 export type Movimento = (typeof movimentos)[number];
 
-const ITEM_CANCELADO = "Este Item foi cancelado.";
+export const ITEM_CANCELADO = "Este Item foi cancelado.";
 
 /** O que o Time preenche em um Item. Na edição, o que não vier fica vazio: não há "manter como está". */
 export type DadosDoItem = {
@@ -36,13 +35,13 @@ export type DadosDoItem = {
 };
 
 /** Itens e Backlog são do Time: o Usuário de negócio só vê os Itens dos Chamados, e pelo Chamado. */
-async function exigirTimeNoProjeto(ctx: Contexto, ator: Usuario, projetoId: string) {
+export async function exigirTimeNoProjeto(ctx: Contexto, ator: Usuario, projetoId: string) {
   if (!ehDoTime(ator.papel)) throw new AcessoNegado();
   return exigirAcessoAoProjeto(ctx, ator, projetoId);
 }
 
 /** Para alterar: além de alcançar o Projeto, ele não pode estar arquivado. */
-async function exigirTimeEmProjetoAtivo(ctx: Contexto, ator: Usuario, projetoId: string) {
+export async function exigirTimeEmProjetoAtivo(ctx: Contexto, ator: Usuario, projetoId: string) {
   const projeto = await exigirTimeNoProjeto(ctx, ator, projetoId);
   if (projeto.arquivadoEm) throw new ErroDeNegocio("Este Projeto está arquivado.");
 }
@@ -54,7 +53,7 @@ async function exigirTimeEmProjetoAtivo(ctx: Contexto, ator: Usuario, projetoId:
 const travarBacklog = (tx: Conexao, projetoId: string) =>
   tx.select({ id: projetos.id }).from(projetos).where(eq(projetos.id, projetoId)).for("update");
 
-async function exigirAcessoAoItem(ctx: Contexto, ator: Usuario, itemId: string) {
+export async function exigirAcessoAoItem(ctx: Contexto, ator: Usuario, itemId: string) {
   if (!ehDoTime(ator.papel) || !ehId(itemId)) throw new AcessoNegado();
   const [item] = await ctx.db.select().from(itens).where(eq(itens.id, itemId));
   if (!item) throw new AcessoNegado();
@@ -142,6 +141,12 @@ async function validar(
     if (chamado.situacao !== "em_analise") {
       throw new ErroDeNegocio("Só um Chamado Em análise pode receber Itens.");
     }
+    // um Item novo tiraria o Chamado de Concluído sem ninguém decidir: isso é a Reabertura, do Administrador
+    if ((await carregarStatus(ctx.db, [chamadoId])).get(chamadoId)?.status === "concluido") {
+      throw new ErroDeNegocio(
+        "Este Chamado está Concluído. Para receber Itens, ele precisa ser reaberto.",
+      );
+    }
   }
 
   return { titulo, descricao, tipo: dados.tipo, pontos, responsavelId, chamadoId };
@@ -190,7 +195,7 @@ export async function editarItem(ctx: Contexto, ator: Usuario, itemId: string, d
   if (item.canceladoEm) throw new ErroDeNegocio(ITEM_CANCELADO);
   const valores = await validar(ctx, item.projetoId, dados, item.chamadoId);
 
-  await ctx.db.transaction(async (tx) => {
+  await comRecalculo(ctx, ator, [item.chamadoId, valores.chamadoId], async (tx) => {
     // a condição vai no próprio UPDATE: o cancelamento pode acontecer entre a leitura e a gravação
     const gravados = await tx
       .update(itens)
@@ -222,12 +227,14 @@ export async function editarItem(ctx: Contexto, ator: Usuario, itemId: string, d
 export async function cancelarItem(ctx: Contexto, ator: Usuario, itemId: string) {
   const item = await exigirAcessoAoItem(ctx, ator, itemId);
   await exigirTimeEmProjetoAtivo(ctx, ator, item.projetoId);
-  const cancelados = await ctx.db
-    .update(itens)
-    .set({ canceladoEm: ctx.agora() })
-    .where(and(eq(itens.id, itemId), isNull(itens.canceladoEm)))
-    .returning({ id: itens.id });
-  if (!cancelados.length) throw new ErroDeNegocio(ITEM_CANCELADO);
+  await comRecalculo(ctx, ator, [item.chamadoId], async (tx) => {
+    const cancelados = await tx
+      .update(itens)
+      .set({ canceladoEm: ctx.agora() })
+      .where(and(eq(itens.id, itemId), isNull(itens.canceladoEm)))
+      .returning({ id: itens.id });
+    if (!cancelados.length) throw new ErroDeNegocio(ITEM_CANCELADO);
+  });
 }
 
 export async function obterItem(ctx: Contexto, ator: Usuario, itemId: string) {
@@ -237,6 +244,12 @@ export async function obterItem(ctx: Contexto, ator: Usuario, itemId: string) {
         .select({ id: chamados.id, titulo: chamados.titulo, urgencia: chamados.urgencia })
         .from(chamados)
         .where(eq(chamados.id, item.chamadoId))
+    : [];
+  const [sprint] = item.sprintId
+    ? await ctx.db
+        .select({ id: sprints.id, nome: sprints.nome })
+        .from(sprints)
+        .where(eq(sprints.id, item.sprintId))
     : [];
   const [responsavel] = item.responsavelId
     ? await ctx.db
@@ -253,13 +266,15 @@ export async function obterItem(ctx: Contexto, ator: Usuario, itemId: string) {
     status: item.status,
     pontos: item.pontos,
     chamado: chamado ?? null,
+    sprint: sprint ?? null,
     responsavel: responsavel ?? null,
     cancelado: item.canceladoEm !== null,
   };
 }
 
+/** No Backlog estão os Itens do Projeto sem Sprint e não cancelados. */
 const noBacklogDo = (projetoId: string) =>
-  and(eq(itens.projetoId, projetoId), isNull(itens.canceladoEm));
+  and(eq(itens.projetoId, projetoId), isNull(itens.sprintId), isNull(itens.canceladoEm));
 
 /** Itens do Projeto que aguardam trabalho, na Ordem definida pelo Administrador. */
 export async function listarBacklog(ctx: Contexto, ator: Usuario, projetoId: string) {
@@ -307,10 +322,11 @@ export async function moverItemNoBacklog(
     await travarBacklog(tx, projetoId);
     // relido depois da trava: outra operação pode ter mudado a Ordem ou cancelado o Item
     const [item] = await tx
-      .select({ ordem: itens.ordem, canceladoEm: itens.canceladoEm })
+      .select({ ordem: itens.ordem, canceladoEm: itens.canceladoEm, sprintId: itens.sprintId })
       .from(itens)
       .where(eq(itens.id, itemId));
     if (item.canceladoEm) throw new ErroDeNegocio(ITEM_CANCELADO);
+    if (item.sprintId) throw new ErroDeNegocio("Este Item está em uma Sprint.");
 
     if (movimento === "topo") {
       const [{ primeira }] = await tx.select({ primeira: min(itens.ordem) }).from(itens).where(backlog);

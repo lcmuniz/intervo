@@ -1,6 +1,8 @@
+import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
   boolean,
+  date,
   index,
   integer,
   pgEnum,
@@ -9,6 +11,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -112,6 +115,32 @@ export const chamados = pgTable(
   (t) => [index("chamados_projeto_aberto_em").on(t.projetoId, t.abertoEm)],
 );
 
+export const situacaoDaSprint = pgEnum("situacao_da_sprint", ["planejada", "ativa", "encerrada"]);
+export type SituacaoDaSprint = (typeof situacaoDaSprint.enumValues)[number];
+
+/** Período de trabalho de um Projeto. As datas são dias de calendário, sem hora nem fuso. */
+export const sprints = pgTable(
+  "sprints",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    projetoId: uuid("projeto_id")
+      .notNull()
+      .references(() => projetos.id),
+    nome: text().notNull(),
+    inicio: date({ mode: "string" }).notNull(),
+    fim: date({ mode: "string" }).notNull(),
+    situacao: situacaoDaSprint().notNull().default("planejada"),
+    criadoEm: instante("criado_em").notNull(),
+  },
+  (t) => [
+    index("sprints_projeto").on(t.projetoId),
+    // no máximo uma Sprint ativa por Projeto, garantido pelo banco
+    uniqueIndex("sprints_uma_ativa_por_projeto")
+      .on(t.projetoId)
+      .where(sql`${t.situacao} = 'ativa'`),
+  ],
+);
+
 export const tipoDeItem = pgEnum("tipo_de_item", ["historia", "defeito", "tarefa_tecnica"]);
 export type TipoDeItem = (typeof tipoDeItem.enumValues)[number];
 
@@ -136,6 +165,8 @@ export const itens = pgTable(
     descricao: text().notNull(),
     tipo: tipoDeItem().notNull(),
     responsavelId: uuid("responsavel_id").references(() => usuarios.id),
+    // sem Sprint, o Item está no Backlog
+    sprintId: uuid("sprint_id").references(() => sprints.id),
     pontos: integer(),
     status: statusDoItem().notNull().default("a_fazer"),
     /** Posição no Backlog do Projeto: menor vem primeiro. */
@@ -147,6 +178,7 @@ export const itens = pgTable(
   (t) => [
     index("itens_projeto_ordem").on(t.projetoId, t.ordem),
     index("itens_chamado").on(t.chamadoId),
+    index("itens_sprint").on(t.sprintId),
   ],
 );
 

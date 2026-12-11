@@ -23,8 +23,9 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 export const ehId = (valor: string) => UUID.test(valor);
 
 export class NaoEncontrado extends ErroDeNegocio {
-  constructor(oQue: string) {
-    super(`${oQue} não encontrado.`);
+  /** `feminino` para "Sprint não encontrada." */
+  constructor(oQue: string, feminino = false) {
+    super(`${oQue} não ${feminino ? "encontrada" : "encontrado"}.`);
   }
 }
 

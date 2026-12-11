@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { listarChamados } from "@/casos-de-uso/chamados";
-import { dataEHora, nomeDaUrgencia, nomeDoStatus, nomeDoTipo } from "@/componentes/chamados";
+import { dataEHora, dia, nomeDaUrgencia, nomeDoStatus, nomeDoTipo } from "@/componentes/chamados";
 import { botaoPrimario, botaoSecundario, campo, cartao, rotulo } from "@/componentes/estilos";
 import { tipoDeChamado } from "@/db/esquema";
 import { contexto } from "@/servidor/contexto";
@@ -107,6 +107,7 @@ export default async function PaginaDeChamados({
                 <th scope="col" className="px-4 py-2 font-medium">Tipo</th>
                 <th scope="col" className="px-4 py-2 font-medium">Urgência</th>
                 <th scope="col" className="px-4 py-2 font-medium">Status</th>
+                <th scope="col" className="px-4 py-2 font-medium">Previsão</th>
                 <th scope="col" className="px-4 py-2 font-medium">Solicitante</th>
                 <th scope="col" className="px-4 py-2 font-medium">Aberto em</th>
               </tr>
@@ -122,6 +123,9 @@ export default async function PaginaDeChamados({
                   <td className="px-4 py-2">{nomeDoTipo[chamado.tipo]}</td>
                   <td className="px-4 py-2">{nomeDaUrgencia[chamado.urgencia]}</td>
                   <td className="px-4 py-2">{nomeDoStatus[chamado.status]}</td>
+                  <td className="px-4 py-2 whitespace-nowrap">
+                    {chamado.previsao ? dia(chamado.previsao) : "Sem previsão"}
+                  </td>
                   <td className="px-4 py-2">{chamado.solicitante}</td>
                   <td className="px-4 py-2 whitespace-nowrap">{dataEHora(chamado.abertoEm)}</td>
                 </tr>

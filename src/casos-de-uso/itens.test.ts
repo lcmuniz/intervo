@@ -81,8 +81,8 @@ test("um Chamado Em análise recebe vários Itens, e o negócio os vê no Chamad
   await criarItem(ctx, davi, { projetoId: projeto.id, chamadoId, ...item, titulo: "Cobrir com teste" });
 
   expect((await obterChamado(ctx, nina, chamadoId)).itens).toEqual([
-    { id: expect.any(String), titulo: "Corrigir tela", status: "a_fazer", cancelado: false },
-    { id: expect.any(String), titulo: "Cobrir com teste", status: "a_fazer", cancelado: false },
+    { id: expect.any(String), titulo: "Corrigir tela", status: "a_fazer", sprint: null, cancelado: false },
+    { id: expect.any(String), titulo: "Cobrir com teste", status: "a_fazer", sprint: null, cancelado: false },
   ]);
 });
 
