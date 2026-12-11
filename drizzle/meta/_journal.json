@@ -15,6 +15,13 @@
       "when": 1796948424376,
       "tag": "0001_chemical_the_fury",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796949289058,
+      "tag": "0002_sad_hobgoblin",
+      "breakpoints": true
     }
   ]
 }

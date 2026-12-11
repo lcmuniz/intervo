@@ -1,0 +1,34 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+
+/** Navegação entre as seções de um Projeto. A primeira aba cobre também os endereços abaixo dela. */
+export function Abas({ abas }: { abas: { titulo: string; href: string; raiz?: boolean }[] }) {
+  const caminho = usePathname();
+  const outras = abas.filter((a) => !a.raiz).map((a) => a.href);
+
+  return (
+    <nav aria-label="Seções do Projeto" className="mt-4 flex gap-1 border-b border-neutral-200">
+      {abas.map((aba) => {
+        const atual = aba.raiz
+          ? !outras.some((href) => caminho.startsWith(href))
+          : caminho.startsWith(aba.href);
+        return (
+          <Link
+            key={aba.href}
+            href={aba.href}
+            aria-current={atual ? "page" : undefined}
+            className={`-mb-px border-b-2 px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-900 ${
+              atual
+                ? "border-neutral-900 font-medium"
+                : "border-transparent text-neutral-600 hover:text-neutral-900"
+            }`}
+          >
+            {aba.titulo}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}

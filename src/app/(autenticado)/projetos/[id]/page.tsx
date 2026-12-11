@@ -1,128 +1,136 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
-import { AcessoNegado } from "@/casos-de-uso/contexto";
-import { listarVinculaveis, obterProjeto } from "@/casos-de-uso/projetos";
-import { botaoSecundario, campo, cartao, rotulo } from "@/componentes/estilos";
-import { Formulario } from "@/componentes/formulario";
-import { nomeDoPapel } from "@/componentes/papeis";
+import Link from "next/link";
+import { listarChamados, type StatusDoChamado } from "@/casos-de-uso/chamados";
+import { dataEHora, nomeDaUrgencia, nomeDoStatus, nomeDoTipo } from "@/componentes/chamados";
+import { botaoPrimario, botaoSecundario, campo, cartao, rotulo } from "@/componentes/estilos";
+import { tipoDeChamado, type TipoDeChamado } from "@/db/esquema";
 import { contexto } from "@/servidor/contexto";
-import { exigirUsuario } from "@/servidor/sessao";
-import { acaoArquivarProjeto, acaoDesvincular, acaoVincular } from "../../acoes";
+import { carregarProjeto } from "@/servidor/projeto";
 
-type Props = { params: Promise<{ id: string }> };
+export const metadata: Metadata = { title: "Chamados" };
 
-async function carregar({ params }: Props) {
-  const usuario = await exigirUsuario();
-  const { id } = await params;
-  try {
-    return { usuario, projeto: await obterProjeto(contexto(), usuario, id) };
-  } catch (erro) {
-    // sem acesso e inexistente respondem igual: página não encontrada
-    if (erro instanceof AcessoNegado) notFound();
-    throw erro;
-  }
-}
+/** Aceita do endereço só valores que existem; qualquer outra coisa vira "sem filtro". */
+const umDe = <T extends string>(valor: unknown, validos: Record<T, string>) =>
+  typeof valor === "string" && valor in validos ? (valor as T) : undefined;
 
-export const metadata: Metadata = { title: "Projeto" };
-
-export default async function PaginaDoProjeto(props: Props) {
-  const { usuario, projeto } = await carregar(props);
-  const ehAdministrador = usuario.papel === "administrador";
-  const vinculaveis = ehAdministrador
-    ? await listarVinculaveis(contexto(), usuario, projeto.id)
-    : [];
+export default async function PaginaDeChamados({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ status?: string; tipo?: string; busca?: string }>;
+}) {
+  const { usuario, projeto } = await carregarProjeto((await params).id);
+  const consulta = await searchParams;
+  const filtro = {
+    status: umDe<StatusDoChamado>(consulta.status, nomeDoStatus),
+    tipo: umDe<TipoDeChamado>(consulta.tipo, nomeDoTipo),
+    busca: typeof consulta.busca === "string" ? consulta.busca : "",
+  };
+  const chamados = await listarChamados(contexto(), usuario, projeto.id, filtro);
+  const filtrando = Boolean(filtro.status || filtro.tipo || filtro.busca.trim());
+  const base = `/projetos/${projeto.id}`;
 
   return (
     <>
-      <h1 className="text-2xl font-semibold">
-        {projeto.nome}
-        {projeto.arquivado && (
-          <span className="ml-3 rounded bg-neutral-200 px-2 py-0.5 align-middle text-sm font-normal">
-            Arquivado
-          </span>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-lg font-semibold">Chamados</h1>
+        {usuario.papel === "negocio" && (
+          <Link href={`${base}/chamados/novo`} className={botaoPrimario}>
+            Abrir Chamado
+          </Link>
         )}
-      </h1>
-      {projeto.descricao && <p className="mt-2 text-neutral-600">{projeto.descricao}</p>}
+      </div>
 
-      <section aria-labelledby="vinculados" className={`mt-8 ${cartao}`}>
-        <h2 id="vinculados" className="mb-4 text-lg font-semibold">
-          Pessoas vinculadas
-        </h2>
-        {projeto.vinculados.length === 0 ? (
-          <p className="text-neutral-600">Ninguém vinculado ainda.</p>
-        ) : (
-          <ul className="divide-y divide-neutral-200">
-            {projeto.vinculados.map((pessoa) => (
-              <li key={pessoa.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                <span>
-                  {pessoa.nome}{" "}
-                  <span className="text-sm text-neutral-500">({nomeDoPapel[pessoa.papel]})</span>
-                </span>
-                {ehAdministrador && !projeto.arquivado && (
-                  <Formulario
-                    acao={acaoDesvincular}
-                    enviar="Desvincular"
-                    descricaoDoBotao={`Desvincular ${pessoa.nome}`}
-                    classeDoBotao={botaoSecundario}
-                    className="flex items-center gap-2"
-                  >
-                    <input type="hidden" name="projetoId" value={projeto.id} />
-                    <input type="hidden" name="usuarioId" value={pessoa.id} />
-                  </Formulario>
-                )}
-              </li>
+      <form role="search" className="mt-4 flex flex-wrap items-end gap-3">
+        <div className="flex min-w-48 flex-1 flex-col gap-1.5">
+          <label htmlFor="busca" className={rotulo}>
+            Buscar
+          </label>
+          <input
+            id="busca"
+            name="busca"
+            type="search"
+            defaultValue={filtro.busca}
+            placeholder="Título ou descrição"
+            className={campo}
+          />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="status" className={rotulo}>
+            Status
+          </label>
+          <select id="status" name="status" defaultValue={filtro.status ?? ""} className={campo}>
+            <option value="">Todos</option>
+            {Object.entries(nomeDoStatus).map(([valor, nome]) => (
+              <option key={valor} value={valor}>
+                {nome}
+              </option>
             ))}
-          </ul>
+          </select>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="tipo" className={rotulo}>
+            Tipo
+          </label>
+          <select id="tipo" name="tipo" defaultValue={filtro.tipo ?? ""} className={campo}>
+            <option value="">Todos</option>
+            {tipoDeChamado.enumValues.map((valor) => (
+              <option key={valor} value={valor}>
+                {nomeDoTipo[valor]}
+              </option>
+            ))}
+          </select>
+        </div>
+        <button type="submit" className={`${botaoSecundario} py-2`}>
+          Filtrar
+        </button>
+        {filtrando && (
+          <Link href={base} className="py-2 text-sm underline">
+            Limpar
+          </Link>
         )}
+      </form>
 
-        {ehAdministrador && !projeto.arquivado && (
-          <div className="mt-6 max-w-md border-t border-neutral-200 pt-4">
-            {vinculaveis.length === 0 ? (
-              <p className="text-sm text-neutral-600">
-                Não há mais ninguém para vincular. Convide pessoas na página Usuários.
-              </p>
-            ) : (
-              <Formulario acao={acaoVincular} enviar="Vincular">
-                <input type="hidden" name="projetoId" value={projeto.id} />
-                <div className="flex flex-col gap-1.5">
-                  <label htmlFor="usuarioId" className={rotulo}>
-                    Vincular pessoa
-                  </label>
-                  <select id="usuarioId" name="usuarioId" required defaultValue="" className={campo}>
-                    <option value="" disabled>
-                      Escolha…
-                    </option>
-                    {vinculaveis.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.nome} ({nomeDoPapel[u.papel]})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </Formulario>
-            )}
-          </div>
-        )}
-      </section>
-
-      {ehAdministrador && !projeto.arquivado && (
-        <section aria-labelledby="arquivar" className={`mt-8 ${cartao}`}>
-          <h2 id="arquivar" className="text-lg font-semibold">
-            Arquivar Projeto
-          </h2>
-          <p className="mt-1 mb-4 text-sm text-neutral-600">
-            O Projeto sai das listas e fica inacessível para quem não é Administrador. Nada é
-            apagado.
-          </p>
-          <Formulario
-            acao={acaoArquivarProjeto}
-            enviar="Arquivar este Projeto"
-            classeDoBotao={botaoSecundario}
-            className="flex flex-col items-start gap-2"
-          >
-            <input type="hidden" name="projetoId" value={projeto.id} />
-          </Formulario>
-        </section>
+      {chamados.length === 0 ? (
+        <p className="mt-8 text-neutral-600">
+          {filtrando
+            ? "Nenhum Chamado corresponde ao filtro."
+            : usuario.papel === "negocio"
+              ? "Este Projeto ainda não tem Chamados. Abra o primeiro."
+              : "Este Projeto ainda não tem Chamados."}
+        </p>
+      ) : (
+        <div className={`mt-6 overflow-x-auto p-0 ${cartao}`}>
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-neutral-200 text-neutral-600">
+                <th scope="col" className="px-4 py-2 font-medium">Chamado</th>
+                <th scope="col" className="px-4 py-2 font-medium">Tipo</th>
+                <th scope="col" className="px-4 py-2 font-medium">Urgência</th>
+                <th scope="col" className="px-4 py-2 font-medium">Status</th>
+                <th scope="col" className="px-4 py-2 font-medium">Solicitante</th>
+                <th scope="col" className="px-4 py-2 font-medium">Aberto em</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-neutral-200">
+              {chamados.map((chamado) => (
+                <tr key={chamado.id}>
+                  <th scope="row" className="px-4 py-2 font-normal">
+                    <Link href={`${base}/chamados/${chamado.id}`} className="font-medium underline">
+                      {chamado.titulo}
+                    </Link>
+                  </th>
+                  <td className="px-4 py-2">{nomeDoTipo[chamado.tipo]}</td>
+                  <td className="px-4 py-2">{nomeDaUrgencia[chamado.urgencia]}</td>
+                  <td className="px-4 py-2">{nomeDoStatus[chamado.status]}</td>
+                  <td className="px-4 py-2">{chamado.solicitante}</td>
+                  <td className="px-4 py-2 whitespace-nowrap">{dataEHora(chamado.abertoEm)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </>
   );

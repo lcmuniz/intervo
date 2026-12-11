@@ -1,5 +1,6 @@
 import {
   boolean,
+  index,
   pgEnum,
   pgTable,
   primaryKey,
@@ -67,4 +68,40 @@ export const vinculos = pgTable(
       .references(() => projetos.id),
   },
   (t) => [primaryKey({ columns: [t.usuarioId, t.projetoId] })],
+);
+
+export const tipoDeChamado = pgEnum("tipo_de_chamado", ["problema", "funcionalidade"]);
+export type TipoDeChamado = (typeof tipoDeChamado.enumValues)[number];
+
+export const urgencia = pgEnum("urgencia", ["baixa", "media", "alta"]);
+export type Urgencia = (typeof urgencia.enumValues)[number];
+
+/**
+ * Parte manual do Status do chamado, resultado da Triagem. Planejado, Em
+ * desenvolvimento e Concluído não são gravados: derivam dos Itens (ADR 0001).
+ */
+export const situacaoDoChamado = pgEnum("situacao_do_chamado", [
+  "aberto",
+  "em_analise",
+  "recusado",
+]);
+
+export const chamados = pgTable(
+  "chamados",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    projetoId: uuid("projeto_id")
+      .notNull()
+      .references(() => projetos.id),
+    solicitanteId: uuid("solicitante_id")
+      .notNull()
+      .references(() => usuarios.id),
+    titulo: text().notNull(),
+    descricao: text().notNull(),
+    tipo: tipoDeChamado().notNull(),
+    urgencia: urgencia().notNull(),
+    situacao: situacaoDoChamado().notNull().default("aberto"),
+    abertoEm: instante("aberto_em").notNull(),
+  },
+  (t) => [index("chamados_projeto_aberto_em").on(t.projetoId, t.abertoEm)],
 );

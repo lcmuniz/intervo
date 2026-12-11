@@ -46,7 +46,7 @@ export async function acaoVincular(_: EstadoDaAcao, formulario: FormData) {
   const vinculo = vinculoDo(formulario);
   if (!vinculo.usuarioId) return { erro: "Escolha um usuário." };
   const estado = await executar(() => vincularUsuario(contexto(), ator, vinculo));
-  revalidatePath(`/projetos/${vinculo.projetoId}`);
+  revalidatePath(`/projetos/${vinculo.projetoId}`, "layout");
   return estado;
 }
 
@@ -54,7 +54,7 @@ export async function acaoDesvincular(_: EstadoDaAcao, formulario: FormData) {
   const ator = await exigirUsuario();
   const vinculo = vinculoDo(formulario);
   const estado = await executar(() => desvincularUsuario(contexto(), ator, vinculo));
-  revalidatePath(`/projetos/${vinculo.projetoId}`);
+  revalidatePath(`/projetos/${vinculo.projetoId}`, "layout");
   return estado;
 }
 
