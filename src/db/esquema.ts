@@ -4,6 +4,7 @@ import {
   index,
   pgEnum,
   pgTable,
+  serial,
   primaryKey,
   text,
   timestamp,
@@ -115,6 +116,8 @@ export const eventosDoChamado = pgTable(
   "eventos_do_chamado",
   {
     id: uuid().primaryKey().defaultRandom(),
+    // ordem de gravação: desempata eventos gravados no mesmo instante
+    sequencia: serial().notNull(),
     chamadoId: uuid("chamado_id")
       .notNull()
       .references(() => chamados.id),
@@ -128,5 +131,5 @@ export const eventosDoChamado = pgTable(
     /** Texto que acompanha a mudança, como o motivo de uma Recusa. */
     detalhe: text(),
   },
-  (t) => [index("eventos_do_chamado_chamado_em").on(t.chamadoId, t.em)],
+  (t) => [index("eventos_do_chamado_chamado_sequencia").on(t.chamadoId, t.sequencia)],
 );

@@ -5,7 +5,7 @@ import type { Usuario } from "./acesso";
 import { abrirChamado, editarChamado, listarChamados, obterChamado } from "./chamados";
 import { AcessoNegado } from "./contexto";
 import { arquivarProjeto, criarProjeto, vincularUsuario } from "./projetos";
-import { aceitarChamado, listarFilaDeTriagem, recusarChamado } from "./triagem";
+import { aceitarChamado, listarChamadosAguardandoTriagem, recusarChamado } from "./triagem";
 
 const { ctx, enviados, avancarHoras } = contextoDeTeste();
 const { administrador, desenvolvedor, usuarioDeNegocio } = atores(ctx, enviados);
@@ -127,7 +127,7 @@ test("só o Administrador faz Triagem", async () => {
   for (const ator of [nina, davi]) {
     await expect(aceitarChamado(ctx, ator, id)).rejects.toThrow(AcessoNegado);
     await expect(recusarChamado(ctx, ator, id, { motivo: "x" })).rejects.toThrow(AcessoNegado);
-    await expect(listarFilaDeTriagem(ctx, ator)).rejects.toThrow(AcessoNegado);
+    await expect(listarChamadosAguardandoTriagem(ctx, ator)).rejects.toThrow(AcessoNegado);
   }
   expect(await obterChamado(ctx, nina, id)).toMatchObject({ status: "aberto" });
 });
@@ -174,7 +174,7 @@ test("a fila de Triagem traz os Chamados Abertos de todos os Projetos, do mais a
   await abrir(nina, folha.id, "Terceiro");
   await aceitarChamado(ctx, admin, jaAceito.id);
 
-  expect(await listarFilaDeTriagem(ctx, admin)).toEqual([
+  expect(await listarChamadosAguardandoTriagem(ctx, admin)).toEqual([
     expect.objectContaining({ titulo: "Primeiro", projeto: "Portal", solicitante: "Nina" }),
     expect.objectContaining({ titulo: "Terceiro", projeto: "Folha", solicitante: "Nina" }),
   ]);
@@ -188,7 +188,7 @@ test("Chamados de Projeto arquivado saem da fila de Triagem", async () => {
 
   await arquivarProjeto(ctx, admin, portal.id);
 
-  expect(await listarFilaDeTriagem(ctx, admin)).toEqual([]);
+  expect(await listarChamadosAguardandoTriagem(ctx, admin)).toEqual([]);
 });
 
 test("a Linha do tempo registra cada mudança de status, com autor e data, e o negócio a vê", async () => {
@@ -230,4 +230,33 @@ test("o filtro por status encontra Chamados aceitos e recusados", async () => {
     (await listarChamados(ctx, nina, projeto.id, { status })).map((c) => c.titulo);
   expect(await titulos("em_analise")).toEqual(["Aceito"]);
   expect(await titulos("recusado")).toEqual(["Recusado"]);
+});
+
+test("de duas Triagens simultâneas do mesmo Chamado, só uma vale", async () => {
+  const admin = await administrador();
+  const nina = await usuarioDeNegocio("Nina");
+  const projeto = await projetoCom("Portal", nina);
+  const { id } = await abrir(nina, projeto.id);
+
+  const resultados = await Promise.allSettled([
+    aceitarChamado(ctx, admin, id),
+    recusarChamado(ctx, admin, id, { motivo: "Não." }),
+  ]);
+
+  expect(resultados.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+  expect((await obterChamado(ctx, nina, id)).linhaDoTempo).toHaveLength(2);
+});
+
+test("Chamado de Projeto arquivado não passa por Triagem", async () => {
+  const admin = await administrador();
+  const nina = await usuarioDeNegocio("Nina");
+  const projeto = await projetoCom("Portal", nina);
+  const { id } = await abrir(nina, projeto.id);
+  await arquivarProjeto(ctx, admin, projeto.id);
+
+  await expect(aceitarChamado(ctx, admin, id)).rejects.toThrow("Este Projeto está arquivado.");
+  await expect(recusarChamado(ctx, admin, id, { motivo: "x" })).rejects.toThrow(
+    "Este Projeto está arquivado.",
+  );
+  expect((await obterChamado(ctx, admin, id)).podeTriar).toBe(false);
 });

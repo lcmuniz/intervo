@@ -104,12 +104,18 @@ export async function exigirAcessoAoChamado(ctx: Contexto, ator: Usuario, chamad
   if (!ehId(chamadoId)) throw new AcessoNegado();
   const [chamado] = await ctx.db.select().from(chamados).where(eq(chamados.id, chamadoId));
   if (!chamado) throw new AcessoNegado();
-  await exigirAcessoAoProjeto(ctx, ator, chamado.projetoId);
-  return chamado;
+  const projeto = await exigirAcessoAoProjeto(ctx, ator, chamado.projetoId);
+  return { ...chamado, projetoArquivado: projeto.arquivadoEm !== null };
 }
 
 const podeEditar = (ator: Usuario, chamado: { solicitanteId: string; situacao: string }) =>
   chamado.solicitanteId === ator.id && chamado.situacao === "aberto";
+
+/** Triagem é do Administrador, sobre Chamado Aberto de Projeto que não foi arquivado. */
+export const podeTriar = (
+  ator: Usuario,
+  chamado: { situacao: string; projetoArquivado: boolean },
+) => ator.papel === "administrador" && chamado.situacao === "aberto" && !chamado.projetoArquivado;
 
 export async function obterChamado(ctx: Contexto, ator: Usuario, chamadoId: string) {
   const chamado = await exigirAcessoAoChamado(ctx, ator, chamadoId);
@@ -134,7 +140,7 @@ export async function obterChamado(ctx: Contexto, ator: Usuario, chamadoId: stri
     .from(eventosDoChamado)
     .innerJoin(usuarios, eq(usuarios.id, eventosDoChamado.autorId))
     .where(eq(eventosDoChamado.chamadoId, chamado.id))
-    .orderBy(asc(eventosDoChamado.em));
+    .orderBy(asc(eventosDoChamado.sequencia));
   return {
     id: chamado.id,
     projetoId: chamado.projetoId,
@@ -152,7 +158,7 @@ export async function obterChamado(ctx: Contexto, ator: Usuario, chamadoId: stri
     // a coluna é texto livre, mas só registrarMudancaDeStatus grava nela
     linhaDoTempo: linhaDoTempo as EventoDaLinhaDoTempo[],
     podeEditar: podeEditar(ator, chamado),
-    podeTriar: ator.papel === "administrador" && chamado.situacao === "aberto",
+    podeTriar: podeTriar(ator, chamado),
   };
 }
 

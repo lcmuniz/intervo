@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { listarFilaDeTriagem } from "@/casos-de-uso/triagem";
+import { listarChamadosAguardandoTriagem } from "@/casos-de-uso/triagem";
 import { dataEHora, nomeDaUrgencia, nomeDoTipo } from "@/componentes/chamados";
 import { cartao } from "@/componentes/estilos";
 import { contexto } from "@/servidor/contexto";
@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Triagem" };
 
 export default async function PaginaDeTriagem() {
   const ator = await exigirUsuario();
-  const fila = await ou404(listarFilaDeTriagem(contexto(), ator));
+  const aguardando = await ou404(listarChamadosAguardandoTriagem(contexto(), ator));
 
   return (
     <>
@@ -20,7 +20,7 @@ export default async function PaginaDeTriagem() {
         Chamados Abertos de todos os Projetos, do que espera há mais tempo ao mais recente.
       </p>
 
-      {fila.length === 0 ? (
+      {aguardando.length === 0 ? (
         <p className="mt-8 text-neutral-600">Nenhum Chamado aguardando Triagem.</p>
       ) : (
         <div className={`mt-6 overflow-x-auto p-0 ${cartao}`}>
@@ -36,7 +36,7 @@ export default async function PaginaDeTriagem() {
               </tr>
             </thead>
             <tbody className="divide-y divide-neutral-200">
-              {fila.map((chamado) => (
+              {aguardando.map((chamado) => (
                 <tr key={chamado.id}>
                   <th scope="row" className="px-4 py-2 font-normal">
                     <Link

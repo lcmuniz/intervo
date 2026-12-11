@@ -7,7 +7,7 @@ import { type Contexto, ehId, ErroDeNegocio, NaoEncontrado } from "./contexto";
 export const TAMANHO_MAXIMO_DO_MOTIVO = 2000;
 
 /** Chamados Abertos de todos os Projetos ativos, do que espera há mais tempo ao mais recente. */
-export async function listarFilaDeTriagem(ctx: Contexto, ator: Usuario) {
+export async function listarChamadosAguardandoTriagem(ctx: Contexto, ator: Usuario) {
   exigirAdministrador(ator);
   return ctx.db
     .select({
@@ -56,9 +56,16 @@ async function concluirTriagem(
   });
 }
 
-export async function aceitarChamado(ctx: Contexto, ator: Usuario, chamadoId: string) {
+/** O Chamado a triar, se o ator pode triá-lo. A fila não mostra Projetos arquivados; a Triagem também não os aceita. */
+async function chamadoParaTriagem(ctx: Contexto, ator: Usuario, chamadoId: string) {
   exigirAdministrador(ator);
-  await exigirAcessoAoChamado(ctx, ator, chamadoId);
+  const chamado = await exigirAcessoAoChamado(ctx, ator, chamadoId);
+  if (chamado.projetoArquivado) throw new ErroDeNegocio("Este Projeto está arquivado.");
+  return chamado;
+}
+
+export async function aceitarChamado(ctx: Contexto, ator: Usuario, chamadoId: string) {
+  await chamadoParaTriagem(ctx, ator, chamadoId);
   await concluirTriagem(ctx, ator, chamadoId, { situacao: "em_analise" });
 }
 
@@ -69,8 +76,7 @@ export async function recusarChamado(
   chamadoId: string,
   dados: { motivo: string; duplicadoDeId?: string },
 ) {
-  exigirAdministrador(ator);
-  const chamado = await exigirAcessoAoChamado(ctx, ator, chamadoId);
+  const chamado = await chamadoParaTriagem(ctx, ator, chamadoId);
 
   const motivo = dados.motivo.trim();
   if (!motivo) throw new ErroDeNegocio("Informe o motivo da Recusa.");
