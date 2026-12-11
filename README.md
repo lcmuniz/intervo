@@ -1,0 +1,49 @@
+# Intervo
+
+Gestão do ciclo ágil de desenvolvimento, com um portal para a área de negócio abrir Chamados e acompanhá-los nas Sprints.
+
+- Vocabulário do domínio: [`GLOSSARY.md`](GLOSSARY.md)
+- Decisões: [`docs/adr/`](docs/adr)
+- Especificação e tickets: [`.scratch/intervo-v1/`](.scratch/intervo-v1)
+
+## Requisitos
+
+- Node.js 22 ou mais recente
+- pnpm
+- Docker (para o PostgreSQL local)
+
+## Subir localmente
+
+```bash
+cp .env.example .env   # ajuste ADMIN_EMAIL e ADMIN_SENHA
+pnpm install
+pnpm dev
+```
+
+`pnpm dev` sobe o PostgreSQL em contêiner (porta 5442), aplica as migrações, cria o Administrador inicial definido no `.env` se ele ainda não existir e inicia a aplicação em <http://localhost:3000>.
+
+O Administrador inicial só é criado uma vez. Alterar `ADMIN_SENHA` depois não troca a senha de um usuário já existente.
+
+## Testes
+
+```bash
+pnpm test        # casos de uso contra um PostgreSQL real (banco intervo_teste, recriado a cada execução)
+pnpm typecheck
+pnpm lint
+```
+
+## Banco de dados
+
+O esquema fica em `src/db/esquema.ts`. Depois de alterá-lo:
+
+```bash
+pnpm db:gerar      # gera a migração SQL em drizzle/
+pnpm db:preparar   # aplica as migrações pendentes
+```
+
+## Organização do código
+
+- `src/casos-de-uso/`: a regra de negócio. Não depende do Next.js. Cada função recebe um `Contexto` (banco e relógio) e, quando houver, o usuário que age. É aqui que os testes atuam.
+- `src/db/`: esquema e conexão.
+- `src/servidor/`: ligação entre o Next.js e os casos de uso (sessão por cookie, contexto).
+- `src/app/`: páginas e ações de servidor. Autenticam, chamam um caso de uso e apresentam o resultado.
