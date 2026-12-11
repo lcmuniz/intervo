@@ -24,6 +24,17 @@ export type Movimento = (typeof movimentos)[number];
 
 export const ITEM_CANCELADO = "Este Item foi cancelado.";
 
+/**
+ * Trabalho concluído é registro do que foi entregue: não se cancela, não troca de
+ * Chamado e não muda de Sprint. Para retomá-lo, o Time o move de coluna no Quadro.
+ * Sem isso, cancelar o único Item Concluído tiraria o Chamado de Concluído sem Reabertura.
+ */
+export function recusarSeItemConcluido(item: { status: string }, oQue: string) {
+  if (item.status === "concluido") {
+    throw new ErroDeNegocio(`Um Item Concluído não pode ${oQue}. Mova-o de coluna no Quadro antes.`);
+  }
+}
+
 /** O que o Time preenche em um Item. Na edição, o que não vier fica vazio: não há "manter como está". */
 export type DadosDoItem = {
   titulo: string;
@@ -200,6 +211,7 @@ export async function editarItem(ctx: Contexto, ator: Usuario, itemId: string, d
   await exigirTimeEmProjetoAtivo(ctx, ator, item.projetoId);
   if (item.canceladoEm) throw new ErroDeNegocio(ITEM_CANCELADO);
   const valores = await validar(ctx, item.projetoId, dados, item.chamadoId);
+  if (valores.chamadoId !== item.chamadoId) recusarSeItemConcluido(item, "trocar de Chamado");
 
   await comRecalculo(ctx, ator, [item.chamadoId, valores.chamadoId], async (tx) => {
     // a condição vai no próprio UPDATE: o cancelamento pode acontecer entre a leitura e a gravação
@@ -233,6 +245,7 @@ export async function editarItem(ctx: Contexto, ator: Usuario, itemId: string, d
 export async function cancelarItem(ctx: Contexto, ator: Usuario, itemId: string) {
   const item = await exigirAcessoAoItem(ctx, ator, itemId);
   await exigirTimeEmProjetoAtivo(ctx, ator, item.projetoId);
+  if (!item.canceladoEm) recusarSeItemConcluido(item, "ser cancelado");
   await comRecalculo(ctx, ator, [item.chamadoId], async (tx) => {
     const cancelados = await tx
       .update(itens)

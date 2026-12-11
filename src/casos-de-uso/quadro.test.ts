@@ -267,3 +267,33 @@ test("em Projeto arquivado os Itens não mudam de status", async () => {
     "Este Projeto está arquivado.",
   );
 });
+
+test("um Item Concluído não é cancelado, não troca de Chamado e não muda de Sprint", async () => {
+  const admin = await administrador();
+  const nina = await usuarioDeNegocio("Nina");
+  const projeto = await projetoCom("Portal", nina);
+  const chamadoId = await chamadoAceito(nina, projeto.id);
+  const outro = await chamadoAceito(nina, projeto.id, "Outro");
+  const a = await item(projeto.id, "A", chamadoId);
+  await sprintAtivaCom(projeto.id, a);
+  await mudarStatusDoItem(ctx, admin, a, "concluido");
+  const dados = { titulo: "A", descricao: "", tipo: "historia" } as const;
+
+  await expect(cancelarItem(ctx, admin, a)).rejects.toThrow(
+    "Um Item Concluído não pode ser cancelado. Mova-o de coluna no Quadro antes.",
+  );
+  await expect(editarItem(ctx, admin, a, { ...dados, chamadoId: outro })).rejects.toThrow(
+    "Um Item Concluído não pode trocar de Chamado.",
+  );
+  await expect(editarItem(ctx, admin, a, { ...dados, chamadoId: null })).rejects.toThrow(
+    "Um Item Concluído não pode trocar de Chamado.",
+  );
+  await expect(moverItemParaSprint(ctx, admin, a, null)).rejects.toThrow(
+    "Um Item Concluído não pode mudar de Sprint.",
+  );
+  expect((await obterChamado(ctx, nina, chamadoId)).status).toBe("concluido");
+
+  // editar sem trocar de Chamado continua permitido
+  await editarItem(ctx, admin, a, { ...dados, titulo: "A, revisado", chamadoId });
+  expect((await obterChamado(ctx, nina, chamadoId)).status).toBe("concluido");
+});

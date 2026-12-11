@@ -1,4 +1,5 @@
 import { and, asc, eq, isNull } from "drizzle-orm";
+import type { Conexao } from "@/db";
 import { chamados, itens, sprints, statusDoItem, type StatusDoItem, usuarios } from "@/db/esquema";
 import type { Usuario } from "./acesso";
 import { type Contexto, ErroDeNegocio } from "./contexto";
@@ -12,8 +13,8 @@ import {
 import { comRecalculo } from "./status-do-chamado";
 
 /** A Sprint ativa do Projeto, se houver. */
-async function sprintAtiva(ctx: Contexto, projetoId: string) {
-  const [sprint] = await ctx.db
+async function sprintAtiva(conexao: Conexao, projetoId: string) {
+  const [sprint] = await conexao
     .select({ id: sprints.id, nome: sprints.nome, inicio: sprints.inicio, fim: sprints.fim })
     .from(sprints)
     .where(and(eq(sprints.projetoId, projetoId), eq(sprints.situacao, "ativa")));
@@ -34,7 +35,7 @@ export async function obterQuadro(
   await exigirTimeNoProjeto(ctx, ator, projetoId);
   const responsaveis = await listarResponsaveisPossiveis(ctx, ator, projetoId);
   const responsavelId = responsaveis.find((pessoa) => pessoa.id === filtro.responsavelId)?.id;
-  const sprint = await sprintAtiva(ctx, projetoId);
+  const sprint = await sprintAtiva(ctx.db, projetoId);
 
   const linhas = sprint
     ? await ctx.db
@@ -106,10 +107,7 @@ export async function mudarStatusDoItem(
 
   await comRecalculo(ctx, ator, [item.chamadoId], async (tx) => {
     // as condições vão no UPDATE: o Item pode sair da Sprint ou ser cancelado entre a leitura e a gravação
-    const [ativa] = await tx
-      .select({ id: sprints.id })
-      .from(sprints)
-      .where(and(eq(sprints.projetoId, item.projetoId), eq(sprints.situacao, "ativa")));
+    const ativa = await sprintAtiva(tx, item.projetoId);
     const mudados = ativa
       ? await tx
           .update(itens)

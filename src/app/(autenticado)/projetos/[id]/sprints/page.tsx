@@ -9,7 +9,12 @@ import { nomeDoStatusDoItem, nomeDoTipoDeItem } from "@/componentes/itens";
 import type { SituacaoDaSprint } from "@/db/esquema";
 import { contexto } from "@/servidor/contexto";
 import { carregarProjeto, ou404 } from "@/servidor/projeto";
-import { acaoCriarSprint, acaoIniciarSprint, acaoMoverParaSprint } from "./acoes";
+import {
+  acaoCriarSprint,
+  acaoEncerrarSprint,
+  acaoIniciarSprint,
+  acaoMoverParaSprint,
+} from "./acoes";
 
 export const metadata: Metadata = { title: "Sprints" };
 
@@ -63,15 +68,35 @@ export default async function PaginaDeSprints({ params }: { params: Promise<{ id
                     <input type="hidden" name="sprintId" value={sprint.id} />
                   </Formulario>
                 )}
+                {sprint.situacao === "ativa" && !projeto.arquivado && (
+                  <Formulario
+                    acao={acaoEncerrarSprint}
+                    enviar="Encerrar Sprint"
+                    descricaoDoBotao={`Encerrar ${sprint.nome}`}
+                    classeDoBotao={botaoSecundario}
+                    className="flex max-w-xs flex-col items-end gap-1"
+                  >
+                    <input type="hidden" name="sprintId" value={sprint.id} />
+                    <p className="text-right text-xs text-neutral-600">
+                      Os Itens não concluídos voltam ao Backlog. Não dá para desfazer.
+                    </p>
+                  </Formulario>
+                )}
               </div>
 
               {sprint.itens.length === 0 ? (
                 <p className="mt-3 text-sm text-neutral-600">
-                  Sem Itens. Planeje a partir do{" "}
-                  <Link href={`${base}/backlog`} className="underline">
-                    Backlog
-                  </Link>
-                  .
+                  {sprint.situacao === "encerrada" ? (
+                    "Nenhum Item foi concluído nesta Sprint."
+                  ) : (
+                    <>
+                      Sem Itens. Planeje a partir do{" "}
+                      <Link href={`${base}/backlog`} className="underline">
+                        Backlog
+                      </Link>
+                      .
+                    </>
+                  )}
                 </p>
               ) : (
                 <ul className="mt-3 divide-y divide-neutral-200">

@@ -6,12 +6,12 @@ Especificação: `.scratch/intervo-v1/spec.md` (história 49).
 
 **Blocked by:** 08
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Membro do Time encerra a Sprint ativa; só a Sprint ativa pode ser encerrada
-- [ ] Itens não concluídos voltam ao Backlog; Itens concluídos permanecem associados à Sprint encerrada
-- [ ] Os Itens devolvidos mantêm o Status do item que tinham
-- [ ] O status e a Previsão dos Chamados afetados são recalculados na mesma transação, com eventos na Linha do tempo quando mudam
-- [ ] Depois do encerramento, outra Sprint do Projeto pode ser iniciada
-- [ ] Sprint encerrada não aceita mais Itens nem pode ser reiniciada
-- [ ] Um teste cobre o caso de um Chamado com um Item concluído e outro devolvido ao Backlog
+- [x] Membro do Time encerra a Sprint ativa; só a Sprint ativa pode ser encerrada
+- [x] Itens não concluídos voltam ao Backlog; Itens concluídos permanecem associados à Sprint encerrada
+- [x] Os Itens devolvidos mantêm o Status do item que tinham
+- [x] O status e a Previsão dos Chamados afetados são recalculados na mesma transação, com eventos na Linha do tempo quando mudam
+- [x] Depois do encerramento, outra Sprint do Projeto pode ser iniciada
+- [x] Sprint encerrada não aceita mais Itens nem pode ser reiniciada
+- [x] Um teste cobre o caso de um Chamado com um Item concluído e outro devolvido ao Backlog

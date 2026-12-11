@@ -5,7 +5,7 @@ import { listarSprints } from "@/casos-de-uso/sprints";
 import { nomeDaUrgencia } from "@/componentes/chamados";
 import { botaoPrimario, botaoSecundario, campo, cartao } from "@/componentes/estilos";
 import { Formulario } from "@/componentes/formulario";
-import { nomeDoTipoDeItem } from "@/componentes/itens";
+import { nomeDoStatusDoItem, nomeDoTipoDeItem } from "@/componentes/itens";
 import { contexto } from "@/servidor/contexto";
 import { carregarProjeto, ou404 } from "@/servidor/projeto";
 import { acaoMoverItem } from "../itens/acoes";
@@ -57,6 +57,8 @@ export default async function PaginaDoBacklog({ params }: { params: Promise<{ id
                   {item.titulo}
                 </Link>
                 <p className="mt-0.5 text-sm text-neutral-600">
+                  {/* Item devolvido por uma Sprint encerrada pode já ter sido começado */}
+                  {item.status !== "a_fazer" && `${nomeDoStatusDoItem[item.status]} · `}
                   {nomeDoTipoDeItem[item.tipo]}
                   {item.pontos !== null && ` · ${item.pontos} ${item.pontos === 1 ? "ponto" : "pontos"}`}
                   {" · "}

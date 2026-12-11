@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, ne } from "drizzle-orm";
 import { chamados, itens, sprints, usuarios } from "@/db/esquema";
 import type { Usuario } from "./acesso";
 import { AcessoNegado, type Contexto, ehId, ErroDeNegocio, NaoEncontrado } from "./contexto";
@@ -7,6 +7,7 @@ import {
   exigirTimeEmProjetoAtivo,
   exigirTimeNoProjeto,
   ITEM_CANCELADO,
+  recusarSeItemConcluido,
 } from "./itens";
 import { comRecalculo } from "./status-do-chamado";
 
@@ -84,6 +85,44 @@ export async function iniciarSprint(ctx: Contexto, ator: Usuario, sprintId: stri
   if (!iniciadas.length) throw new ErroDeNegocio("Só uma Sprint planejada pode ser iniciada.");
 }
 
+/**
+ * Encerra a Sprint ativa. Os Itens não concluídos voltam ao Backlog com o status
+ * que tinham; os concluídos ficam na Sprint, como registro do que ela entregou.
+ * Os Chamados com Itens nela são recalculados na mesma transação.
+ */
+export async function encerrarSprint(ctx: Contexto, ator: Usuario, sprintId: string) {
+  const sprint = await exigirAcessoASprint(ctx, ator, sprintId);
+  await exigirTimeEmProjetoAtivo(ctx, ator, sprint.projetoId);
+
+  const afetados = await ctx.db
+    .selectDistinct({ chamadoId: itens.chamadoId })
+    .from(itens)
+    .where(and(eq(itens.sprintId, sprintId), isNotNull(itens.chamadoId)));
+
+  await comRecalculo(
+    ctx,
+    ator,
+    afetados.map((linha) => linha.chamadoId),
+    async (tx) => {
+      // a condição vai no UPDATE: de dois encerramentos simultâneos, só um passa
+      const encerradas = await tx
+        .update(sprints)
+        .set({ situacao: "encerrada" })
+        .where(and(eq(sprints.id, sprintId), eq(sprints.situacao, "ativa")))
+        .returning({ id: sprints.id });
+      if (!encerradas.length) throw new ErroDeNegocio("Só a Sprint ativa pode ser encerrada.");
+
+      // Itens cancelados ficam onde estão: não são trabalho a retomar
+      await tx
+        .update(itens)
+        .set({ sprintId: null })
+        .where(
+          and(eq(itens.sprintId, sprintId), ne(itens.status, "concluido"), isNull(itens.canceladoEm)),
+        );
+    },
+  );
+}
+
 /** Leva o Item para uma Sprint planejada ou ativa do Projeto, ou de volta ao Backlog (`sprintId` nulo). */
 export async function moverItemParaSprint(
   ctx: Contexto,
@@ -94,6 +133,7 @@ export async function moverItemParaSprint(
   const item = await exigirAcessoAoItem(ctx, ator, itemId);
   await exigirTimeEmProjetoAtivo(ctx, ator, item.projetoId);
   if (item.canceladoEm) throw new ErroDeNegocio(ITEM_CANCELADO);
+  recusarSeItemConcluido(item, "mudar de Sprint");
 
   if (sprintId) {
     const [sprint] = ehId(sprintId)

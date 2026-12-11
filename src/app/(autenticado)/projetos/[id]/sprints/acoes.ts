@@ -2,7 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { mudarStatusDoItem } from "@/casos-de-uso/quadro";
-import { criarSprint, iniciarSprint, moverItemParaSprint } from "@/casos-de-uso/sprints";
+import {
+  criarSprint,
+  encerrarSprint,
+  iniciarSprint,
+  moverItemParaSprint,
+} from "@/casos-de-uso/sprints";
 import type { StatusDoItem } from "@/db/esquema";
 import { type EstadoDaAcao, executar, texto } from "@/servidor/acao";
 import { contexto } from "@/servidor/contexto";
@@ -28,6 +33,15 @@ export async function acaoIniciarSprint(_: EstadoDaAcao, formulario: FormData) {
   const ator = await exigirUsuario();
   const estado = await executar(() =>
     iniciarSprint(contexto(), ator, texto(formulario, "sprintId")),
+  );
+  revalidatePath("/", "layout");
+  return estado;
+}
+
+export async function acaoEncerrarSprint(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  const estado = await executar(() =>
+    encerrarSprint(contexto(), ator, texto(formulario, "sprintId")),
   );
   revalidatePath("/", "layout");
   return estado;
