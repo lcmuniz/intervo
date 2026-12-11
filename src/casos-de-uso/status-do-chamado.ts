@@ -51,6 +51,8 @@ export async function comRecalculo<T>(
   ator: Usuario,
   chamadoIds: (string | null | undefined)[],
   operacao: (tx: Conexao) => Promise<T>,
+  /** Texto que acompanha os eventos de mudança de status, como "Reabertura". */
+  detalhe?: string,
 ): Promise<T> {
   const ids = [...new Set(chamadoIds.filter((id): id is string => Boolean(id)))];
 
@@ -77,6 +79,7 @@ export async function comRecalculo<T>(
           chamadoId: id,
           statusAnterior: anterior.status,
           statusNovo: novo.status,
+          detalhe,
         });
       }
     }

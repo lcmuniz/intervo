@@ -4,8 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { abrirChamado, editarChamado } from "@/casos-de-uso/chamados";
 import { comentar } from "@/casos-de-uso/comentarios";
+import { reabrirChamado } from "@/casos-de-uso/reabertura";
 import { aceitarChamado, recusarChamado } from "@/casos-de-uso/triagem";
-import type { TipoDeChamado, Urgencia } from "@/db/esquema";
+import type { TipoDeChamado, TipoDeItem, Urgencia } from "@/db/esquema";
 import { type EstadoDaAcao, executar, texto } from "@/servidor/acao";
 import { contexto } from "@/servidor/contexto";
 import { exigirUsuario } from "@/servidor/sessao";
@@ -73,6 +74,28 @@ export async function acaoComentar(_: EstadoDaAcao, formulario: FormData) {
         interno: formulario.get("interno") === "sim",
       }),
     "Comentário publicado.",
+  );
+  revalidatePath("/", "layout");
+  return estado;
+}
+
+/** `modo` diz como o Chamado Concluído volta a ter trabalho: "item" reabre um existente, "novo" cria um. Recusado não precisa de nenhum. */
+export async function acaoReabrirChamado(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  const modo = texto(formulario, "modo");
+  const estado = await executar(() =>
+    reabrirChamado(contexto(), ator, texto(formulario, "chamadoId"), {
+      itemId: modo === "item" ? texto(formulario, "itemId") : undefined,
+      novoItem:
+        modo === "novo"
+          ? {
+              titulo: texto(formulario, "titulo"),
+              descricao: "",
+              // quem valida o valor é o caso de uso
+              tipo: texto(formulario, "tipo") as TipoDeItem,
+            }
+          : undefined,
+    }),
   );
   revalidatePath("/", "layout");
   return estado;

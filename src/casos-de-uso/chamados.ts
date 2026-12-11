@@ -174,6 +174,10 @@ export async function obterChamado(ctx: Contexto, ator: Usuario, chamadoId: stri
     })),
     podeEditar: podeEditar(ator, chamado),
     podeTriar: podeTriar(ator, chamado),
+    podeReabrir:
+      ator.papel === "administrador" &&
+      (status === "concluido" || status === "recusado") &&
+      !chamado.projetoArquivado,
     // Chamado Concluído só volta a receber Itens pela Reabertura
     podeReceberItens:
       ehDoTime(ator.papel) &&

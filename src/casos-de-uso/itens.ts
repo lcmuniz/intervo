@@ -102,7 +102,7 @@ export async function listarResponsaveisPossiveis(ctx: Contexto, ator: Usuario, 
 }
 
 /** Valida e limpa os dados do Item. `chamadoAtualId` é o vínculo que o Item já tem, que não precisa ser revalidado. */
-async function validar(
+export async function validarItem(
   ctx: Contexto,
   projetoId: string,
   dados: DadosDoItem,
@@ -174,35 +174,41 @@ export async function criarItem(
   dados: DadosDoItem & { projetoId: string },
 ) {
   await exigirTimeEmProjetoAtivo(ctx, ator, dados.projetoId);
-  const valores = await validar(ctx, dados.projetoId, dados);
+  const valores = await validarItem(ctx, dados.projetoId, dados);
 
   return comRecalculo(ctx, ator, [valores.chamadoId], async (tx) => {
     // de novo, agora com o Chamado travado: o último Item dele pode ter sido concluído neste instante
     if (valores.chamadoId) await recusarSeConcluido(tx, valores.chamadoId);
-    await travarBacklog(tx, dados.projetoId);
-    const [{ ultima }] = await tx
-      .select({ ultima: max(itens.ordem) })
-      .from(itens)
-      .where(eq(itens.projetoId, dados.projetoId));
-    const [item] = await tx
-      .insert(itens)
-      .values({
-        ...valores,
-        projetoId: dados.projetoId,
-        ordem: (ultima ?? 0) + 1,
-        criadoEm: ctx.agora(),
-      })
-      .returning({ id: itens.id });
-    if (valores.chamadoId) {
-      await registrarVinculoComItem(tx, ctx, ator, {
-        chamadoId: valores.chamadoId,
-        itemId: item.id,
-        tipo: "item_vinculado",
-        tituloDoItem: valores.titulo,
-      });
-    }
-    return item;
+    return inserirItem(tx, ctx, ator, dados.projetoId, valores);
   });
+}
+
+/** Grava um Item já validado no fim do Backlog e registra o vínculo com o Chamado, se houver. Chame dentro de uma transação. */
+export async function inserirItem(
+  tx: Conexao,
+  ctx: Contexto,
+  ator: Usuario,
+  projetoId: string,
+  valores: Awaited<ReturnType<typeof validarItem>>,
+) {
+  await travarBacklog(tx, projetoId);
+  const [{ ultima }] = await tx
+    .select({ ultima: max(itens.ordem) })
+    .from(itens)
+    .where(eq(itens.projetoId, projetoId));
+  const [item] = await tx
+    .insert(itens)
+    .values({ ...valores, projetoId, ordem: (ultima ?? 0) + 1, criadoEm: ctx.agora() })
+    .returning({ id: itens.id });
+  if (valores.chamadoId) {
+    await registrarVinculoComItem(tx, ctx, ator, {
+      chamadoId: valores.chamadoId,
+      itemId: item.id,
+      tipo: "item_vinculado",
+      tituloDoItem: valores.titulo,
+    });
+  }
+  return item;
 }
 
 /** Trocar o Chamado do Item registra a saída de um e a entrada no outro, na Linha do tempo de cada um. */
@@ -210,7 +216,7 @@ export async function editarItem(ctx: Contexto, ator: Usuario, itemId: string, d
   const item = await exigirAcessoAoItem(ctx, ator, itemId);
   await exigirTimeEmProjetoAtivo(ctx, ator, item.projetoId);
   if (item.canceladoEm) throw new ErroDeNegocio(ITEM_CANCELADO);
-  const valores = await validar(ctx, item.projetoId, dados, item.chamadoId);
+  const valores = await validarItem(ctx, item.projetoId, dados, item.chamadoId);
   if (valores.chamadoId !== item.chamadoId) recusarSeItemConcluido(item, "trocar de Chamado");
 
   await comRecalculo(ctx, ator, [item.chamadoId, valores.chamadoId], async (tx) => {

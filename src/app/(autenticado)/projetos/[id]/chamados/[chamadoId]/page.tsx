@@ -7,9 +7,16 @@ import { TAMANHO_MAXIMO_DO_MOTIVO } from "@/casos-de-uso/triagem";
 import { dataEHora, dia, nomeDaUrgencia, nomeDoStatus, nomeDoTipo } from "@/componentes/chamados";
 import { botaoPrimario, botaoSecundario, campo, cartao, rotulo } from "@/componentes/estilos";
 import { Formulario } from "@/componentes/formulario";
-import { nomeDoStatusDoItem } from "@/componentes/itens";
+import { Campo } from "@/componentes/campo";
+import { nomeDoStatusDoItem, nomeDoTipoDeItem } from "@/componentes/itens";
+import { tipoDeItem } from "@/db/esquema";
 import { contexto } from "@/servidor/contexto";
-import { acaoAceitarChamado, acaoComentar, acaoRecusarChamado } from "../acoes";
+import {
+  acaoAceitarChamado,
+  acaoComentar,
+  acaoReabrirChamado,
+  acaoRecusarChamado,
+} from "../acoes";
 import { carregarChamado, type ParametrosDoChamado } from "./carregar";
 
 export const metadata: Metadata = { title: "Chamado" };
@@ -158,6 +165,86 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
               </Formulario>
             </div>
           </div>
+        </section>
+      )}
+
+      {chamado.podeReabrir && (
+        <section aria-labelledby="reabertura" className={cartao}>
+          <h2 id="reabertura" className="text-lg font-semibold">
+            Reabertura
+          </h2>
+          {chamado.status === "recusado" ? (
+            <>
+              <p className="mt-1 mb-4 text-sm text-neutral-600">
+                O Chamado volta a Em análise. O motivo da Recusa continua na Linha do tempo.
+              </p>
+              <Formulario
+                acao={acaoReabrirChamado}
+                enviar="Reabrir Chamado"
+                classeDoBotao={botaoSecundario}
+                className="flex flex-col items-start gap-2"
+              >
+                <input type="hidden" name="chamadoId" value={chamado.id} />
+              </Formulario>
+            </>
+          ) : (
+            <>
+              <p className="mt-1 text-sm text-neutral-600">
+                O status do Chamado decorre dos Itens. Para reabri-lo, diga qual trabalho falta:
+                reabra um Item Concluído ou crie um Item novo.
+              </p>
+              <div className="mt-4 grid gap-6 sm:grid-cols-2">
+                <div>
+                  <h3 className="mb-3 font-medium">Reabrir um Item</h3>
+                  <Formulario
+                    acao={acaoReabrirChamado}
+                    enviar="Reabrir com este Item"
+                    classeDoBotao={`${botaoSecundario} self-start`}
+                  >
+                    <input type="hidden" name="chamadoId" value={chamado.id} />
+                    <input type="hidden" name="modo" value="item" />
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="itemId" className={rotulo}>
+                        Item que volta a A fazer
+                      </label>
+                      <select id="itemId" name="itemId" required className={campo}>
+                        {chamado.itens
+                          .filter((item) => item.status === "concluido" && !item.cancelado)
+                          .map((item) => (
+                            <option key={item.id} value={item.id}>
+                              {item.titulo}
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+                  </Formulario>
+                </div>
+                <div>
+                  <h3 className="mb-3 font-medium">Criar um Item novo</h3>
+                  <Formulario
+                    acao={acaoReabrirChamado}
+                    enviar="Reabrir com Item novo"
+                    classeDoBotao={`${botaoSecundario} self-start`}
+                  >
+                    <input type="hidden" name="chamadoId" value={chamado.id} />
+                    <input type="hidden" name="modo" value="novo" />
+                    <Campo nome="titulo" titulo="Título do Item" required maxLength={200} />
+                    <fieldset>
+                      <legend className={rotulo}>Tipo</legend>
+                      <div className="mt-1.5 flex flex-wrap gap-x-5 gap-y-2">
+                        {tipoDeItem.enumValues.map((valor) => (
+                          <label key={valor} className="flex items-center gap-2">
+                            <input type="radio" name="tipo" value={valor} required />
+                            {nomeDoTipoDeItem[valor]}
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                  </Formulario>
+                </div>
+              </div>
+            </>
+          )}
         </section>
       )}
 
