@@ -19,7 +19,7 @@ import {
   validarAnexos,
 } from "./anexos-armazenados";
 import { registrarAlteracoes } from "./alteracoes";
-import { avaliarMetasDosChamados, metasDoProjeto, prazoDoChamado } from "./metas";
+import { alertaDeMeta, avaliarMetasDosChamados, metasDoProjeto, prazoDoChamado } from "./metas";
 import { AcessoNegado, type Contexto, ehId, ErroDeNegocio } from "./contexto";
 import { statusDoChamado, type StatusDoChamado } from "./derivacao";
 import { registrarMudancaDeStatus } from "./linha-do-tempo";
@@ -352,8 +352,11 @@ export type FiltroDeChamados = {
   busca?: string;
   /** Só os Chamados parados além do limite do Projeto. */
   parados?: boolean;
-  /** Só os Chamados com alguma Meta de atendimento estourada ou cumprida fora do prazo. */
-  foraDoPrazo?: boolean;
+  /**
+   * "fora": alguma Meta de atendimento estourada ou cumprida fora do prazo.
+   * "perto" e "estourada": meta ainda em aberto nesse estado; só o Time filtra por elas.
+   */
+  prazo?: string;
 };
 
 const umDe = <T extends string>(validos: readonly T[], valor: string | undefined) =>
@@ -500,15 +503,29 @@ export async function listarChamados(
   };
   // o destaque de parado é ferramenta de gestão: o negócio não o vê nem filtra por ele
   const gestor = ehGestor(ator.papel);
+  const doTime = ehDoTime(ator.papel);
   return linhas
     .map((linha) => {
       const calculado = calculados.get(linha.id)!;
       const paradoHaDias = gestor
         ? diasParado(calculado.status, mudancas.get(linha.id), limites, ctx.agora())
         : null;
-      return { ...linha, ...calculado, paradoHaDias, prazo: prazoDoChamado(metas.get(linha.id)!) };
+      const daLinha = metas.get(linha.id)!;
+      return {
+        ...linha,
+        ...calculado,
+        paradoHaDias,
+        prazo: prazoDoChamado(daLinha),
+        alertaDeMeta: doTime ? alertaDeMeta(daLinha) : null,
+      };
     })
     .filter((chamado) => !statusPermitidos || statusPermitidos.has(chamado.status))
     .filter((chamado) => !gestor || !filtro.parados || chamado.paradoHaDias !== null)
-    .filter((chamado) => !filtro.foraDoPrazo || chamado.prazo === "fora");
+    .filter((chamado) =>
+      filtro.prazo === "fora"
+        ? chamado.prazo === "fora"
+        : filtro.prazo === "perto" || filtro.prazo === "estourada"
+          ? chamado.alertaDeMeta === filtro.prazo
+          : true,
+    );
 }

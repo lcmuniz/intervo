@@ -110,6 +110,12 @@ export function prazoDoChamado(metas: MetasDoChamado): "dentro" | "fora" | null 
   return situacoes.some((s) => s.estado === "fora" || s.estado === "estourada") ? "fora" : "dentro";
 }
 
+/** O que pede atenção do Time: alguma meta em aberto estourada ou, senão, perto do prazo. */
+export function alertaDeMeta(metas: MetasDoChamado): "perto" | "estourada" | null {
+  const estados = [metas.resposta?.estado, metas.entrega?.estado];
+  return estados.includes("estourada") ? "estourada" : estados.includes("perto") ? "perto" : null;
+}
+
 /** Eventos de status e primeira resposta por comentário de cada Chamado, para `avaliarMetas`. */
 export async function carregarDadosParaMetas(conexao: Conexao, chamadoIds: string[]) {
   const eventos = new Map<string, EventoDeStatus[]>();

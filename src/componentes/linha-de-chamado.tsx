@@ -33,6 +33,8 @@ export function LinhaDeChamado({
     paradoHaDias?: number | null;
     /** O que as Metas de atendimento dizem do Chamado; null sem meta aplicável. */
     prazo?: "dentro" | "fora" | null;
+    /** Meta em aberto perto do prazo, só para o Time. */
+    alertaDeMeta?: "perto" | "estourada" | null;
   };
   /** Nome do Projeto, nas listas que juntam vários. */
   projeto?: string;
@@ -89,6 +91,7 @@ export function LinhaDeChamado({
             </Selo>
           )}
           {chamado.prazo === "fora" && <Selo tom="erro">Fora do prazo</Selo>}
+          {chamado.alertaDeMeta === "perto" && <Selo tom="aviso">Meta perto do prazo</Selo>}
           {hoje && previsaoVencida(chamado.status, chamado.previsao, hoje) && (
             <Selo tom="aviso">Previsão vencida</Selo>
           )}

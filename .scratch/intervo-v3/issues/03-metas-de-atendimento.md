@@ -23,5 +23,5 @@ Especificação: `.scratch/intervo-v3/spec.md` (histórias 5, 6 e 7; "Metas de a
 - `avisos_de_meta` tem chave em Chamado, meta, nível e início da contagem. O `on conflict do nothing` impede aviso repetido, até com execuções simultâneas. Uma reprovação abre uma contagem nova e pode avisar de novo.
 - O aviso sai em nome do usuário de sistema "Intervo" (`usuarioDoSistema`, a mesma ideia do usuário da Integração com Git).
 - Recusado e Cancelado sem meta cumprida não contam: a meta some em vez de ficar estourada.
-- O filtro "Só fora do prazo" vale para todos e também filtra o CSV exportado (`fora=sim`).
+- O filtro "Prazo" da lista (`prazo=fora`) vale para todos; as opções "perto" e "estourada" são só do Time e servem ao Painel do gestor. O CSV exportado respeita o filtro.
 - Comando: `pnpm metas` (`scripts/metas.mts`), de hora em hora no cron; veja o README.

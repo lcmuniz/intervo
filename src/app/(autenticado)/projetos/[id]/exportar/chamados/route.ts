@@ -13,7 +13,7 @@ export async function GET(requisicao: Request, { params }: { params: Promise<{ i
       tipo: consulta.get("tipo") ?? undefined,
       busca: consulta.get("busca") ?? undefined,
       parados: consulta.get("parados") === "sim",
-      foraDoPrazo: consulta.get("fora") === "sim",
+      prazo: consulta.get("prazo") ?? undefined,
     });
     return {
       cabecalho: ["Número", "Título", "Tipo", "Urgência", "Status", "Solicitante", "Aberto em", "Previsão", "Parado há (dias)", "Fora do prazo"],

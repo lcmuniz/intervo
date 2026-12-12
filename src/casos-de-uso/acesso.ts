@@ -174,14 +174,16 @@ export async function usuarioDoSistema(
   ctx: Contexto,
   identidade: { email: string; username: string; nome: string },
 ): Promise<Usuario> {
-  // shortcut: se alguém já tiver o mesmo username, a criação falha; trocar o username da identidade se acontecer
+  // sem alvo no conflito: duas chamadas simultâneas podem colidir no e-mail ou no username
   await ctx.db
     .insert(usuarios)
     .values({ ...identidade, papel: "externo", ativo: false, resumoDiario: false })
-    .onConflictDoNothing({ target: usuarios.email });
+    .onConflictDoNothing();
   const [usuario] = await ctx.db
     .select({ id: usuarios.id, email: usuarios.email, username: usuarios.username, nome: usuarios.nome, papel: usuarios.papel })
     .from(usuarios)
     .where(eq(usuarios.email, identidade.email));
+  // outra pessoa com o mesmo username impede a criação; trocar o username da identidade se acontecer
+  if (!usuario) throw new Error(`Não foi possível criar o usuário de sistema ${identidade.email}.`);
   return usuario;
 }

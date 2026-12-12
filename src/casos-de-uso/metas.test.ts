@@ -190,7 +190,7 @@ test("o negócio vê só dentro ou fora do prazo, e a lista filtra os fora do pr
   expect(await obterChamado(ctx, nina, atrasado)).toMatchObject({ prazo: "fora", metas: null });
   expect(await obterChamado(ctx, nina, recente)).toMatchObject({ prazo: "dentro" });
   expect((await obterChamado(ctx, davi, recente)).metas?.resposta?.estado).toBe("cumprida");
-  const fora = await listarChamados(ctx, nina, projeto.id, { foraDoPrazo: true });
+  const fora = await listarChamados(ctx, nina, projeto.id, { prazo: "fora" });
   expect(fora.map((c) => c.id)).toEqual([atrasado]);
 });
 
