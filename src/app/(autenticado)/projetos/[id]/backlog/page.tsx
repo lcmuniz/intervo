@@ -59,6 +59,11 @@ export default async function PaginaDoBacklog({
           <a href={`${base}/exportar/itens`} download className={botaoSecundario}>
             Exportar Itens (CSV)
           </a>
+          {ehGestor(usuario.papel) && !projeto.arquivado && (
+            <Link href={`${base}/importar`} className={botaoSecundario}>
+              Importar Itens (CSV)
+            </Link>
+          )}
           {!projeto.arquivado && (
             <Link href={`${base}/itens/novo`} className={botaoDeAcao}>
               Novo Item

@@ -141,6 +141,10 @@ _Avoid_: Dashboard, visão geral
 Um agrupamento de **Itens** de um mesmo **Projeto** em torno de um objetivo maior, numerado por Projeto (E-3). Um Item pertence a no máximo um Épico. O progresso é a soma dos pontos concluídos sobre o total; sem pontos, conta Itens; Itens cancelados ficam fora. Encerrado, não recebe Itens novos. O **Usuário de negócio** vê no **Chamado** os Épicos dos seus Itens, com o progresso.
 _Avoid_: Tema, iniciativa, feature
 
+**Importação**:
+A entrada de **Chamados** ou **Itens** em lote por um arquivo CSV no formato da exportação, feita pelo **Administrador** ou pelo **Gerente** do **Projeto**. Uma prévia mostra os erros linha a linha, e a gravação só acontece com o arquivo inteiro correto. Chamados entram como Aberto, com o Solicitante achado pelo e-mail entre os **Usuários de negócio** do Projeto; Itens entram no **Backlog**. Status, datas e números do arquivo são ignorados.
+_Avoid_: Carga, upload, migração
+
 **Mesclagem**:
 O que um gestor faz com um **Chamado** que repete outro do mesmo **Projeto**: o duplicado é recusado com motivo automático apontando para o original, e os **Itens** não concluídos e os anexos da abertura passam para o original. Os comentários ficam no duplicado, que continua acessível. As duas linhas do tempo registram a mesclagem, e o Solicitante do duplicado passa a ser avisado das mudanças de status do original.
 _Avoid_: Fusão, junção, merge

@@ -551,3 +551,11 @@ export async function moverItemNoBacklog(
     await tx.update(itens).set({ ordem: item.ordem }).where(eq(itens.id, vizinho.id));
   });
 }
+
+/** Descrições dos Itens, para a exportação poder ser reimportada. Chame só com ids já filtrados pelas listas. */
+export async function descricoesDosItens(ctx: Contexto, ids: string[]) {
+  const linhas = ids.length
+    ? await ctx.db.select({ id: itens.id, descricao: itens.descricao }).from(itens).where(inArray(itens.id, ids))
+    : [];
+  return new Map(linhas.map((linha) => [linha.id, linha.descricao]));
+}

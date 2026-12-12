@@ -94,6 +94,11 @@ export default async function PaginaDeChamados({
           >
             Exportar CSV
           </a>
+          {gestor && !projeto.arquivado && (
+            <Link href={`${base}/importar`} className={botaoSecundario}>
+              Importar CSV
+            </Link>
+          )}
           {usuario.papel === "negocio" && (
             <Link href={`${base}/chamados/novo`} className={botaoDeAcao}>
               Abrir Chamado
