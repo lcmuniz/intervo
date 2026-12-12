@@ -16,12 +16,19 @@ export function contextoDeTeste() {
   const enviados: Mensagem[] = [];
   let envioFalha = false;
   const arquivos = new Map<string, Uint8Array>();
+  const webhooksRecebidos: { url: string; headers: Record<string, string>; body: string }[] = [];
+  const respostaPadrao = async () => ({ status: 200, corpo: "ok" });
+  let responder: (url: string) => Promise<{ status: number; corpo: string }> = respostaPadrao;
+  const enderecos = new Map<string, string[]>();
 
   beforeEach(async () => {
     instante = new Date(INICIO);
     enviados.length = 0;
     envioFalha = false;
     arquivos.clear();
+    webhooksRecebidos.length = 0;
+    responder = respostaPadrao;
+    enderecos.clear();
     await db.execute(sql`
       DO $$ DECLARE t text; BEGIN
         FOR t IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' LOOP
@@ -58,6 +65,15 @@ export function contextoDeTeste() {
       tiposAceitos: ["image/png", "application/pdf", "text/plain"],
     },
     segredoDaAplicacao: "segredo-dos-testes",
+    webhooks: {
+      async enviar(url, init) {
+        webhooksRecebidos.push({ url, ...init });
+        return responder(url);
+      },
+      // nomes sem endereço definido resolvem para um IP público de documentação
+      resolver: async (nome) => enderecos.get(nome) ?? ["203.0.113.10"],
+      permitirRedeLocal: false,
+    },
   };
   return {
     ctx,
@@ -68,6 +84,16 @@ export function contextoDeTeste() {
     /** Faz todo envio de e-mail falhar até o fim do teste. */
     derrubarCorreio() {
       envioFalha = true;
+    },
+    /** POSTs feitos pelos Webhooks de saída no teste atual. */
+    webhooksRecebidos,
+    /** Troca a resposta do receptor falso até o fim do teste. Lançar simula erro de rede. */
+    responderWebhook(fn: typeof responder) {
+      responder = fn;
+    },
+    /** Faz o nome resolver para estes endereços até o fim do teste. */
+    resolverNome(nome: string, ips: string[]) {
+      enderecos.set(nome, ips);
     },
     avancarHoras(horas: number) {
       instante = new Date(instante.getTime() + horas * 60 * 60 * 1000);

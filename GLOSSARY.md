@@ -187,6 +187,14 @@ _Avoid_: Digest, boletim
 O webhook por **Projeto** que recebe pull requests do GitHub e merge requests do GitLab. Uma PR que cita um **Item** da **Sprint** ativa (I-42 no título ou na descrição) leva o Item a Em revisão quando é aberta e a Concluído quando é mergeada. PRs vindas de fork são ignoradas. A mudança aparece como feita por "Integração", com a PR e o login de quem a abriu no detalhe, porque o login do provedor não prova quem é a pessoa no Intervo.
 _Avoid_: Hook, automação do Git
 
+**Webhook de saída**:
+Uma URL cadastrada pelo **Administrador** ou pelo **Gerente** nas Configurações do **Projeto** para que outro sistema seja avisado quando um **Chamado** é aberto ou muda de **Status do chamado**. Cada aviso vai assinado com o segredo da URL. É o contrário da **Integração com Git**, que recebe avisos.
+_Avoid_: Callback, notificação externa, hook
+
+**Entrega**:
+Um evento a caminho de um **Webhook de saída**, guardado no momento em que acontece e enviado depois, com novas tentativas por cerca de 21 horas quando o outro sistema falha. Termina como Entregue ou Falhou.
+_Avoid_: Disparo, envio
+
 **Comentário ao solicitante**:
 Um **Comentário público** dirigido ao **Solicitante externo**, feito pelo negócio ou pelo **Time**. Ele recebe por e-mail um link direto para o comentário e responde pelo link de acompanhamento. Os demais comentários do Chamado, mesmo os públicos, não aparecem para ele.
 _Avoid_: Pergunta ao cliente, mensagem externa

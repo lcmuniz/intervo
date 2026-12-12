@@ -4,6 +4,11 @@ import { revalidatePath } from "next/cache";
 import { desligarIntegracaoGit, gerarSegredoDoWebhook } from "@/casos-de-uso/integracao-git";
 import { configurarMetasDeAtendimento } from "@/casos-de-uso/metas";
 import { configurarLimitesDeParado } from "@/casos-de-uso/parados";
+import {
+  apagarWebhookDeSaida,
+  criarWebhookDeSaida,
+  gerarNovoSegredoDoWebhookDeSaida,
+} from "@/casos-de-uso/webhooks-de-saida";
 import { type EstadoDaAcao, executar, texto } from "@/servidor/acao";
 import { contexto } from "@/servidor/contexto";
 import { exigirUsuario } from "@/servidor/sessao";
@@ -53,6 +58,41 @@ export async function acaoDesligarIntegracaoGit(_: EstadoDaAcao, formulario: For
   const estado = await executar(
     () => desligarIntegracaoGit(contexto(), ator, texto(formulario, "projetoId")),
     "Integração com Git desligada.",
+  );
+  revalidatePath("/", "layout");
+  return estado;
+}
+
+export async function acaoCriarWebhookDeSaida(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  const estado = await executar(
+    () =>
+      criarWebhookDeSaida(contexto(), ator, {
+        projetoId: texto(formulario, "projetoId"),
+        url: texto(formulario, "url"),
+        eventos: formulario.getAll("eventos").map(String),
+      }),
+    "Webhook de saída cadastrado.",
+  );
+  revalidatePath("/", "layout");
+  return estado;
+}
+
+export async function acaoGerarSegredoDoWebhookDeSaida(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  const estado = await executar(
+    () => gerarNovoSegredoDoWebhookDeSaida(contexto(), ator, texto(formulario, "webhookId")),
+    "Segredo gerado. Atualize-o no sistema que recebe.",
+  );
+  revalidatePath("/", "layout");
+  return estado;
+}
+
+export async function acaoApagarWebhookDeSaida(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  const estado = await executar(
+    () => apagarWebhookDeSaida(contexto(), ator, texto(formulario, "webhookId")),
+    "Webhook de saída apagado.",
   );
   revalidatePath("/", "layout");
   return estado;

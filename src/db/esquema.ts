@@ -576,3 +576,57 @@ export const avisosDeMeta = pgTable(
   },
   (t) => [primaryKey({ columns: [t.chamadoId, t.meta, t.nivel, t.inicio] })],
 );
+
+export const situacaoDaEntrega = pgEnum("situacao_da_entrega", ["pendente", "entregue", "falhou"]);
+
+/**
+ * Webhook de saída: uma URL que recebe, assinados com o segredo, os eventos assinados do Projeto.
+ * O segredo fica em claro pelo mesmo motivo do webhook de Git: a assinatura é um HMAC com ele.
+ */
+export const webhooksDeSaida = pgTable(
+  "webhooks_de_saida",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    projetoId: uuid("projeto_id")
+      .notNull()
+      .references(() => projetos.id),
+    url: text().notNull(),
+    // "chamado_aberto" e/ou "status_do_chamado"
+    eventos: text().array().notNull(),
+    segredo: text().notNull(),
+    criadoPorId: uuid("criado_por_id")
+      .notNull()
+      .references(() => usuarios.id),
+    criadoEm: instante("criado_em").notNull(),
+  },
+  (t) => [index("webhooks_de_saida_projeto").on(t.projetoId)],
+);
+
+/**
+ * Entrega: um evento a caminho de um Webhook de saída. O corpo é gravado na hora do evento
+ * para que toda nova tentativa mande o mesmo conteúdo. Avisos recebidos do Git ficam em `entregas_de_webhook`.
+ */
+export const entregasDeWebhookDeSaida = pgTable(
+  "entregas_de_webhook_de_saida",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    webhookId: uuid("webhook_id")
+      .notNull()
+      .references(() => webhooksDeSaida.id, { onDelete: "cascade" }),
+    chamadoId: uuid("chamado_id")
+      .notNull()
+      .references(() => chamados.id),
+    evento: text().notNull(),
+    corpo: text().notNull(),
+    situacao: situacaoDaEntrega().notNull().default("pendente"),
+    tentativas: integer().notNull().default(0),
+    proximaTentativaEm: instante("proxima_tentativa_em").notNull(),
+    ultimoCodigo: integer("ultimo_codigo"),
+    ultimoErro: text("ultimo_erro"),
+    criadaEm: instante("criada_em").notNull(),
+  },
+  (t) => [
+    index("entregas_de_saida_fila").on(t.situacao, t.proximaTentativaEm),
+    index("entregas_de_saida_webhook").on(t.webhookId, t.criadaEm),
+  ],
+);

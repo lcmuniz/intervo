@@ -18,6 +18,16 @@ export type LimitesDeAnexo = {
   tiposAceitos: string[];
 };
 
+/** Como os Webhooks de saída chegam à rede. Nos testes, um receptor falso. */
+export type ClienteDeWebhook = {
+  /** POST com tempo limite, sem seguir redirecionamentos. */
+  enviar(url: string, init: { headers: Record<string, string>; body: string }): Promise<{ status: number; corpo: string }>;
+  /** Endereços IP do nome, para recusar a rede interna antes de enviar. */
+  resolver(nome: string): Promise<string[]>;
+  /** Só em desenvolvimento: aceita http e endereços da rede local. */
+  permitirRedeLocal: boolean;
+};
+
 /** No máximo `maximo` tentativas dentro de `janelaMs`. */
 export type Limite = { maximo: number; janelaMs: number };
 
@@ -44,6 +54,8 @@ export type Contexto = {
   segredoDaAplicacao: string;
   /** Ausente: valem os limites padrão de `tentativas.ts`. */
   limitesDeTentativas?: LimitesDeTentativas;
+  /** Ausente onde não se entregam Webhooks de saída, como os scripts de preparo. */
+  webhooks?: ClienteDeWebhook;
 };
 
 /** Erro esperado, com mensagem que pode ser mostrada ao usuário. */

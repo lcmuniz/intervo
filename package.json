@@ -15,7 +15,8 @@
     "e2e": "docker compose up -d --wait && playwright test",
     "metas": "tsx --env-file=.env --conditions=react-server scripts/metas.mts",
     "anexos-para-s3": "tsx --env-file=.env --conditions=react-server scripts/anexos-para-s3.mts",
-    "resumo-diario": "tsx --env-file=.env --conditions=react-server scripts/resumo-diario.mts"
+    "resumo-diario": "tsx --env-file=.env --conditions=react-server scripts/resumo-diario.mts",
+    "webhooks": "tsx --env-file=.env --conditions=react-server scripts/webhooks.mts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1189.0",
