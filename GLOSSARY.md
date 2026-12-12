@@ -141,6 +141,10 @@ _Avoid_: Dashboard, visão geral
 Um agrupamento de **Itens** de um mesmo **Projeto** em torno de um objetivo maior, numerado por Projeto (E-3). Um Item pertence a no máximo um Épico. O progresso é a soma dos pontos concluídos sobre o total; sem pontos, conta Itens; Itens cancelados ficam fora. Encerrado, não recebe Itens novos. O **Usuário de negócio** vê no **Chamado** os Épicos dos seus Itens, com o progresso.
 _Avoid_: Tema, iniciativa, feature
 
+**Mesclagem**:
+O que um gestor faz com um **Chamado** que repete outro do mesmo **Projeto**: o duplicado é recusado com motivo automático apontando para o original, e os **Itens** não concluídos e os anexos da abertura passam para o original. Os comentários ficam no duplicado, que continua acessível. As duas linhas do tempo registram a mesclagem, e o Solicitante do duplicado passa a ser avisado das mudanças de status do original.
+_Avoid_: Fusão, junção, merge
+
 **Previsão**:
 A data esperada de conclusão de um **Chamado**: o fim da **Sprint** mais distante entre as de seus **Itens**. Um chamado sem **Item** em **Sprint** não tem previsão.
 _Avoid_: Prazo, data de entrega, estimativa

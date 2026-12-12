@@ -280,6 +280,16 @@ const desfechoParaOSolicitanteExterno: Partial<Record<StatusDoChamado, string>> 
   cancelado: "cancelado",
 };
 
+/** Solicitantes de duplicados mesclados no Chamado, ativos e ainda vinculados ao Projeto. */
+async function solicitantesMesclados(ctx: Contexto, chamadoId: string) {
+  return ctx.db
+    .selectDistinct({ id: usuarios.id, nome: usuarios.nome, email: usuarios.email })
+    .from(chamados)
+    .innerJoin(usuarios, eq(usuarios.id, chamados.solicitanteId))
+    .innerJoin(vinculos, and(eq(vinculos.usuarioId, usuarios.id), eq(vinculos.projetoId, chamados.projetoId)))
+    .where(and(eq(chamados.duplicadoDeId, chamadoId), isNotNull(chamados.mescladoEm), eq(usuarios.ativo, true)));
+}
+
 export async function notificarMudancaDeStatus(ctx: Contexto, mudanca: MudancaDeStatus) {
   const complemento =
     (mudanca.statusNovo === "recusado" || mudanca.statusNovo === "cancelado") && mudanca.detalhe
@@ -334,6 +344,22 @@ export async function notificarMudancaDeStatus(ctx: Contexto, mudanca: MudancaDe
       )
       .where(and(eq(usuarios.id, chamado.solicitanteId), eq(usuarios.ativo, true)));
     if (solicitanteAtivo) destinatarios.add(solicitanteAtivo.id);
+    // quem abriu um duplicado mesclado neste Chamado acompanha o original como se fosse seu
+    const mesclados = (await solicitantesMesclados(ctx, mudanca.chamadoId)).filter(
+      (pessoa) => pessoa.id !== chamado.solicitanteId,
+    );
+    for (const pessoa of mesclados) {
+      destinatarios.add(pessoa.id);
+      try {
+        await ctx.correio.enviar({
+          para: pessoa.email,
+          assunto: `Chamado “${chamado.titulo}”: ${nomeDoStatus[mudanca.statusNovo]}`,
+          texto: `Olá, ${pessoa.nome}.\n\nO Chamado “${chamado.titulo}”, em que o seu foi mesclado, passou de ${nomeDoStatus[mudanca.statusAnterior]} para ${nomeDoStatus[mudanca.statusNovo]}.\n\nPara acompanhar, acesse:\n${ctx.urlBase}/projetos/${chamado.projetoId}/chamados/${mudanca.chamadoId}`,
+        });
+      } catch (erro) {
+        console.error(`Falha ao avisar ${pessoa.id} sobre o Chamado ${mudanca.chamadoId}`, erro);
+      }
+    }
 
     if (mudanca.statusNovo === "em_homologacao") {
       // qualquer pessoa de negócio do Projeto pode homologar

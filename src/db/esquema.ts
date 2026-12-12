@@ -174,6 +174,8 @@ export const chamados = pgTable(
     // preenchidos só enquanto o Chamado está Recusado
     motivoDaRecusa: text("motivo_da_recusa"),
     duplicadoDeId: uuid("duplicado_de_id").references((): AnyPgColumn => chamados.id),
+    /** Quando o duplicado foi mesclado no original: Itens e anexos foram para lá, e o Solicitante passou a acompanhá-lo. */
+    mescladoEm: instante("mesclado_em"),
     // preenchidos só enquanto o Chamado está Cancelado pela área de negócio
     canceladoEm: instante("cancelado_em"),
     canceladoPorId: uuid("cancelado_por_id").references(() => usuarios.id),
@@ -333,6 +335,8 @@ export const tipoDeEvento = pgEnum("tipo_de_evento", [
   "status",
   "item_vinculado",
   "item_desvinculado",
+  // no original: um duplicado foi mesclado nele; o detalhe cita o duplicado
+  "mesclado",
 ]);
 
 /** Linha do tempo do Chamado: mudanças de status e vínculos com Itens, com quem as causou e quando. */

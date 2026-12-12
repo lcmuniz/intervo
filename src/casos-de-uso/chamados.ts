@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, ilike, inArray, max, or } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNotNull, max, or } from "drizzle-orm";
 import {
   chamados,
   eventosDoChamado,
@@ -37,6 +37,15 @@ export const TAMANHO_MAXIMO_DA_DESCRICAO = 20_000;
 const TAMANHO_MAXIMO_DA_BUSCA = 200;
 
 /** Um evento é de status (com `statusNovo`) ou de vínculo com Item (com `item`, o título dele). */
+/** Status em que um Chamado ainda pode ser mesclado em outro, como duplicado. */
+export const STATUS_MESCLAVEIS: StatusDoChamado[] = [
+  "aberto",
+  "em_analise",
+  "planejado",
+  "em_desenvolvimento",
+  "em_homologacao",
+];
+
 export type EventoDaLinhaDoTempo = {
   tipo: (typeof eventosDoChamado.tipo.enumValues)[number];
   em: Date;
@@ -279,8 +288,14 @@ export async function obterChamado(ctx: Contexto, ator: Usuario, chamadoId: stri
         : null,
     recusa:
       chamado.situacao === "recusado"
-        ? { motivo: chamado.motivoDaRecusa ?? "", duplicadoDe: original ?? null }
+        ? { motivo: chamado.motivoDaRecusa ?? "", duplicadoDe: original ?? null, mesclado: chamado.mescladoEm !== null }
         : null,
+    /** Duplicados mesclados neste Chamado; os comentários deles ficaram lá. */
+    mesclados: await ctx.db
+      .select({ id: chamados.id, numero: chamados.numero, titulo: chamados.titulo })
+      .from(chamados)
+      .where(and(eq(chamados.duplicadoDeId, chamado.id), isNotNull(chamados.mescladoEm)))
+      .orderBy(asc(chamados.numero)),
     cancelamento:
       chamado.situacao === "cancelado"
         ? {
@@ -309,6 +324,7 @@ export async function obterChamado(ctx: Contexto, ator: Usuario, chamadoId: stri
       ehGestor(ator.papel) &&
       (status === "concluido" || status === "recusado") &&
       !chamado.projetoArquivado,
+    podeMesclar: ehGestor(ator.papel) && STATUS_MESCLAVEIS.includes(status) && !chamado.projetoArquivado,
     // Chamado Concluído só volta a receber Itens pela Reabertura
     podeReceberItens:
       ehDoTime(ator.papel) &&

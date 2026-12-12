@@ -239,6 +239,13 @@
       "when": 1797086127271,
       "tag": "0033_quiet_aqueduct",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797086561315,
+      "tag": "0034_faithful_typhoid_mary",
+      "breakpoints": true
     }
   ]
 }
