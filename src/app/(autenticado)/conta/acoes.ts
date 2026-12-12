@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { alterarMeuNome, trocarMinhaSenha } from "@/casos-de-uso/conta";
+import { desativarDuasEtapas } from "@/casos-de-uso/duas-etapas";
 import { definirResumoDiario } from "@/casos-de-uso/resumo-diario";
 import { type EstadoDaAcao, executar, texto } from "@/servidor/acao";
 import { contexto } from "@/servidor/contexto";
@@ -32,6 +33,16 @@ export async function acaoTrocarMinhaSenha(_: EstadoDaAcao, formulario: FormData
       }),
     "Senha trocada. As suas outras sessões foram encerradas.",
   );
+}
+
+export async function acaoDesativarDuasEtapas(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  const estado = await executar(
+    () => desativarDuasEtapas(contexto(), ator, texto(formulario, "codigo")),
+    "Verificação em duas etapas desativada.",
+  );
+  revalidatePath("/conta");
+  return estado;
 }
 
 export async function acaoDefinirResumoDiario(_: EstadoDaAcao, formulario: FormData) {

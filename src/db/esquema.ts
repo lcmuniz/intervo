@@ -44,6 +44,14 @@ export const usuarios = pgTable("usuarios", {
   resumoDiario: boolean("resumo_diario").notNull().default(true),
   // criação da notificação mais recente já incluída num resumo: a próxima rodada começa depois dela
   ultimoResumoAte: instante("ultimo_resumo_ate"),
+  /**
+   * Verificação em duas etapas (TOTP): o segredo vai cifrado com a chave da aplicação.
+   * Com segredo e sem `duasEtapasAtivadaEm`, a ativação começou e espera o primeiro código.
+   */
+  segredoDuasEtapas: text("segredo_duas_etapas"),
+  duasEtapasAtivadaEm: instante("duas_etapas_ativada_em"),
+  // último passo de 30 s aceito: o mesmo código não vale duas vezes
+  ultimoPassoDuasEtapas: integer("ultimo_passo_duas_etapas"),
 });
 
 export const sessoes = pgTable("sessoes", {
@@ -53,6 +61,17 @@ export const sessoes = pgTable("sessoes", {
     .notNull()
     .references(() => usuarios.id),
   expiraEm: instante("expira_em").notNull(),
+  // senha certa de quem tem duas etapas: a sessão só vale depois do código, e expira em minutos
+  aguardaCodigo: boolean("aguarda_codigo").notNull().default(false),
+});
+
+/** Códigos de recuperação da verificação em duas etapas, de uso único. Só o hash fica no banco. */
+export const codigosDeRecuperacao = pgTable("codigos_de_recuperacao", {
+  hash: text().primaryKey(),
+  usuarioId: uuid("usuario_id")
+    .notNull()
+    .references(() => usuarios.id),
+  usadoEm: instante("usado_em"),
 });
 
 /** Tokens de uso único enviados por e-mail: convite e redefinição de senha. */

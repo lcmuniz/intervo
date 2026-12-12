@@ -34,6 +34,10 @@ _Avoid_: Cliente, usuário anônimo, visitante
 O conjunto de **Administradores**, **Gerentes** e **Desenvolvedores**, em oposição aos **Usuários de negócio**.
 _Avoid_: Equipe técnica, TI
 
+**Verificação em duas etapas**:
+O código de 6 dígitos de um aplicativo autenticador pedido no login depois da senha certa. Obrigatória para **Administrador** e **Gerente**, opcional para os demais. Quem a ativa recebe dez códigos de recuperação, de uso único, para quando perder o celular; o **Administrador** pode redefini-la.
+_Avoid_: 2FA, autenticação em dois fatores, token
+
 ### Estrutura
 
 **Projeto**:

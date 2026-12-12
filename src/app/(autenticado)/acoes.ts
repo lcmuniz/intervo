@@ -10,6 +10,7 @@ import {
   desvincularUsuario,
   vincularUsuario,
 } from "@/casos-de-uso/projetos";
+import { redefinirDuasEtapas } from "@/casos-de-uso/duas-etapas";
 import {
   convidarUsuario,
   desativarUsuario,
@@ -134,6 +135,16 @@ export async function acaoEditarUsuario(_: EstadoDaAcao, formulario: FormData) {
     "Dados salvos.",
   );
   revalidatePath("/", "layout");
+  return estado;
+}
+
+export async function acaoRedefinirDuasEtapas(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  const estado = await executar(
+    () => redefinirDuasEtapas(contexto(), ator, texto(formulario, "usuarioId")),
+    "Verificação redefinida. A pessoa foi avisada por e-mail.",
+  );
+  revalidatePath("/usuarios");
   return estado;
 }
 

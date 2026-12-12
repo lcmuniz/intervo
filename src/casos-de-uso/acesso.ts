@@ -56,7 +56,7 @@ export async function garantirAdministradorInicial(
 export async function entrar(
   ctx: Contexto,
   dados: { email: string; senha: string; origem?: string },
-): Promise<{ token: string; expiraEm: Date }> {
+): Promise<{ token: string; expiraEm: Date; aguardaCodigo: boolean }> {
   const identificador = normalizarEmail(dados.email);
   const [usuario] = await ctx.db
     .select()
@@ -91,9 +91,25 @@ export async function entrar(
       and(eq(sessoes.usuarioId, usuario.id), lte(sessoes.expiraEm, ctx.agora())),
     );
 
+  // com duas etapas, a senha certa só abre a espera pelo código
+  if (usuario.duasEtapasAtivadaEm) {
+    return { ...(await criarSessao(ctx, usuario.id, { aguardaCodigo: true })), aguardaCodigo: true };
+  }
+  return { ...(await criarSessao(ctx, usuario.id)), aguardaCodigo: false };
+}
+
+const DURACAO_DA_ESPERA_PELO_CODIGO_MS = 10 * 60 * 1000;
+
+/** Grava uma sessão nova e devolve o token, que só existe aqui: o banco guarda o hash. */
+export async function criarSessao(
+  ctx: Contexto,
+  usuarioId: string,
+  { aguardaCodigo = false } = {},
+) {
   const { token, tokenHash } = gerarToken();
-  const expiraEm = new Date(ctx.agora().getTime() + DURACAO_DA_SESSAO_MS);
-  await ctx.db.insert(sessoes).values({ tokenHash, usuarioId: usuario.id, expiraEm });
+  const duracao = aguardaCodigo ? DURACAO_DA_ESPERA_PELO_CODIGO_MS : DURACAO_DA_SESSAO_MS;
+  const expiraEm = new Date(ctx.agora().getTime() + duracao);
+  await ctx.db.insert(sessoes).values({ tokenHash, usuarioId, expiraEm, aguardaCodigo });
   return { token, expiraEm };
 }
 
@@ -115,6 +131,7 @@ export async function usuarioDaSessao(
       and(
         eq(sessoes.tokenHash, hashDoToken(token)),
         gt(sessoes.expiraEm, ctx.agora()),
+        eq(sessoes.aguardaCodigo, false),
         eq(usuarios.ativo, true),
       ),
     );

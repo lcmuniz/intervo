@@ -198,6 +198,7 @@ export async function listarUsuarios(ctx: Contexto, ator: Usuario) {
       : u.senhaHash
         ? "ativo"
         : "convidado") as SituacaoDoUsuario,
+    duasEtapas: u.duasEtapasAtivadaEm !== null,
   }));
 }
 

@@ -13,7 +13,13 @@ import { Selo } from "@/componentes/status";
 import { type Papel, papel } from "@/db/esquema";
 import { contexto } from "@/servidor/contexto";
 import { exigirUsuario } from "@/servidor/sessao";
-import { acaoConvidar, acaoDesativar, acaoEditarUsuario, acaoReativar } from "../acoes";
+import {
+  acaoConvidar,
+  acaoDesativar,
+  acaoEditarUsuario,
+  acaoReativar,
+  acaoRedefinirDuasEtapas,
+} from "../acoes";
 
 export const metadata: Metadata = { title: "Usuários" };
 
@@ -56,6 +62,7 @@ export default async function PaginaDeUsuarios() {
               <p className="mt-2 flex flex-wrap gap-2">
                 <Selo>{nomeDoPapel[u.papel]}</Selo>
                 <Selo tom={situacao[u.situacao].tom}>{situacao[u.situacao].nome}</Selo>
+                {u.duasEtapas && <Selo>Duas etapas</Selo>}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -84,6 +91,18 @@ export default async function PaginaDeUsuarios() {
                   )}
                 </Formulario>
               </Janela>
+              {u.duasEtapas && (
+                <Formulario
+                  acao={acaoRedefinirDuasEtapas}
+                  enviar="Redefinir duas etapas"
+                  descricaoDoBotao={`Redefinir a verificação em duas etapas de ${u.nome}`}
+                  classeDoBotao={botaoSecundario}
+                  confirmar={`${u.nome} perde a verificação atual e os códigos de recuperação, e as sessões são encerradas.`}
+                  className="flex flex-col items-start gap-2"
+                >
+                  <input type="hidden" name="usuarioId" value={u.id} />
+                </Formulario>
+              )}
               {u.situacao === "desativado" && (
                 <Formulario
                   acao={acaoReativar}

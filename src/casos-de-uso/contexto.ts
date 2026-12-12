@@ -39,6 +39,8 @@ export type Contexto = {
   urlBase: string;
   armazenamento: Armazenamento;
   limitesDeAnexo: LimitesDeAnexo;
+  /** Chave da aplicação: assina carimbos e cifra os segredos da verificação em duas etapas. */
+  segredoDaAplicacao: string;
   /** Ausente: valem os limites padrão de `tentativas.ts`. */
   limitesDeTentativas?: LimitesDeTentativas;
 };

@@ -2,9 +2,12 @@
 
 import { redirect } from "next/navigation";
 import { CredenciaisInvalidas, entrar } from "@/casos-de-uso/acesso";
+import { ErroDeNegocio } from "@/casos-de-uso/contexto";
+import { confirmarLoginComCodigo } from "@/casos-de-uso/duas-etapas";
+import { type EstadoDaAcao, texto } from "@/servidor/acao";
 import { contexto } from "@/servidor/contexto";
 import { origemDaRequisicao } from "@/servidor/origem";
-import { encerrarSessao, iniciarSessao } from "@/servidor/sessao";
+import { encerrarSessao, iniciarSessao, tokenDaSessaoAtual } from "@/servidor/sessao";
 
 export type EstadoDoLogin = { erro: string; email: string };
 
@@ -26,6 +29,22 @@ export async function acaoEntrar(
     throw erro;
   }
 
+  await iniciarSessao(sessao);
+  redirect(sessao.aguardaCodigo ? "/entrar/codigo" : "/");
+}
+
+/** Segunda etapa: o cookie guarda a sessão que aguarda código, trocada aqui pela sessão completa. */
+export async function acaoConfirmarCodigo(_: EstadoDaAcao, formulario: FormData): Promise<EstadoDaAcao> {
+  let sessao;
+  try {
+    sessao = await confirmarLoginComCodigo(contexto(), {
+      token: await tokenDaSessaoAtual(),
+      codigo: texto(formulario, "codigo"),
+    });
+  } catch (erro) {
+    if (erro instanceof ErroDeNegocio) return { erro: erro.message };
+    throw erro;
+  }
   await iniciarSessao(sessao);
   redirect("/");
 }
