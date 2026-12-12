@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Conexao } from "@/db";
 import { chamados, itens, sprints, statusDoItem, type StatusDoItem, usuarios } from "@/db/esquema";
 import type { Usuario } from "./acesso";
@@ -119,6 +119,10 @@ export async function aplicarStatusDoItem(
   ator: Usuario,
   item: { id: string; projetoId: string; chamadoId: string | null; canceladoEm: Date | null },
   status: StatusDoItem,
+  /** Só muda se o Item ainda estiver num destes status, conferido no próprio UPDATE. */
+  vindoDe?: StatusDoItem[],
+  /** Texto que acompanha o evento de status do Chamado na Linha do tempo. */
+  detalhe?: string,
 ) {
   const itemId = item.id;
   if (item.canceladoEm) throw new ErroDeNegocio(ITEM_CANCELADO);
@@ -139,9 +143,20 @@ export async function aplicarStatusDoItem(
             // mover um Item já Concluído para Concluído não muda a data da conclusão
             concluidoEm: status === "concluido" ? sql`coalesce(${itens.concluidoEm}, ${ctx.agora()})` : null,
           })
-          .where(and(eq(itens.id, itemId), eq(itens.sprintId, ativa.id), isNull(itens.canceladoEm)))
+          .where(
+            and(
+              eq(itens.id, itemId),
+              eq(itens.sprintId, ativa.id),
+              isNull(itens.canceladoEm),
+              vindoDe && inArray(itens.status, vindoDe),
+            ),
+          )
           .returning({ id: itens.id })
       : [];
-    if (!mudados.length) throw new ErroDeNegocio("Só Itens da Sprint ativa mudam de status.");
-  });
+    if (!mudados.length) {
+      throw new ErroDeNegocio(
+        vindoDe ? "O Item não está mais num status que permita a mudança." : "Só Itens da Sprint ativa mudam de status.",
+      );
+    }
+  }, detalhe);
 }

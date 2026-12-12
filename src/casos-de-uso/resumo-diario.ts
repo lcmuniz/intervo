@@ -22,9 +22,9 @@ export async function obterResumoDiario(ctx: Contexto, ator: Usuario) {
 }
 
 /**
- * Envia a cada membro ativo do Time, com o resumo ligado, as notificações não lidas criadas desde o
+ * Envia a cada pessoa ativa do Time, com o resumo ligado, as notificações não lidas criadas desde o
  * último resumo. Sem nada novo, não envia. Rodar de novo logo em seguida não repete nada, porque o
- * marco avança até a notificação mais recente incluída. Devolve quantos e-mails saíram.
+ * marco avança até a notificação mais recente incluída, antes do envio. Devolve quantos e-mails saíram.
  */
 export async function enviarResumosDiarios(ctx: Contexto) {
   const pessoas = await ctx.db
@@ -55,6 +55,18 @@ export async function enviarResumosDiarios(ctx: Contexto) {
       .orderBy(asc(notificacoes.criadoEm));
     if (!novas.length) continue;
 
+    // reserva o resumo avançando o marco antes do envio: outra execução simultânea do cron, que leu o
+    // mesmo marco, não acha mais a linha e desiste, em vez de mandar o mesmo e-mail
+    const ate = novas.at(-1)!.criadoEm;
+    const doMarco = (marco: Date | null) =>
+      marco ? eq(usuarios.ultimoResumoAte, marco) : isNull(usuarios.ultimoResumoAte);
+    const reservado = await ctx.db
+      .update(usuarios)
+      .set({ ultimoResumoAte: ate })
+      .where(and(eq(usuarios.id, pessoa.id), doMarco(pessoa.desde)))
+      .returning({ id: usuarios.id });
+    if (!reservado.length) continue;
+
     const listadas = novas.slice(-LIMITE_DO_RESUMO);
     const linhas = listadas.map((n) => `- [${n.projeto}] ${n.titulo}: ${ctx.urlBase}${n.link}`);
     if (novas.length > listadas.length) linhas.unshift(`(e mais ${novas.length - listadas.length} anteriores)`);
@@ -65,14 +77,14 @@ export async function enviarResumosDiarios(ctx: Contexto) {
         texto: `Olá, ${pessoa.nome}.\n\nVocê tem notificações não lidas desde o último resumo:\n\n${linhas.join("\n")}\n\nTodas as notificações: ${ctx.urlBase}/notificacoes\n\nPara não receber mais este resumo, desligue-o em Minha conta: ${ctx.urlBase}/conta`,
       });
     } catch (erro) {
-      // o marco não avança: a próxima rodada tenta de novo com as mesmas notificações
+      // devolve o marco: a próxima rodada tenta de novo com as mesmas notificações
       console.error(`Falha ao enviar o Resumo diário para ${pessoa.email}`, erro);
+      await ctx.db
+        .update(usuarios)
+        .set({ ultimoResumoAte: pessoa.desde })
+        .where(and(eq(usuarios.id, pessoa.id), doMarco(ate)));
       continue;
     }
-    await ctx.db
-      .update(usuarios)
-      .set({ ultimoResumoAte: novas.at(-1)!.criadoEm })
-      .where(eq(usuarios.id, pessoa.id));
     enviados++;
   }
   return enviados;

@@ -5,7 +5,7 @@ import { contextoDeTeste } from "../../testes/contexto";
 import { AcessoNegado } from "./contexto";
 import { editarItem } from "./itens";
 import {
-  burndown,
+  pontosRestantes,
   diaDoInstante,
   notaMedia,
   obterMetricas,
@@ -55,8 +55,8 @@ test.each([
     hoje: "2026-03-10",
     restantes: [4, 4, 4, 4],
   },
-])("burndown: $caso", ({ itens, hoje, restantes }) => {
-  const resultado = burndown({ inicio: "2026-03-02", fim: "2026-03-05" }, itens, hoje);
+])("pontos restantes: $caso", ({ itens, hoje, restantes }) => {
+  const resultado = pontosRestantes({ inicio: "2026-03-02", fim: "2026-03-05" }, itens, hoje);
   expect(resultado.dias.map((dia) => dia.restantes)).toEqual(restantes);
   expect(resultado.dias[0].ideal).toBe(resultado.total);
   expect(resultado.dias.at(-1)!.ideal).toBe(0);
@@ -105,7 +105,7 @@ test("as métricas usam a data de conclusão gravada pelo Quadro, e só o Time a
   await iniciarSprint(ctx, davi, sprint.id);
   await mudarStatusDoItem(ctx, davi, a, "concluido");
 
-  expect((await obterMetricas(ctx, davi, projeto.id)).burndown).toMatchObject({
+  expect((await obterMetricas(ctx, davi, projeto.id)).pontosRestantes).toMatchObject({
     total: 8,
     dias: [{ dia: hoje, restantes: 5 }],
   });

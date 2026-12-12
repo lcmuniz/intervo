@@ -48,7 +48,7 @@ function doGitHub(segredo: string, payload: object, entrega = crypto.randomUUID(
 
 const pr = (action: string, titulo: string, extra: object = {}) => ({
   action,
-  pull_request: { title: titulo, body: null, draft: false, merged: false, user: { login: "davi" }, ...extra },
+  pull_request: { number: 12, title: titulo, body: null, draft: false, merged: false, user: { login: "davi" }, ...extra },
 });
 
 test("Itens ganham número sequencial por Projeto, citável como I-N", async () => {
@@ -84,8 +84,12 @@ test("PR aberta leva o Item a Em revisão e a mergeada leva a Concluído, recalc
 
   const chamado = await obterChamado(ctx, nina, chamadoId);
   expect(chamado.status).toBe("em_homologacao");
-  // o autor da PR tem o username de uma pessoa do Time
-  expect(chamado.linhaDoTempo.at(-1)).toMatchObject({ statusNovo: "em_homologacao", autor: "Davi" });
+  // login do payload não prova quem é a pessoa: a mudança é da Integração, com a PR no detalhe
+  expect(chamado.linhaDoTempo.at(-1)).toMatchObject({
+    statusNovo: "em_homologacao",
+    autor: "Integração",
+    detalhe: "Pull request #12 de @davi",
+  });
 });
 
 test("PR fechada sem merge, rascunho ou evento de outro tipo não mudam nada", async () => {
@@ -121,8 +125,8 @@ test("a mesma entrega repetida não aplica a mudança de novo", async () => {
   expect((await obterItem(ctx, admin, itemId)).status).toBe("em_andamento");
 });
 
-test("Item fora da Sprint ativa ou cancelado é ignorado; sem autor conhecido, aparece a Integração", async () => {
-  const { nina, projeto, chamadoId, itemId, numero, segredo, admin } = await montar();
+test("Item fora da Sprint ativa ou cancelado é ignorado", async () => {
+  const { projeto, itemId, numero, segredo, admin } = await montar();
   const noBacklog = await item(projeto.id, "Ainda no Backlog");
   const numeroDoBacklog = (await obterItem(ctx, admin, noBacklog)).numero;
   const cancelado = await item(projeto.id, "Desistimos");
@@ -136,7 +140,19 @@ test("Item fora da Sprint ativa ou cancelado é ignorado; sem autor conhecido, a
   expect((await receberWebhookDeGit(ctx, projeto.id, cabecalhos, corpo)).mensagem).toBe(`Itens movidos: I-${numero}.`);
   expect((await obterItem(ctx, admin, noBacklog)).status).toBe("a_fazer");
   expect((await obterItem(ctx, admin, itemId)).status).toBe("concluido");
-  expect((await obterChamado(ctx, nina, chamadoId)).linhaDoTempo.at(-1)).toMatchObject({ autor: "Integração" });
+});
+
+test("PR de fork não move Item", async () => {
+  const { projeto, itemId, numero, segredo, admin } = await montar();
+  const { cabecalhos, corpo } = doGitHub(
+    segredo,
+    pr("opened", `I-${numero}`, { head: { repo: { full_name: "estranho/portal" } }, base: { repo: { full_name: "orgao/portal" } } }),
+  );
+  expect(await receberWebhookDeGit(ctx, projeto.id, cabecalhos, corpo)).toEqual({
+    status: 200,
+    mensagem: "Ignorado: pull request de fork.",
+  });
+  expect((await obterItem(ctx, admin, itemId)).status).toBe("a_fazer");
 });
 
 test("o GitLab autentica pelo token e mergeia pelo evento de merge request", async () => {

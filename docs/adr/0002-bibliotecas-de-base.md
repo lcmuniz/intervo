@@ -17,5 +17,5 @@ A especificação deixou três escolhas em aberto para a primeira fatia. Decidim
 ## Consequences
 
 - Convite e redefinição de senha serão construídos sobre o mesmo mecanismo de token com hash.
-- Não há limite de tentativas de login. Precisa existir antes de o sistema ser exposto à internet.
+- O limite de tentativas de login e de redefinição de senha veio depois, na v2 (`src/casos-de-uso/tentativas.ts`), com contagem no banco por pessoa e por origem.
 - Se um dia for preciso login social ou autenticação em dois fatores, a escolha deve ser revista em vez de estendida à mão.

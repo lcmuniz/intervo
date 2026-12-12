@@ -152,7 +152,7 @@ O e-mail diário que cada pessoa do **Time** recebe com as notificações não l
 _Avoid_: Digest, boletim
 
 **Integração com Git**:
-O webhook por **Projeto** que recebe pull requests do GitHub e merge requests do GitLab. Uma PR que cita um **Item** da **Sprint** ativa (I-42 no título ou na descrição) leva o Item a Em revisão quando é aberta e a Concluído quando é mergeada. A mudança aparece como feita pela pessoa do **Time** com o mesmo e-mail ou username do autor da PR, ou por "Integração".
+O webhook por **Projeto** que recebe pull requests do GitHub e merge requests do GitLab. Uma PR que cita um **Item** da **Sprint** ativa (I-42 no título ou na descrição) leva o Item a Em revisão quando é aberta e a Concluído quando é mergeada. PRs vindas de fork são ignoradas. A mudança aparece como feita por "Integração", com a PR e o login de quem a abriu no detalhe, porque o login do provedor não prova quem é a pessoa no Intervo.
 _Avoid_: Hook, automação do Git
 
 **Comentário ao solicitante**:

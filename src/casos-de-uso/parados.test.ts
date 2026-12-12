@@ -43,15 +43,18 @@ test("um Chamado Aberto além do limite aparece parado na lista e na Triagem, e 
   avancarHoras(1);
 
   expect(
-    (await listarChamados(ctx, nina, projeto.id)).map((c) => [c.titulo, c.paradoHaDias]),
+    (await listarChamados(ctx, admin, projeto.id)).map((c) => [c.titulo, c.paradoHaDias]),
   ).toEqual([
     ["Aceito", null],
     ["Recente", null],
     ["Antigo", 3],
   ]);
-  expect((await listarChamados(ctx, nina, projeto.id, { parados: true })).map((c) => c.titulo)).toEqual([
+  expect((await listarChamados(ctx, admin, projeto.id, { parados: true })).map((c) => c.titulo)).toEqual([
     "Antigo",
   ]);
+  // o destaque é de gestão: o negócio não o vê, e o filtro não esconde nada dele
+  expect((await listarChamados(ctx, nina, projeto.id)).every((c) => c.paradoHaDias === null)).toBe(true);
+  expect(await listarChamados(ctx, nina, projeto.id, { parados: true })).toHaveLength(3);
   expect((await listarChamadosAguardandoTriagem(ctx, admin)).map((c) => [c.titulo, c.paradoHaDias])).toEqual([
     ["Antigo", 3],
     ["Recente", null],

@@ -44,7 +44,7 @@ function Velocidade({ sprints }: { sprints: { nome: string; pontos: number; semP
 }
 
 /** Linha dos pontos restantes sobre a linha ideal tracejada, com rótulo direto em cada uma. */
-function Burndown({
+function GraficoDePontosRestantes({
   total,
   pontosPorDia,
 }: {
@@ -67,7 +67,7 @@ function Burndown({
       viewBox={`0 0 ${largura} ${altura}`}
       className="mt-4 w-full max-w-3xl"
       role="img"
-      aria-label={`Burndown: ${ultimo ? `${ultimo.restantes} de ${total} pontos restantes em ${dia(ultimo.dia)}` : "a Sprint ainda não começou"}`}
+      aria-label={`Pontos restantes: ${ultimo ? `${ultimo.restantes} de ${total} pontos restantes em ${dia(ultimo.dia)}` : "a Sprint ainda não começou"}`}
     >
       {[0, total].map((valor) => (
         <g key={valor}>
@@ -128,17 +128,17 @@ export default async function PaginaDeMetricas({ params }: { params: Promise<{ i
     <div className="mx-auto max-w-6xl">
       <CabecalhoDePagina titulo="Métricas" descricao="Só o Time vê esta página." />
 
-      <section aria-labelledby="burndown" className={`mt-6 ${cartao}`}>
-        <h2 id="burndown" className={tituloDeSecao}>
-          Burndown{metricas.burndown && `: ${metricas.burndown.nome}`}
+      <section aria-labelledby="pontos-restantes" className={`mt-6 ${cartao}`}>
+        <h2 id="pontos-restantes" className={tituloDeSecao}>
+          Pontos restantes{metricas.pontosRestantes && `: ${metricas.pontosRestantes.nome}`}
         </h2>
-        {!metricas.burndown ? (
+        {!metricas.pontosRestantes ? (
           <p className="mt-2 text-apoio">Não há Sprint ativa neste Projeto no momento.</p>
-        ) : metricas.burndown.total === 0 ? (
+        ) : metricas.pontosRestantes.total === 0 ? (
           <p className="mt-2 text-apoio">Nenhum Item com pontos nesta Sprint.</p>
         ) : (
           <>
-            <Burndown total={metricas.burndown.total} pontosPorDia={metricas.burndown.dias} />
+            <GraficoDePontosRestantes total={metricas.pontosRestantes.total} pontosPorDia={metricas.pontosRestantes.dias} />
             <details className="mt-2 text-sm">
               <summary className="cursor-pointer text-apoio">Ver como tabela</summary>
               <table className={tabela}>
@@ -150,7 +150,7 @@ export default async function PaginaDeMetricas({ params }: { params: Promise<{ i
                   </tr>
                 </thead>
                 <tbody>
-                  {metricas.burndown.dias.map((ponto) => (
+                  {metricas.pontosRestantes.dias.map((ponto) => (
                     <tr key={ponto.dia}>
                       <td>{dia(ponto.dia)}</td>
                       <td>{ponto.restantes ?? "–"}</td>

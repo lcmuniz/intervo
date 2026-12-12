@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
+import { ehGestor } from "@/casos-de-uso/acesso";
 import { listarChamados } from "@/casos-de-uso/chamados";
 import { type StatusDoChamado, statusDoChamado } from "@/casos-de-uso/derivacao";
 import { nomeDoTipo } from "@/componentes/chamados";
@@ -47,7 +48,8 @@ export default async function PaginaDeChamados({
   const selecionado = interpretarStatus(statusBruto);
   const tipo = texto(consulta.tipo);
   const busca = texto(consulta.busca);
-  const parados = consulta.parados === "sim";
+  const gestor = ehGestor(usuario.papel);
+  const parados = gestor && consulta.parados === "sim";
 
   const ctx = contexto();
   const [todosDoProjeto, chamados] = await Promise.all([
@@ -132,10 +134,12 @@ export default async function PaginaDeChamados({
             ))}
           </select>
         </div>
-        <label className="col-span-2 flex min-h-11 items-center gap-2 text-sm sm:col-span-1 sm:min-h-10">
-          <input type="checkbox" name="parados" value="sim" defaultChecked={parados} />
-          Só parados
-        </label>
+        {gestor && (
+          <label className="col-span-2 flex min-h-11 items-center gap-2 text-sm sm:col-span-1 sm:min-h-10">
+            <input type="checkbox" name="parados" value="sim" defaultChecked={parados} />
+            Só parados
+          </label>
+        )}
         <div className="col-span-2 flex items-center gap-3 sm:col-span-1">
           <button type="submit" className={botaoSecundario}>
             Filtrar

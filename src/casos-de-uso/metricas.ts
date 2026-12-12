@@ -34,7 +34,7 @@ function diasEntre(inicio: string, fim: string) {
  * sem valor. Só entram Itens com pontos; um Item concluído sem data (de antes da coluna
  * `concluido_em`) não entra, porque não se sabe em que dia ele saiu.
  */
-export function burndown(
+export function pontosRestantes(
   sprint: { inicio: string; fim: string },
   daSprint: { pontos: number | null; concluido: boolean; concluidoEm: Date | null }[],
   hoje: string,
@@ -123,9 +123,9 @@ export async function obterMetricas(ctx: Contexto, ator: Usuario, projetoId: str
         .filter((sprint) => sprint.situacao === "encerrada")
         .map((sprint) => ({ nome: sprint.nome, itens: itensDa(sprint.id) })),
     ),
-    burndown: ativa && {
+    pontosRestantes: ativa && {
       nome: ativa.nome,
-      ...burndown(
+      ...pontosRestantes(
         ativa,
         itensDa(ativa.id).map((item) => ({ ...item, concluido: item.status === "concluido" })),
         hoje,

@@ -72,6 +72,15 @@ test("quem desligou o resumo e quem está inativo não recebem", async () => {
   expect(enviados.filter((m) => m.para === gil.email)).toHaveLength(0);
 });
 
+test("duas execuções simultâneas do cron mandam um e-mail só", async () => {
+  const { nina, projeto } = await montar();
+  await abrir(nina, projeto.id, "Relatório mensal");
+
+  const resultados = await Promise.all([enviarResumosDiarios(ctx), enviarResumosDiarios(ctx)]);
+  expect(resultados.sort()).toEqual([0, 1]);
+  expect(enviados).toHaveLength(1);
+});
+
 test("se o envio falha, a próxima rodada tenta de novo as mesmas notificações", async () => {
   const { nina, projeto } = await montar();
   await abrir(nina, projeto.id, "Relatório mensal");

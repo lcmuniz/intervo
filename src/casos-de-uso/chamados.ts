@@ -472,12 +472,16 @@ export async function listarChamados(
     entrada: projeto.diasAteParadoNaEntrada,
     homologacao: projeto.diasAteParadoNaHomologacao,
   };
+  // o destaque de parado é ferramenta de gestão: o negócio não o vê nem filtra por ele
+  const gestor = ehGestor(ator.papel);
   return linhas
     .map((linha) => {
       const calculado = calculados.get(linha.id)!;
-      const paradoHaDias = diasParado(calculado.status, mudancas.get(linha.id), limites, ctx.agora());
+      const paradoHaDias = gestor
+        ? diasParado(calculado.status, mudancas.get(linha.id), limites, ctx.agora())
+        : null;
       return { ...linha, ...calculado, paradoHaDias };
     })
     .filter((chamado) => !statusPermitidos || statusPermitidos.has(chamado.status))
-    .filter((chamado) => !filtro.parados || chamado.paradoHaDias !== null);
+    .filter((chamado) => !gestor || !filtro.parados || chamado.paradoHaDias !== null);
 }

@@ -20,7 +20,8 @@ export type EventoDePullRequest = {
   entrega: string | null;
   acao: "aberta" | "mergeada";
   texto: string;
-  autor: { login?: string; email?: string };
+  /** Como a mudança aparece na Linha do tempo, por exemplo "Pull request #12 de @davi". */
+  referencia: string;
 };
 
 export type LeituraDoWebhook =
@@ -32,6 +33,9 @@ const iguais = (a: string, b: string) => {
   const [x, y] = [Buffer.from(a), Buffer.from(b)];
   return x.length === y.length && timingSafeEqual(x, y);
 };
+
+/** Corpo maior que isto é recusado antes de qualquer leitura; os payloads de PR ficam bem abaixo. */
+export const TAMANHO_MAXIMO_DO_WEBHOOK = 1024 * 1024;
 
 /** Confere a assinatura e traduz o corpo de um webhook do GitHub ou do GitLab. Não toca no banco. */
 export function lerWebhook(cabecalhos: Headers, corpo: string, segredo: string): LeituraDoWebhook {
@@ -45,6 +49,10 @@ export function lerWebhook(cabecalhos: Headers, corpo: string, segredo: string):
     if (doGitHub !== "pull_request") return { tipo: "ignorado", motivo: `evento ${doGitHub}` };
     const dados = JSON.parse(corpo);
     const pr = dados.pull_request ?? {};
+    // PR de fork vem de fora do repositório: num projeto público, qualquer pessoa poderia mover Itens
+    if ((pr.head?.repo?.full_name ?? null) !== (pr.base?.repo?.full_name ?? null)) {
+      return { tipo: "ignorado", motivo: "pull request de fork" };
+    }
     const acao =
       ["opened", "reopened", "ready_for_review"].includes(dados.action) && !pr.draft
         ? "aberta"
@@ -58,7 +66,7 @@ export function lerWebhook(cabecalhos: Headers, corpo: string, segredo: string):
         entrega: cabecalhos.get("x-github-delivery"),
         acao,
         texto: `${pr.title ?? ""}\n${pr.body ?? ""}`,
-        autor: { login: pr.user?.login },
+        referencia: `Pull request #${pr.number ?? "?"} de @${pr.user?.login ?? "?"}`,
       },
     };
   }
@@ -68,6 +76,7 @@ export function lerWebhook(cabecalhos: Headers, corpo: string, segredo: string):
     if (doGitLab !== "Merge Request Hook") return { tipo: "ignorado", motivo: `evento ${doGitLab}` };
     const dados = JSON.parse(corpo);
     const mr = dados.object_attributes ?? {};
+    if (mr.source_project_id !== mr.target_project_id) return { tipo: "ignorado", motivo: "merge request de fork" };
     const acao =
       ["open", "reopen"].includes(mr.action) && !mr.draft ? "aberta" : mr.action === "merge" ? "mergeada" : null;
     if (!acao) return { tipo: "ignorado", motivo: `ação ${mr.action}` };
@@ -77,7 +86,7 @@ export function lerWebhook(cabecalhos: Headers, corpo: string, segredo: string):
         entrega: cabecalhos.get("idempotency-key") ?? cabecalhos.get("x-gitlab-event-uuid"),
         acao,
         texto: `${mr.title ?? ""}\n${mr.description ?? ""}`,
-        autor: { login: dados.user?.username, email: dados.user?.email },
+        referencia: `Merge request !${mr.iid ?? "?"} de @${dados.user?.username ?? "?"}`,
       },
     };
   }
@@ -88,26 +97,20 @@ export function lerWebhook(cabecalhos: Headers, corpo: string, segredo: string):
 const INTEGRACAO = { email: "integracao@intervo.invalid", username: "integracao", nome: "Integração" };
 
 /**
- * Quem aparece como autor das mudanças: a pessoa do Time com o mesmo e-mail ou username do autor da
- * PR, ou o usuário "Integração". Este é inativo e externo: nunca entra no sistema nem aparece na gestão.
+ * O autor das mudanças vindas do Git. Login e e-mail do payload não provam quem é a pessoa no Intervo,
+ * então a mudança é sempre da "Integração", e quem abriu a PR vai no detalhe do evento. O usuário é
+ * inativo e externo: nunca entra no sistema nem aparece na gestão.
  */
-async function autorDoEvento(ctx: Contexto, autor: EventoDePullRequest["autor"]): Promise<Usuario> {
-  const doTime = and(eq(usuarios.ativo, true), inArray(usuarios.papel, ["administrador", "gerente", "desenvolvedor"]));
-  const colunas = { id: usuarios.id, email: usuarios.email, username: usuarios.username, nome: usuarios.nome, papel: usuarios.papel };
-  for (const condicao of [
-    autor.email && eq(usuarios.email, autor.email.toLowerCase()),
-    autor.login && eq(usuarios.username, autor.login.toLowerCase()),
-  ]) {
-    if (!condicao) continue;
-    const [pessoa] = await ctx.db.select(colunas).from(usuarios).where(and(doTime, condicao));
-    if (pessoa) return pessoa;
-  }
+async function usuarioDaIntegracao(ctx: Contexto): Promise<Usuario> {
   // shortcut: se alguém já tiver o username "integracao", a criação falha; trocar o username aqui se acontecer
   await ctx.db
     .insert(usuarios)
     .values({ ...INTEGRACAO, papel: "externo", ativo: false, resumoDiario: false })
     .onConflictDoNothing({ target: usuarios.email });
-  const [integracao] = await ctx.db.select(colunas).from(usuarios).where(eq(usuarios.email, INTEGRACAO.email));
+  const [integracao] = await ctx.db
+    .select({ id: usuarios.id, email: usuarios.email, username: usuarios.username, nome: usuarios.nome, papel: usuarios.papel })
+    .from(usuarios)
+    .where(eq(usuarios.email, INTEGRACAO.email));
   return integracao;
 }
 
@@ -159,7 +162,7 @@ export async function receberWebhookDeGit(
   }
 
   try {
-    const ator = await autorDoEvento(ctx, evento.autor);
+    const ator = await usuarioDaIntegracao(ctx);
     const destino = DESTINO[evento.acao];
     const citados = await ctx.db
       .select({
@@ -184,7 +187,8 @@ export async function receberWebhookDeGit(
       }
       if (!destino.vindoDe.includes(item.status)) continue;
       try {
-        await aplicarStatusDoItem(ctx, ator, item, destino.status);
+        // o status é conferido de novo no UPDATE: outra entrega pode ter movido o Item desde a leitura
+        await aplicarStatusDoItem(ctx, ator, item, destino.status, destino.vindoDe, evento.referencia);
         movidos.push(codigo);
       } catch (erro) {
         if (!(erro instanceof ErroDeNegocio)) throw erro;

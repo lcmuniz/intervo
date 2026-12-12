@@ -9,10 +9,10 @@ Especificação: `.scratch/intervo-v2/spec.md` (história 23; "Integração com 
 **Status:** done
 
 - [x] Itens com número sequencial por Projeto, com migração que numera os existentes pela data de criação
-- [x] Segredo do webhook gerado por Projeto em Configurações, guardado como hash; assinatura verificada em toda chamada
+- [x] Segredo do webhook gerado por Projeto em Configurações; assinatura verificada em toda chamada (o segredo fica em claro, ver o desvio nas notas)
 - [x] PR aberta que cita o Item: Em revisão; PR mergeada: Concluído; PR fechada sem merge: nada muda
 - [x] Item fora da Sprint ativa ou cancelado é ignorado e registrado no log
-- [x] O evento chega como se fosse do autor da PR quando o e-mail bater com um usuário do Time; caso contrário, aparece como "Integração"
+- [x] O evento aparece como "Integração", com a PR e o login do autor no detalhe (mudado na revisão, ver notas)
 - [x] Chamadas repetidas do mesmo evento não aplicam a mudança duas vezes
 
 ## Decisões
@@ -27,6 +27,7 @@ Especificação: `.scratch/intervo-v2/spec.md` (história 23; "Integração com 
 - Rota `POST /webhooks/git/[projetoId]`, sem sessão; a autenticação é a assinatura (GitHub) ou o token (GitLab). Projeto sem integração responde 404; assinatura errada, 401.
 - `src/casos-de-uso/integracao-git.ts`: `lerWebhook` (confere e traduz, sem banco) e `receberWebhookDeGit`. Rascunhos são ignorados; `ready_for_review` conta como aberta. PR aberta não puxa de volta um Item que já está em Em revisão ou Concluído.
 - Repetição: a entrega (`X-GitHub-Delivery`, ou `Idempotency-Key`/`X-Gitlab-Event-UUID` no GitLab) fica em `entregas_de_webhook`; se o processamento falha, ela é liberada para o reenvio valer.
-- Autor: a pessoa ativa do Time com o mesmo e-mail (o GitLab manda; o GitHub, não) ou o mesmo username do login. Sem correspondência, o usuário "Integração", criado sob demanda como externo e inativo, para não entrar nem aparecer na gestão.
+- Autor: sempre o usuário "Integração", criado sob demanda como externo e inativo, para não entrar nem aparecer na gestão. O detalhe do evento traz "Pull request #12 de @login". A primeira versão casava login ou e-mail com alguém do Time; a revisão apontou que o payload não prova identidade (dá para forjar a autoria), e a correspondência saiu.
+- Revisão: PRs de fork (repositório de origem diferente do de destino) são ignoradas; corpo acima de 1 MiB ou sem Content-Length responde 413 antes da leitura; o status de origem é conferido no próprio UPDATE (`aplicarStatusDoItem` com `vindoDe`), então entregas simultâneas não fazem um Item Concluído voltar.
 - `mudarStatusDoItem` foi dividido: a checagem de acesso fica nele, e a mudança com recálculo vai para `aplicarStatusDoItem`, que a integração reaproveita.
 - Gestor pode gerar um novo segredo ou desligar a integração.
