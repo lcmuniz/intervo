@@ -1,0 +1,34 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { alterarMeuNome, trocarMinhaSenha } from "@/casos-de-uso/conta";
+import { type EstadoDaAcao, executar, texto } from "@/servidor/acao";
+import { contexto } from "@/servidor/contexto";
+import { exigirUsuario, tokenDaSessaoAtual } from "@/servidor/sessao";
+
+export async function acaoAlterarMeuNome(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  const estado = await executar(
+    () => alterarMeuNome(contexto(), ator, { nome: texto(formulario, "nome") }),
+    "Nome salvo.",
+  );
+  revalidatePath("/", "layout");
+  return estado;
+}
+
+export async function acaoTrocarMinhaSenha(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  const novaSenha = texto(formulario, "novaSenha");
+  if (novaSenha !== texto(formulario, "confirmacao")) {
+    return { erro: "As duas senhas novas não são iguais." };
+  }
+  return executar(
+    async () =>
+      trocarMinhaSenha(contexto(), ator, {
+        senhaAtual: texto(formulario, "senhaAtual"),
+        novaSenha,
+        tokenDaSessao: await tokenDaSessaoAtual(),
+      }),
+    "Senha trocada. As suas outras sessões foram encerradas.",
+  );
+}

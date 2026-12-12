@@ -139,16 +139,20 @@ export async function pedirRedefinicaoDeSenha(
     .catch((erro) => console.error("Falha ao enviar redefinição de senha", erro));
 }
 
+export function validarNovaSenha(senha: string) {
+  if (senha.length < TAMANHO_MINIMO_DA_SENHA) {
+    throw new ErroDeNegocio(
+      `A senha precisa ter pelo menos ${TAMANHO_MINIMO_DA_SENHA} caracteres.`,
+    );
+  }
+}
+
 /** Conclui tanto o convite quanto a redefinição: o link recebido por e-mail é o mesmo. */
 export async function definirSenhaComToken(
   ctx: Contexto,
   dados: { token: string; senha: string },
 ) {
-  if (dados.senha.length < TAMANHO_MINIMO_DA_SENHA) {
-    throw new ErroDeNegocio(
-      `A senha precisa ter pelo menos ${TAMANHO_MINIMO_DA_SENHA} caracteres.`,
-    );
-  }
+  validarNovaSenha(dados.senha);
   const senhaHash = await gerarHashDaSenha(dados.senha);
 
   await ctx.db.transaction(async (tx) => {

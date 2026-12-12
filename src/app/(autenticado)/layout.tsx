@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { acaoSair } from "@/app/entrar/acoes";
 import { ehGestor } from "@/casos-de-uso/acesso";
 import { contarNotificacoesNaoLidas } from "@/casos-de-uso/notificacoes";
@@ -67,11 +68,17 @@ export default async function LayoutAutenticado({
           />
         </div>
         <div className="ml-auto flex items-center gap-2.5 lg:ml-0 lg:flex-wrap lg:border-t lg:border-white/15 lg:px-1 lg:pt-4">
-          <Avatar nome={usuario.nome} className="size-9 text-sm" />
-          <p className="min-w-0 flex-1 text-sm leading-tight">
-            <span className="block truncate font-semibold">{usuario.nome}</span>
-            <span className="block truncate text-white/75">{nomeDoPapel[usuario.papel]}</span>
-          </p>
+          <Link
+            href="/conta"
+            className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-1 transition-colors duration-150 hover:bg-white/10 focus-visible:outline-white motion-reduce:transition-none"
+          >
+            <Avatar nome={usuario.nome} className="size-9 text-sm" />
+            <span className="min-w-0 flex-1 text-sm leading-tight">
+              <span className="sr-only">Minha conta: </span>
+              <span className="block truncate font-semibold">{usuario.nome}</span>
+              <span className="block truncate text-white/75">{nomeDoPapel[usuario.papel]}</span>
+            </span>
+          </Link>
           <form action={acaoSair} className="lg:w-full">
             <button
               type="submit"

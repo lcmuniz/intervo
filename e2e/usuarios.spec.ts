@@ -35,3 +35,12 @@ test("o Administrador convida, edita, desativa e reativa uma pessoa", async ({ b
   await linha.getByRole("button", { name: "Reativar Rui Rocha Lima" }).click();
   await expect(linha).toContainText("Convite pendente");
 });
+
+test("qualquer pessoa chega a Minha conta pelo próprio nome no menu", async ({ browser }) => {
+  const nina = await entrarComo(browser, pessoas.nina);
+  await nina.getByRole("link", { name: /^Minha conta/ }).click();
+
+  await expect(nina.getByRole("heading", { name: "Minha conta", exact: true })).toBeVisible();
+  await expect(nina.getByText(pessoas.nina.email)).toBeVisible();
+  await expect(nina.getByLabel("Nome de exibição")).toHaveValue(pessoas.nina.nome);
+});

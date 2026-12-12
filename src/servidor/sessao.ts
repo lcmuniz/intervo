@@ -24,6 +24,11 @@ export async function encerrarSessao() {
   cookiesDaRequisicao.delete(COOKIE_DA_SESSAO);
 }
 
+/** Token da sessão desta requisição, para operações que preservam a sessão em uso. */
+export async function tokenDaSessaoAtual() {
+  return (await cookies()).get(COOKIE_DA_SESSAO)?.value ?? "";
+}
+
 /** Usuário da requisição atual, ou null. Consulta o banco uma vez por requisição. */
 export const usuarioAtual = cache(async () => {
   const token = (await cookies()).get(COOKIE_DA_SESSAO)?.value;
