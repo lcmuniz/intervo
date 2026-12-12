@@ -3,8 +3,12 @@ import { eventosDoChamado } from "@/db/esquema";
 import type { Usuario } from "./acesso";
 import type { Contexto } from "./contexto";
 import type { StatusDoChamado } from "./derivacao";
+import { enfileirarWebhooks } from "./webhooks-de-saida";
 
-/** Acrescenta à Linha do tempo uma mudança de status. Chame na mesma transação que a causou. */
+/**
+ * Acrescenta à Linha do tempo uma mudança de status e enfileira os Webhooks de saída.
+ * Chame na mesma transação que a causou.
+ */
 export async function registrarMudancaDeStatus(
   conexao: Conexao,
   ctx: Contexto,
@@ -17,6 +21,7 @@ export async function registrarMudancaDeStatus(
   },
 ) {
   await conexao.insert(eventosDoChamado).values({ ...mudanca, autorId: autor.id, em: ctx.agora() });
+  await enfileirarWebhooks(conexao, ctx, mudanca);
 }
 
 /** Acrescenta à Linha do tempo que um Item entrou no Chamado ou saiu dele. Chame na mesma transação. */

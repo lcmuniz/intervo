@@ -6,6 +6,7 @@ import { armazenamentoEmDisco, limitesDeAnexo } from "./armazenamento";
 import { armazenamentoS3DaConfiguracao } from "./armazenamento-s3";
 import { criarCorreio } from "./correio";
 import { segredoDaAplicacao } from "./segredo-da-aplicacao";
+import { clienteDeWebhook } from "./webhooks";
 
 function limite(variavel: string, padrao: Limite): Limite {
   const maximo = Number(process.env[variavel]);
@@ -39,5 +40,6 @@ export function contexto(): Contexto {
     limitesDeAnexo,
     segredoDaAplicacao: segredoDaAplicacao(),
     limitesDeTentativas,
+    webhooks: clienteDeWebhook,
   };
 }

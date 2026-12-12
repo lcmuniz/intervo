@@ -69,6 +69,7 @@ function descricaoDoEvento(evento: EventoDaLinhaDoTempo) {
   if (evento.tipo === "item_vinculado") return `Item vinculado${item}`;
   if (evento.tipo === "item_desvinculado") return `Item desvinculado${item}`;
   if (evento.tipo === "mesclado") return `Chamado ${evento.item ?? ""} mesclado neste`;
+  if (evento.tipo === "lembrete_de_homologacao") return "Lembrete de homologação enviado ao negócio";
   if (!evento.statusNovo) return "";
   return evento.statusAnterior
     ? `De ${nomeDoStatus[evento.statusAnterior]} para ${nomeDoStatus[evento.statusNovo]}`

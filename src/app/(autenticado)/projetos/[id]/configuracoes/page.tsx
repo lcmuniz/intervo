@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Fragment } from "react";
 import { ehGestor } from "@/casos-de-uso/acesso";
+import { listarAutomacoes } from "@/casos-de-uso/automacoes";
 import {
   diasDaSemana,
   DURACAO_MAXIMA_DA_SPRINT_EM_SEMANAS,
@@ -12,8 +13,14 @@ import { obterSegredoDoWebhook } from "@/casos-de-uso/integracao-git";
 import { LIMITE_MAXIMO_DA_META_EM_HORAS } from "@/casos-de-uso/metas";
 import { LIMITE_MAXIMO_DE_PARADO_EM_DIAS } from "@/casos-de-uso/parados";
 import { sugerirProximaSprint } from "@/casos-de-uso/sprints";
+import {
+  EVENTOS_DE_WEBHOOK,
+  listarWebhooksDeSaida,
+  nomeDoEvento,
+  type EventoDeWebhook,
+} from "@/casos-de-uso/webhooks-de-saida";
 import { Campo } from "@/componentes/campo";
-import { dia } from "@/componentes/chamados";
+import { dataEHora, dia } from "@/componentes/chamados";
 import { botaoSecundario, campo, cartao, rotulo, tituloDeSecao } from "@/componentes/estilos";
 import { Formulario } from "@/componentes/formulario";
 import { CabecalhoDePagina } from "@/componentes/pagina";
@@ -23,12 +30,19 @@ import { acaoEditarProjeto } from "../../../acoes";
 import { acaoConfigurarSprints } from "../sprints/acoes";
 import {
   acaoConfigurarLimitesDeParado,
+  acaoApagarWebhookDeSaida,
+  acaoConfigurarAutomacao,
   acaoConfigurarMetasDeAtendimento,
+  acaoCriarWebhookDeSaida,
   acaoDesligarIntegracaoGit,
   acaoGerarSegredoDoWebhook,
+  acaoGerarSegredoDoWebhookDeSaida,
+  acaoReenviarEntrega,
 } from "./acoes";
 
 export const metadata: Metadata = { title: "Configurações" };
+
+const nomeDaSituacao = { pendente: "Pendente", entregue: "Entregue", falhou: "Falhou" } as const;
 
 const urgencias = [
   { chave: "alta", nome: "Alta" },
@@ -45,6 +59,8 @@ export default async function PaginaDeConfiguracoes({
   const sugestao = await ou404(sugerirProximaSprint(contexto(), usuario, projeto.id));
   const podeEditar = ehGestor(usuario.papel) && !projeto.arquivado;
   const segredo = podeEditar ? await obterSegredoDoWebhook(contexto(), usuario, projeto.id) : null;
+  const webhooksDeSaida = podeEditar ? await listarWebhooksDeSaida(contexto(), usuario, projeto.id) : [];
+  const automacoes = podeEditar ? await listarAutomacoes(contexto(), usuario, projeto.id) : [];
   const enderecoDoWebhook = `${process.env.APP_URL ?? "http://localhost:3000"}/webhooks/git/${projeto.id}`;
   const base = `/projetos/${projeto.id}`;
   const semanasTexto =
@@ -355,6 +371,161 @@ export default async function PaginaDeConfiguracoes({
                 </Formulario>
               </div>
             )}
+          </section>
+        )}
+        {podeEditar && (
+          <section aria-labelledby="automacoes" className={cartao}>
+            <h2 id="automacoes" className={tituloDeSecao}>
+              Automações
+            </h2>
+            <p className="mt-1 text-sm text-apoio">
+              Regras prontas que o Intervo aplica sozinho neste Projeto, verificadas de hora em hora.
+            </p>
+            <ul className="mt-4 flex flex-col divide-y divide-linha">
+              {automacoes.map((regra) => (
+                <li key={regra.chave} className="py-3">
+                  <Formulario acao={acaoConfigurarAutomacao} enviar="Salvar" classeDoBotao={botaoSecundario} limparAoConcluir={false}>
+                    <input type="hidden" name="projetoId" value={projeto.id} />
+                    <input type="hidden" name="regra" value={regra.chave} />
+                    <label className="flex items-center gap-2 text-sm font-semibold">
+                      <input type="checkbox" name="ligada" defaultChecked={regra.ligada} />
+                      {regra.nome}
+                    </label>
+                    <p className="text-sm text-apoio">{regra.descricao}</p>
+                    {Object.entries(regra.parametros).map(([nome, parametro]) => (
+                      <Campo
+                        key={nome}
+                        nome={`parametro:${nome}`}
+                        id={`${regra.chave}-${nome}`}
+                        titulo={parametro.nome}
+                        type="number"
+                        min={parametro.minimo}
+                        max={parametro.maximo}
+                        required
+                        defaultValue={regra.valores[nome]}
+                      />
+                    ))}
+                  </Formulario>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {podeEditar && (
+          <section aria-labelledby="webhooks-de-saida" className={`lg:col-span-2 ${cartao}`}>
+            <h2 id="webhooks-de-saida" className={tituloDeSecao}>
+              Webhooks de saída
+            </h2>
+            <p className="mt-1 text-sm text-apoio">
+              Avisa outro sistema, com um POST em JSON, quando um Chamado é aberto ou muda de status. O
+              cabeçalho X-Intervo-Assinatura traz o HMAC-SHA256 do corpo com o segredo. Entregas que
+              falham são tentadas de novo por cerca de 21 horas.
+            </p>
+            {webhooksDeSaida.length > 0 && (
+              <ul className="mt-4 flex flex-col divide-y divide-linha text-sm">
+                {webhooksDeSaida.map((webhook) => (
+                  <li key={webhook.id} className="flex flex-col gap-2 py-3">
+                    <div className="font-mono break-all">{webhook.url}</div>
+                    <div className="text-apoio">
+                      {webhook.eventos.map((evento) => nomeDoEvento[evento as EventoDeWebhook]).join(", ")}
+                    </div>
+                    <details>
+                      <summary className="cursor-pointer">Mostrar segredo</summary>
+                      <code className="mt-1 block font-mono break-all">{webhook.segredo}</code>
+                    </details>
+                    {webhook.entregas.length === 0 ? (
+                      <p className="text-apoio">Nenhuma entrega ainda.</p>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table
+                          aria-label={`Últimas entregas para ${webhook.url}`}
+                          className="w-full text-left text-xs tabular-nums [&_td]:py-1 [&_td]:pr-3 [&_td]:align-top [&_th]:py-1 [&_th]:pr-3 [&_th]:font-semibold"
+                        >
+                          <thead>
+                            <tr>
+                              <th>Quando</th>
+                              <th>Evento</th>
+                              <th>Chamado</th>
+                              <th>Situação</th>
+                              <th>Tentativas</th>
+                              <th>HTTP</th>
+                              <th>Último erro</th>
+                              <th>
+                                <span className="sr-only">Ações</span>
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {webhook.entregas.map((entrega) => (
+                              <tr key={entrega.id}>
+                                <td className="whitespace-nowrap">{dataEHora(entrega.criadaEm)}</td>
+                                <td className="whitespace-nowrap">{nomeDoEvento[entrega.evento as EventoDeWebhook]}</td>
+                                <td>
+                                  <Link href={`${base}/chamados/${entrega.chamadoId}`} className="underline">
+                                    #{entrega.numero}
+                                  </Link>
+                                </td>
+                                <td className={entrega.situacao === "falhou" ? "font-semibold text-erro" : undefined}>
+                                  {nomeDaSituacao[entrega.situacao]}
+                                </td>
+                                <td>{entrega.tentativas}</td>
+                                <td>{entrega.ultimoCodigo ?? "–"}</td>
+                                <td className="max-w-64 break-words text-apoio">{entrega.ultimoErro ?? ""}</td>
+                                <td>
+                                  {entrega.situacao === "falhou" && (
+                                    <Formulario
+                                      acao={acaoReenviarEntrega}
+                                      enviar="Reenviar"
+                                      classeDoBotao={botaoSecundario}
+                                    >
+                                      <input type="hidden" name="entregaId" value={entrega.id} />
+                                    </Formulario>
+                                  )}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                    <div className="flex flex-wrap gap-3">
+                      <Formulario
+                        acao={acaoGerarSegredoDoWebhookDeSaida}
+                        enviar="Gerar novo segredo"
+                        classeDoBotao={botaoSecundario}
+                        confirmar="O segredo atual deixa de valer na hora. Gerar outro?"
+                      >
+                        <input type="hidden" name="webhookId" value={webhook.id} />
+                      </Formulario>
+                      <Formulario
+                        acao={acaoApagarWebhookDeSaida}
+                        enviar="Apagar"
+                        classeDoBotao={botaoSecundario}
+                        confirmar="As entregas pendentes e o histórico deste webhook somem junto. Apagar?"
+                      >
+                        <input type="hidden" name="webhookId" value={webhook.id} />
+                      </Formulario>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="mt-4 max-w-[32rem]">
+              <Formulario acao={acaoCriarWebhookDeSaida} enviar="Cadastrar webhook">
+                <input type="hidden" name="projetoId" value={projeto.id} />
+                <Campo nome="url" titulo="URL" type="url" required placeholder="https://" />
+                <fieldset className="flex flex-col gap-1.5">
+                  <legend className={rotulo}>Eventos</legend>
+                  {EVENTOS_DE_WEBHOOK.map((evento) => (
+                    <label key={evento} className="flex items-center gap-2 text-sm">
+                      <input type="checkbox" name="eventos" value={evento} defaultChecked />
+                      {nomeDoEvento[evento]}
+                    </label>
+                  ))}
+                </fieldset>
+              </Formulario>
+            </div>
           </section>
         )}
       </div>

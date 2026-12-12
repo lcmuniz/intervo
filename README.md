@@ -105,6 +105,34 @@ Agendamento de hora em hora, no cron do servidor (`crontab -e`):
 
 Em desenvolvimento, `pnpm metas` lê o `.env`.
 
+### Automações
+
+Em Configurações do Projeto, o Gerente liga regras de um catálogo fixo e ajusta os parâmetros. A única regra por enquanto é Lembrar homologação: quando um Chamado passa N dias Em homologação (padrão 3), os Usuários de negócio ativos do Projeto recebem um e-mail com o link para aceitar ou reprovar. O lembrete sai uma vez por passagem e fica na Linha do tempo; se o Chamado for reprovado e voltar, a nova passagem ganha novo lembrete.
+
+`scripts/automacoes.mts` roda as regras ligadas. Rodar duas vezes, até ao mesmo tempo, não repete lembretes. Agendamento de hora em hora, no cron do servidor (`crontab -e`):
+
+```cron
+30 * * * * cd /caminho/do/intervo && docker compose -f docker-compose.prod.yml exec -T app ./node_modules/.bin/tsx --conditions=react-server scripts/automacoes.mts >> backups/automacoes.log 2>&1
+```
+
+Em desenvolvimento, `pnpm automacoes` lê o `.env`.
+
+### Webhooks de saída
+
+Em Configurações do Projeto, o Gerente cadastra URLs que recebem um POST em JSON quando um Chamado é aberto e quando muda de status. Cada URL tem o seu segredo, e o cabeçalho `X-Intervo-Assinatura: sha256=<hex>` traz o HMAC-SHA256 do corpo com ele. `X-Intervo-Evento` diz o evento e `X-Intervo-Entrega` identifica a Entrega, igual em todas as tentativas, para o receptor descartar repetidas.
+
+A URL precisa ser `https` e não pode apontar para a rede interna: o nome é resolvido a cada envio, e loopback, rede privada e link local são recusados. Redirecionamentos não são seguidos. Em desenvolvimento, `WEBHOOKS_PERMITIR_REDE_LOCAL=1` libera `http` e a rede local.
+
+`scripts/webhooks.mts` envia as Entregas pendentes. Resposta 2xx é sucesso; qualquer outra coisa agenda nova tentativa em 1 minuto, 5 minutos, 30 minutos, 2 horas, 6 horas e 12 horas. Depois da sétima falha a Entrega desiste. Rodar duas vezes ao mesmo tempo não envia a mesma Entrega duas vezes. Entregas com mais de 30 dias são apagadas.
+
+Agendamento a cada minuto, no cron do servidor (`crontab -e`):
+
+```cron
+* * * * * cd /caminho/do/intervo && docker compose -f docker-compose.prod.yml exec -T app ./node_modules/.bin/tsx --conditions=react-server scripts/webhooks.mts >> backups/webhooks.log 2>&1
+```
+
+Em desenvolvimento, `pnpm webhooks` lê o `.env`.
+
 ### Integração com Git
 
 Em Configurações do Projeto, o Gerente liga a integração e recebe o endereço do webhook e o segredo. No GitHub, crie um webhook do repositório com esse endereço, conteúdo `application/json`, o segredo em Secret e o evento Pull requests. No GitLab, use o segredo em Secret token e marque Merge request events. O endereço precisa ser alcançável pelo provedor: `APP_URL` deve ser o endereço público.
