@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { listarAlteracoesDoItem } from "@/casos-de-uso/alteracoes";
+import { codigoDoEpico } from "@/casos-de-uso/epicos";
 import { obterItem } from "@/casos-de-uso/itens";
 import { SecaoDeAlteracoes } from "@/componentes/alteracoes";
 import { ListaDeAnexos } from "@/componentes/anexos";
@@ -43,6 +44,14 @@ export default async function PaginaDoItem({
       </span>
     </p>
   );
+  const epicoDoItem = item.epico && (
+    <p className="mt-2 text-sm">
+      Épico:{" "}
+      <Link href={`${base}/epicos/${item.epico.id}`} className={link}>
+        <span className="text-apoio tabular-nums">{codigoDoEpico(item.epico.numero)}</span> {item.epico.titulo}
+      </Link>
+    </p>
+  );
   const anexosDoItem = item.anexos.length > 0 && (
     <div className="mt-3">
       <p className="text-sm font-medium">Anexos do Chamado</p>
@@ -68,6 +77,7 @@ export default async function PaginaDoItem({
             {nomeDoTipoDeItem[item.tipo]}
           </p>
           {origem}
+          {epicoDoItem}
           {anexosDoItem}
           {item.descricao && <p className="mt-4 max-w-prose whitespace-pre-wrap">{item.descricao}</p>}
         </article>
@@ -76,7 +86,10 @@ export default async function PaginaDoItem({
     );
   }
 
-  const { responsaveis, chamados } = await opcoesDoItem(usuario, projeto.id);
+  const { responsaveis, chamados, epicos } = await opcoesDoItem(usuario, projeto.id);
+  // o Épico atual continua escolhível mesmo encerrado
+  const epicosEscolhiveis =
+    item.epico && !epicos.some((e) => e.id === item.epico!.id) ? [item.epico, ...epicos] : epicos;
   // o Chamado atual do Item continua escolhível mesmo que já não esteja Em análise
   const chamadosEscolhiveis =
     item.chamado && !chamados.some((c) => c.id === item.chamado!.id)
@@ -101,6 +114,7 @@ export default async function PaginaDoItem({
           {item.sprint?.nome ?? "No Backlog"}
         </p>
         {origem}
+        {epicoDoItem}
         {anexosDoItem}
         <div className="mt-5 border-t border-linha pt-4">
           <Formulario acao={acaoEditarItem} enviar="Salvar">
@@ -108,6 +122,7 @@ export default async function PaginaDoItem({
             <CamposDoItem
               responsaveis={responsaveis}
               chamados={chamadosEscolhiveis}
+              epicos={epicosEscolhiveis}
               inicial={{
                 titulo: item.titulo,
                 descricao: item.descricao,
@@ -115,6 +130,7 @@ export default async function PaginaDoItem({
                 pontos: item.pontos,
                 responsavelId: item.responsavel?.id ?? null,
                 chamadoId: item.chamado?.id ?? null,
+                epicoId: item.epico?.id ?? null,
               }}
             />
           </Formulario>

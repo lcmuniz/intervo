@@ -17,12 +17,14 @@ export default async function PaginaNovoItem({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ chamado?: string }>;
+  searchParams: Promise<{ chamado?: string; epico?: string }>;
 }) {
   const { usuario, projeto } = await carregarProjeto((await params).id);
-  const { responsaveis, chamados } = await opcoesDoItem(usuario, projeto.id);
+  const { responsaveis, chamados, epicos } = await opcoesDoItem(usuario, projeto.id);
   // quem chega pela página de um Chamado já traz esse Chamado escolhido e volta para ele
-  const { chamado } = await searchParams;
+  const { chamado, epico } = await searchParams;
+  // quem chega pela página de um Épico já traz esse Épico escolhido
+  const epicoDeOrigem = epicos.find((e) => e.id === epico);
   const chamadoDeOrigem = chamados.find((c) => c.id === chamado);
   const origem = chamadoDeOrigem
     ? await origemDoNovoItem(contexto(), usuario, projeto.id, chamadoDeOrigem.id)
@@ -38,14 +40,16 @@ export default async function PaginaNovoItem({
         <CamposDoItem
           responsaveis={responsaveis}
           chamados={chamados}
+          epicos={epicos}
           inicial={
-            chamadoDeOrigem && {
+            (chamadoDeOrigem || epicoDeOrigem) && {
               titulo: "",
               descricao: "",
               tipo: "historia",
               pontos: null,
               responsavelId: null,
-              chamadoId: chamadoDeOrigem.id,
+              chamadoId: chamadoDeOrigem?.id ?? null,
+              epicoId: epicoDeOrigem?.id ?? null,
             }
           }
         />

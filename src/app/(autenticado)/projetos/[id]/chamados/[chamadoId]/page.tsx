@@ -14,7 +14,9 @@ import {
   TAMANHO_MAXIMO_DO_COMENTARIO,
 } from "@/casos-de-uso/comentarios";
 import type { StatusDoChamado } from "@/casos-de-uso/derivacao";
+import { codigoDoEpico } from "@/casos-de-uso/epicos";
 import { TAMANHO_MAXIMO_DO_COMENTARIO_DA_AVALIACAO } from "@/casos-de-uso/homologacao";
+import { ProgressoDoEpico } from "@/componentes/epicos";
 import type { EstadoDaMeta } from "@/casos-de-uso/metas";
 import { TAMANHO_MAXIMO_DO_MOTIVO } from "@/casos-de-uso/triagem";
 import { dataEHora, dia, nomeDaUrgencia, nomeDoStatus, nomeDoTipo } from "@/componentes/chamados";
@@ -543,6 +545,29 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
               </li>
             ))}
           </ul>
+        )}
+        {chamado.epicos.length > 0 && (
+          <div className="mt-5 border-t border-linha pt-4">
+            <h3 className="text-sm font-semibold">Épicos</h3>
+            <ul className="mt-2 flex flex-col gap-2">
+              {chamado.epicos.map((epico) => (
+                <li key={epico.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm">
+                  <span>
+                    <span className="mr-1.5 text-apoio tabular-nums">{codigoDoEpico(epico.numero)}</span>
+                    {ehDoTime(usuario.papel) ? (
+                      <Link href={`${base}/epicos/${epico.id}`} className={link}>
+                        {epico.titulo}
+                      </Link>
+                    ) : (
+                      epico.titulo
+                    )}
+                    {epico.encerrado && <span className="text-apoio"> (encerrado)</span>}
+                  </span>
+                  <ProgressoDoEpico progresso={epico.progresso} rotulo={`Progresso de ${codigoDoEpico(epico.numero)}`} />
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
       </section>
 

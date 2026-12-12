@@ -133,6 +133,10 @@ _Avoid_: SLA, prazo de atendimento
 A página que resume, para o **Administrador** (todos os Projetos) e o **Gerente** (os seus), o que pede atenção em cada **Projeto**: Chamados na **Triagem**, **Chamados parados**, **Metas de atendimento** perto do prazo e estouradas, a **Sprint** ativa com o **Progresso da sprint** e as últimas **Avaliações**. Cada número abre a lista de onde saiu.
 _Avoid_: Dashboard, visão geral
 
+**Épico**:
+Um agrupamento de **Itens** de um mesmo **Projeto** em torno de um objetivo maior, numerado por Projeto (E-3). Um Item pertence a no máximo um Épico. O progresso é a soma dos pontos concluídos sobre o total; sem pontos, conta Itens; Itens cancelados ficam fora. Encerrado, não recebe Itens novos. O **Usuário de negócio** vê no **Chamado** os Épicos dos seus Itens, com o progresso.
+_Avoid_: Tema, iniciativa, feature
+
 **Previsão**:
 A data esperada de conclusão de um **Chamado**: o fim da **Sprint** mais distante entre as de seus **Itens**. Um chamado sem **Item** em **Sprint** não tem previsão.
 _Avoid_: Prazo, data de entrega, estimativa

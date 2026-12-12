@@ -1,4 +1,5 @@
 import { TAMANHO_MAXIMO_DA_DESCRICAO, TAMANHO_MAXIMO_DO_TITULO } from "@/casos-de-uso/chamados";
+import { codigoDoEpico } from "@/casos-de-uso/epicos";
 import { PONTOS_MAXIMOS } from "@/casos-de-uso/itens";
 import { tipoDeItem, type TipoDeItem } from "@/db/esquema";
 import { Campo } from "./campo";
@@ -12,6 +13,7 @@ export function CamposDoItem({
   inicial,
   responsaveis,
   chamados,
+  epicos,
 }: {
   inicial?: {
     titulo: string;
@@ -20,9 +22,11 @@ export function CamposDoItem({
     pontos: number | null;
     responsavelId: string | null;
     chamadoId: string | null;
+    epicoId?: string | null;
   };
   responsaveis: { id: string; nome: string }[];
   chamados: Opcao[];
+  epicos: { id: string; numero: number; titulo: string }[];
 }) {
   return (
     <>
@@ -115,6 +119,19 @@ export function CamposDoItem({
         <p id="dica-do-chamado" className="text-sm text-apoio">
           Só Chamados aceitos na Triagem e ainda não concluídos podem receber Itens.
         </p>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="epicoId" className={rotulo}>
+          Épico
+        </label>
+        <select id="epicoId" name="epicoId" defaultValue={inicial?.epicoId ?? ""} className={campo}>
+          <option value="">Nenhum</option>
+          {epicos.map((epico) => (
+            <option key={epico.id} value={epico.id}>
+              {codigoDoEpico(epico.numero)} — {epico.titulo}
+            </option>
+          ))}
+        </select>
       </div>
     </>
   );

@@ -25,6 +25,7 @@ function dadosDo(formulario: FormData) {
     // só dígitos: Number() aceitaria "1e2" e "0x10". O resto vira NaN, que o caso de uso recusa
     pontos: pontos === "" ? null : /^\d+$/.test(pontos) ? Number(pontos) : NaN,
     chamadoId: texto(formulario, "chamadoId"),
+    epicoId: texto(formulario, "epicoId"),
   };
 }
 

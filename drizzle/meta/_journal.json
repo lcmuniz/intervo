@@ -225,6 +225,13 @@
       "when": 1797084154383,
       "tag": "0031_absent_boomerang",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797085344077,
+      "tag": "0032_outgoing_bushwacker",
+      "breakpoints": true
     }
   ]
 }

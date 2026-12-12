@@ -19,6 +19,7 @@ import {
   validarAnexos,
 } from "./anexos-armazenados";
 import { registrarAlteracoes } from "./alteracoes";
+import { epicosDoChamado } from "./epicos";
 import { alertaDeMeta, avaliarMetasDosChamados, metasDoProjeto, prazoDoChamado } from "./metas";
 import { AcessoNegado, type Contexto, ehId, ErroDeNegocio } from "./contexto";
 import { statusDoChamado, type StatusDoChamado } from "./derivacao";
@@ -266,6 +267,8 @@ export async function obterChamado(ctx: Contexto, ator: Usuario, chamadoId: stri
     metas: ehDoTime(ator.papel) ? metas : null,
     /** O que o negócio vê das metas: dentro ou fora do prazo. */
     prazo: prazoDoChamado(metas),
+    /** Épicos dos Itens do Chamado, com progresso; todos os papéis veem. */
+    epicos: await epicosDoChamado(ctx, chamado.id),
     abertoEm: chamado.abertoEm,
     solicitante,
     /** E-mail de quem abriu pelo formulário público; null nos Chamados abertos por Usuário de negócio. */

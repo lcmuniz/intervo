@@ -22,7 +22,7 @@ export function Abas({ abas }: { abas: Aba[] }) {
   const outras = abas.filter((aba) => !aba.raiz);
 
   return (
-    <nav aria-label="Seções do Projeto" className="flex flex-wrap gap-x-1 gap-y-1 border-b border-linha">
+    <nav aria-label="Seções do Projeto" className="flex flex-wrap gap-y-1 border-b border-linha">
       {abas.map((aba) => {
         const atual = aba.raiz ? !outras.some(cobre) : cobre(aba);
         return (
@@ -30,7 +30,7 @@ export function Abas({ abas }: { abas: Aba[] }) {
             key={aba.href}
             href={aba.href}
             aria-current={atual ? "page" : undefined}
-            className={`-mb-px inline-flex min-h-11 items-center gap-2 border-b-2 px-3 text-sm transition-colors duration-150 motion-reduce:transition-none ${
+            className={`-mb-px inline-flex min-h-11 items-center gap-1.5 border-b-2 px-2.5 text-sm transition-colors duration-150 motion-reduce:transition-none ${
               atual
                 ? "border-teal-escuro font-semibold text-tinta"
                 : "border-transparent font-medium text-apoio hover:border-linha hover:text-tinta"

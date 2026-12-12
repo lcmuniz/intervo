@@ -15,6 +15,7 @@ export type CampoAlterado =
   | "responsavel"
   | "chamado"
   | "sprint"
+  | "epico"
   | "comentario";
 
 /** Valores de cada campo, já como texto legível; nulo é "vazio". */

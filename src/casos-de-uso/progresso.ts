@@ -6,7 +6,7 @@ import { exigirAcessoAoProjeto } from "./projetos";
 import { carregarStatus } from "./status-do-chamado";
 
 /** Percentual inteiro que só mostra 100 quando tudo terminou e só mostra 0 quando nada terminou. */
-function percentual(feitos: number, total: number) {
+export function percentual(feitos: number, total: number) {
   if (total === 0 || feitos === 0) return 0;
   if (feitos === total) return 100;
   return Math.min(99, Math.max(1, Math.floor((100 * feitos) / total)));

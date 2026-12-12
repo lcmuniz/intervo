@@ -2,10 +2,11 @@ import { codigoDoItem } from "@/casos-de-uso/integracao-git";
 import type { Metadata } from "next";
 import { ehGestor } from "@/casos-de-uso/acesso";
 import Link from "next/link";
+import { codigoDoEpico, listarEpicos } from "@/casos-de-uso/epicos";
 import { listarBacklog } from "@/casos-de-uso/itens";
 import { listarSprints } from "@/casos-de-uso/sprints";
 import { nomeDaUrgencia } from "@/componentes/chamados";
-import { botaoDeAcao, botaoSecundario, campo, link } from "@/componentes/estilos";
+import { botaoDeAcao, botaoSecundario, campo, link, rotulo } from "@/componentes/estilos";
 import { Formulario } from "@/componentes/formulario";
 import {
   nomeDoStatusDoItem,
@@ -29,16 +30,26 @@ const movimentos = [
   { movimento: "baixo", texto: "Descer", descricao: "Descer" },
 ] as const;
 
-export default async function PaginaDoBacklog({ params }: { params: Promise<{ id: string }> }) {
+export default async function PaginaDoBacklog({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ epico?: string }>;
+}) {
   const { usuario, projeto } = await carregarProjeto((await params).id);
-  const itens = await ou404(listarBacklog(contexto(), usuario, projeto.id));
+  const epicos = await ou404(listarEpicos(contexto(), usuario, projeto.id));
+  const { epico } = await searchParams;
+  const filtro = epicos.find((e) => e.id === epico);
+  const itens = await listarBacklog(contexto(), usuario, projeto.id, filtro?.id);
   const sprintsAbertas = projeto.arquivado
     ? []
     : (await listarSprints(contexto(), usuario, projeto.id)).filter(
         (sprint) => sprint.situacao === "planejada" || sprint.situacao === "ativa",
       );
   const base = `/projetos/${projeto.id}`;
-  const podeOrdenar = ehGestor(usuario.papel) && !projeto.arquivado;
+  // com filtro, os vizinhos de cada Item estão escondidos: subir e descer confundiriam
+  const podeOrdenar = ehGestor(usuario.papel) && !projeto.arquivado && !filtro;
 
   return (
     <div className="mx-auto max-w-6xl">
@@ -55,9 +66,39 @@ export default async function PaginaDoBacklog({ params }: { params: Promise<{ id
         </div>
       </CabecalhoDePagina>
 
+      {epicos.length > 0 && (
+        <form key={filtro?.id ?? ""} role="search" className="mt-5 flex flex-wrap items-end gap-3">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="epico" className={rotulo}>
+              Épico
+            </label>
+            <select id="epico" name="epico" defaultValue={filtro?.id ?? ""} className={`${campo} w-auto`}>
+              <option value="">Todos</option>
+              {epicos.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {codigoDoEpico(e.numero)} — {e.titulo}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button type="submit" className={botaoSecundario}>
+            Filtrar
+          </button>
+          {filtro && (
+            <Link href={`${base}/backlog`} className={link}>
+              Limpar filtro
+            </Link>
+          )}
+        </form>
+      )}
+
       {itens.length === 0 ? (
         <div className="mt-6">
-          <Vazio>O Backlog está vazio. Crie um Item aqui ou a partir de um Chamado Em análise.</Vazio>
+          <Vazio>
+            {filtro
+              ? "Nenhum Item deste Épico está no Backlog."
+              : "O Backlog está vazio. Crie um Item aqui ou a partir de um Chamado Em análise."}
+          </Vazio>
         </div>
       ) : (
         <ol className={`mt-6 ${listaDeLinhas}`}>
@@ -81,6 +122,14 @@ export default async function PaginaDoBacklog({ params }: { params: Promise<{ id
                     {item.pontos !== null && `, ${pontosPorExtenso(item.pontos)}`},{" "}
                     {item.responsavel ?? "sem responsável"}
                   </span>
+                  {item.epico && (
+                    <span>
+                      Épico{" "}
+                      <Link href={`${base}/epicos/${item.epico.id}`} className={link}>
+                        {codigoDoEpico(item.epico.numero)}
+                      </Link>
+                    </span>
+                  )}
                 </p>
                 {item.chamado && (
                   <p className="mt-1 text-sm">
