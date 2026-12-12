@@ -196,6 +196,7 @@ export async function obterAcompanhamento(ctx: Contexto, codigo: string) {
       autor: usuarios.nome,
       autorId: comentarios.autorId,
       criadoEm: comentarios.criadoEm,
+      editadoEm: comentarios.editadoEm,
     })
     .from(comentarios)
     .innerJoin(usuarios, eq(usuarios.id, comentarios.autorId))

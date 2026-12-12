@@ -136,6 +136,7 @@ export default async function PaginaDeAcompanhamento({
                 <p className="text-sm">
                   <span className="font-medium">{comentario.doSolicitante ? "Você" : comentario.autor}</span>{" "}
                   <span className="text-apoio tabular-nums">em {dataEHora(comentario.criadoEm)}</span>
+                  {comentario.editadoEm && <span className="text-apoio"> (editado)</span>}
                 </p>
                 <p className="mt-1 max-w-prose break-words whitespace-pre-wrap">{comentario.texto}</p>
                 <ListaDeAnexos anexos={comentario.anexos} base={baseDosAnexos} />

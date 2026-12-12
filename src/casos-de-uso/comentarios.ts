@@ -13,7 +13,7 @@ import {
   notificarComentarioInterno,
   notificarComentarioPublico,
 } from "./notificacoes";
-import { AcessoNegado, type Contexto, ErroDeNegocio } from "./contexto";
+import { AcessoNegado, type Contexto, ehId, ErroDeNegocio, NaoEncontrado } from "./contexto";
 
 export const TAMANHO_MAXIMO_DO_COMENTARIO = 10_000;
 
@@ -75,6 +75,34 @@ export async function comentar(
 }
 
 /**
+ * O autor corrige o texto do próprio comentário; nem um Administrador corrige o de outra
+ * pessoa. Visibilidade e anexos não mudam, o texto anterior não é guardado e a correção
+ * não notifica ninguém.
+ */
+export async function editarComentario(
+  ctx: Contexto,
+  ator: Usuario,
+  comentarioId: string,
+  dados: { texto: string },
+) {
+  const [comentario] = ehId(comentarioId)
+    ? await ctx.db
+        .select({ chamadoId: comentarios.chamadoId, autorId: comentarios.autorId })
+        .from(comentarios)
+        .where(eq(comentarios.id, comentarioId))
+    : [];
+  if (!comentario) throw new NaoEncontrado("Comentário");
+  await exigirAcessoAoChamado(ctx, ator, comentario.chamadoId);
+  if (comentario.autorId !== ator.id) throw new AcessoNegado();
+  const texto = validarTextoDoComentario(dados.texto);
+
+  await ctx.db
+    .update(comentarios)
+    .set({ texto, editadoEm: ctx.agora() })
+    .where(eq(comentarios.id, comentarioId));
+}
+
+/**
  * Comentários do Chamado, do mais antigo ao mais novo. Para o Usuário de negócio
  * os internos são filtrados na consulta: nem o texto nem a existência deles sai daqui.
  */
@@ -89,6 +117,8 @@ export async function listarComentarios(ctx: Contexto, ator: Usuario, chamadoId:
       interno: comentarios.interno,
       paraOSolicitante: comentarios.paraOSolicitante,
       criadoEm: comentarios.criadoEm,
+      editadoEm: comentarios.editadoEm,
+      autorId: comentarios.autorId,
     })
     .from(comentarios)
     .innerJoin(usuarios, eq(usuarios.id, comentarios.autorId))
@@ -104,8 +134,9 @@ export async function listarComentarios(ctx: Contexto, ator: Usuario, chamadoId:
     ctx.db,
     linhas.map((linha) => linha.id),
   );
-  return linhas.map(({ papelDoAutor, ...comentario }) => ({
+  return linhas.map(({ papelDoAutor, autorId, ...comentario }) => ({
     ...comentario,
+    doAtor: autorId === ator.id,
     doTime: ehDoTime(papelDoAutor),
     doSolicitanteExterno: papelDoAutor === "externo",
     anexos: anexos.get(comentario.id) ?? [],

@@ -3,8 +3,9 @@ import { atores } from "../../testes/atores";
 import { contextoDeTeste } from "../../testes/contexto";
 import type { Usuario } from "./acesso";
 import { abrirChamado, obterChamado } from "./chamados";
-import { comentar, listarComentarios } from "./comentarios";
+import { comentar, editarComentario, listarComentarios } from "./comentarios";
 import { AcessoNegado } from "./contexto";
+import { contarNotificacoesNaoLidas } from "./notificacoes";
 import { criarProjeto, vincularUsuario } from "./projetos";
 
 const { ctx, enviados, avancarHoras } = contextoDeTeste();
@@ -46,6 +47,8 @@ test("o Usuário de negócio comenta em qualquer Chamado do Projeto, não só no
       interno: false,
       paraOSolicitante: false,
       criadoEm: new Date("2026-01-05T12:00:00Z"),
+      editadoEm: null,
+      doAtor: false,
       anexos: [],
     },
   ]);
@@ -175,4 +178,55 @@ test("quebras de linha vindas do navegador contam como um caractere cada", async
   await comentar(ctx, nina, chamadoId, { texto: "a\r\n".repeat(5_000).trim() });
 
   expect((await listarComentarios(ctx, nina, chamadoId))[0].texto).toHaveLength(9_999);
+});
+
+test("o autor corrige o próprio comentário, que passa a mostrar quando foi editado", async () => {
+  const nina = await usuarioDeNegocio("Nina");
+  const davi = await desenvolvedor("Davi");
+  const chamadoId = await chamadoCom(nina, davi);
+  await comentar(ctx, davi, chamadoId, { texto: "Corrijido.", interno: true });
+  const [comentario] = await listarComentarios(ctx, davi, chamadoId);
+  expect(comentario).toMatchObject({ doAtor: true, editadoEm: null });
+  avancarHoras(1);
+
+  await editarComentario(ctx, davi, comentario.id, { texto: "  Corrigido. " });
+
+  expect((await listarComentarios(ctx, davi, chamadoId))[0]).toMatchObject({
+    texto: "Corrigido.",
+    interno: true,
+    editadoEm: ctx.agora(),
+  });
+});
+
+test("só o autor edita o comentário, nem o Administrador edita o de outra pessoa", async () => {
+  const nina = await usuarioDeNegocio("Nina");
+  const davi = await desenvolvedor("Davi");
+  const admin = await administrador();
+  const chamadoId = await chamadoCom(nina, davi);
+  await comentar(ctx, nina, chamadoId, { texto: "Ainda não funciona." });
+  const [comentario] = await listarComentarios(ctx, davi, chamadoId);
+  expect(comentario.doAtor).toBe(false);
+
+  await expect(editarComentario(ctx, davi, comentario.id, { texto: "Outro" })).rejects.toThrow(AcessoNegado);
+  await expect(editarComentario(ctx, admin, comentario.id, { texto: "Outro" })).rejects.toThrow(AcessoNegado);
+  await expect(editarComentario(ctx, nina, comentario.id, { texto: "  " })).rejects.toThrow("Escreva o comentário.");
+  await expect(editarComentario(ctx, nina, "nao-e-id", { texto: "Outro" })).rejects.toThrow(
+    "Comentário não encontrado.",
+  );
+  expect(textos(await listarComentarios(ctx, davi, chamadoId))).toEqual(["Ainda não funciona."]);
+});
+
+test("editar um comentário não notifica ninguém nem envia e-mail", async () => {
+  const nina = await usuarioDeNegocio("Nina");
+  const davi = await desenvolvedor("Davi");
+  const chamadoId = await chamadoCom(nina, davi);
+  await comentar(ctx, davi, chamadoId, { texto: "Vamos olhar." });
+  const [comentario] = await listarComentarios(ctx, davi, chamadoId);
+  const notificacoes = await contarNotificacoesNaoLidas(ctx, nina);
+  const emails = enviados.length;
+
+  await editarComentario(ctx, davi, comentario.id, { texto: "Vamos olhar hoje." });
+
+  expect(await contarNotificacoesNaoLidas(ctx, nina)).toBe(notificacoes);
+  expect(enviados.length).toBe(emails);
 });

@@ -269,6 +269,8 @@ export const comentarios = pgTable(
     /** Dirigido ao Solicitante externo: ele vê no link de acompanhamento e recebe por e-mail. */
     paraOSolicitante: boolean("para_o_solicitante").notNull().default(false),
     criadoEm: instante("criado_em").notNull(),
+    /** Última correção do texto pelo autor. O texto anterior não é guardado. */
+    editadoEm: instante("editado_em"),
   },
   (t) => [index("comentarios_chamado_sequencia").on(t.chamadoId, t.sequencia)],
 );

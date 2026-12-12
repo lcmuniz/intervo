@@ -21,7 +21,7 @@ import {
   tituloDePagina,
   tituloDeSecao,
 } from "@/componentes/estilos";
-import { Formulario } from "@/componentes/formulario";
+import { Formulario } from "@/componentes/formulario"; import { Janela } from "@/componentes/janela";
 import { previsaoVencida } from "@/componentes/linha-de-chamado";
 import { CampoDeAnexos, ListaDeAnexos } from "@/componentes/anexos";
 import { Campo } from "@/componentes/campo";
@@ -33,7 +33,7 @@ import {
   acaoAceitarChamado,
   acaoAceitarHomologacao,
   acaoCancelarChamado,
-  acaoComentar,
+  acaoComentar, acaoEditarComentario,
   acaoReabrirChamado,
   acaoRecusarChamado,
   acaoRepassarChamado,
@@ -494,6 +494,12 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
                     <span className="text-apoio"> (Solicitante externo)</span>
                   )}{" "}
                   <span className="text-apoio tabular-nums">em {dataEHora(comentario.criadoEm)}</span>
+                  {comentario.editadoEm && (
+                    <span className="text-apoio" title={`Editado em ${dataEHora(comentario.editadoEm)}`}>
+                      {" "}
+                      (editado)
+                    </span>
+                  )}
                   {comentario.paraOSolicitante && (
                     <span className="ml-2 rounded-full bg-papel px-2 py-0.5 text-xs font-semibold text-teal-escuro">
                       Enviado ao Solicitante
@@ -507,6 +513,33 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
                 </p>
                 <p className="mt-1 max-w-prose break-words whitespace-pre-wrap">{comentario.texto}</p>
                 <ListaDeAnexos anexos={comentario.anexos} />
+                {comentario.doAtor && (
+                  <div className="mt-2">
+                    <Janela abrir="Editar" titulo="Editar comentário" classeDoBotao={botaoSecundario}>
+                      <Formulario
+                        acao={acaoEditarComentario}
+                        enviar="Salvar comentário"
+                        classeDoBotao={`${botaoPrimario} self-start`}
+                      >
+                        <input type="hidden" name="comentarioId" value={comentario.id} />
+                        <div className="flex flex-col gap-1.5">
+                          <label htmlFor={`texto-${comentario.id}`} className={rotulo}>
+                            Texto
+                          </label>
+                          <textarea
+                            id={`texto-${comentario.id}`}
+                            name="texto"
+                            rows={4}
+                            required
+                            maxLength={TAMANHO_MAXIMO_DO_COMENTARIO}
+                            defaultValue={comentario.texto}
+                            className={campo}
+                          />
+                        </div>
+                      </Formulario>
+                    </Janela>
+                  </div>
+                )}
               </li>
             ))}
           </ol>
