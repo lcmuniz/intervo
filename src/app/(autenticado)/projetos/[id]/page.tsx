@@ -64,16 +64,32 @@ export default async function PaginaDeChamados({
   const filtrando = Boolean(selecionado || tipo || busca.trim() || parados);
   const base = `/projetos/${projeto.id}`;
   const hoje = ctx.agora().toISOString().slice(0, 10);
+  // o arquivo leva os filtros que estão na tela, inclusive o status lembrado no cookie
+  const filtrosDoArquivo = new URLSearchParams({
+    ...(selecionado && { status: selecionado }),
+    ...(tipo && { tipo }),
+    ...(busca.trim() && { busca: busca.trim() }),
+    ...(parados && { parados: "sim" }),
+  }).toString();
 
   return (
     <div className="mx-auto max-w-6xl">
       <LembrarFiltros />
       <CabecalhoDePagina titulo="Chamados">
-        {usuario.papel === "negocio" && (
-          <Link href={`${base}/chamados/novo`} className={botaoDeAcao}>
-            Abrir Chamado
-          </Link>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            href={`${base}/exportar/chamados${filtrosDoArquivo && `?${filtrosDoArquivo}`}`}
+            download
+            className={botaoSecundario}
+          >
+            Exportar CSV
+          </a>
+          {usuario.papel === "negocio" && (
+            <Link href={`${base}/chamados/novo`} className={botaoDeAcao}>
+              Abrir Chamado
+            </Link>
+          )}
+        </div>
       </CabecalhoDePagina>
 
       <FiltroDeStatus

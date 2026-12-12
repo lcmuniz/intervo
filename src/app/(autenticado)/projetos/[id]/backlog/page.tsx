@@ -42,11 +42,16 @@ export default async function PaginaDoBacklog({ params }: { params: Promise<{ id
   return (
     <div className="mx-auto max-w-6xl">
       <CabecalhoDePagina titulo="Backlog">
-        {!projeto.arquivado && (
-          <Link href={`${base}/itens/novo`} className={botaoDeAcao}>
-            Novo Item
-          </Link>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <a href={`${base}/exportar/itens`} download className={botaoSecundario}>
+            Exportar Itens (CSV)
+          </a>
+          {!projeto.arquivado && (
+            <Link href={`${base}/itens/novo`} className={botaoDeAcao}>
+              Novo Item
+            </Link>
+          )}
+        </div>
       </CabecalhoDePagina>
 
       {itens.length === 0 ? (

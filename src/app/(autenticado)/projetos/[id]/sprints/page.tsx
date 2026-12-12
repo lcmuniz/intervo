@@ -59,6 +59,9 @@ export default async function PaginaDeSprints({ params }: { params: Promise<{ id
     <div className="mx-auto max-w-6xl">
       <CabecalhoDePagina titulo="Sprints">
         <div className="flex flex-wrap items-center gap-2">
+          <a href={`${base}/exportar/itens`} download className={botaoSecundario}>
+            Exportar Itens (CSV)
+          </a>
           <Link href={`${base}/configuracoes`} className={botaoSecundario}>
             Configurar cadência
           </Link>
