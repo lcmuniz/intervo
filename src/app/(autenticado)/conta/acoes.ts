@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { alterarMeuNome, trocarMinhaSenha } from "@/casos-de-uso/conta";
 import { desativarDuasEtapas } from "@/casos-de-uso/duas-etapas";
 import { definirResumoDiario } from "@/casos-de-uso/resumo-diario";
+import { criarTokenDeApi, revogarTokenDeApi } from "@/casos-de-uso/tokens-de-api";
 import { type EstadoDaAcao, executar, texto } from "@/servidor/acao";
 import { contexto } from "@/servidor/contexto";
 import { exigirUsuario, tokenDaSessaoAtual } from "@/servidor/sessao";
@@ -52,6 +53,26 @@ export async function acaoDefinirResumoDiario(_: EstadoDaAcao, formulario: FormD
     () => definirResumoDiario(contexto(), ator, ligado),
     ligado ? "Resumo diário ligado." : "Resumo diário desligado.",
   );
+  revalidatePath("/conta");
+  return estado;
+}
+
+export async function acaoCriarTokenDeApi(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  let token = "";
+  const estado = await executar(async () => {
+    token = (await criarTokenDeApi(contexto(), ator, {
+      nome: texto(formulario, "nome"),
+      escrita: formulario.get("escrita") === "sim",
+    })).token;
+  });
+  revalidatePath("/conta");
+  return estado.erro ? estado : { ok: `Token criado. Copie agora, ele não aparece de novo: ${token}` };
+}
+
+export async function acaoRevogarTokenDeApi(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  const estado = await executar(() => revogarTokenDeApi(contexto(), ator, texto(formulario, "tokenId")), "Token revogado.");
   revalidatePath("/conta");
   return estado;
 }

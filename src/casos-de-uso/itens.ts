@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, exists, gt, inArray, isNull, lt, max, min, or } from "drizzle-orm";
+import { and, asc, desc, eq, exists, gt, inArray, isNull, lt, max, min, or, sql } from "drizzle-orm";
 import type { Conexao } from "@/db";
 import {
   anexos,
@@ -16,13 +16,19 @@ import {
 import { ehDoTime, exigirGestor, type Usuario } from "./acesso";
 import { registrarAlteracoes } from "./alteracoes";
 import { listarAnexosDoItem, listarTodosOsAnexosDoChamado } from "./anexos-armazenados";
-import { TAMANHO_MAXIMO_DA_DESCRICAO, TAMANHO_MAXIMO_DO_TITULO } from "./chamados";
+import {
+  consultaDeTexto,
+  LIMITE_DA_BUSCA_GLOBAL,
+  TAMANHO_MAXIMO_DA_BUSCA,
+  TAMANHO_MAXIMO_DA_DESCRICAO,
+  TAMANHO_MAXIMO_DO_TITULO,
+} from "./chamados";
 import { AcessoNegado, type Contexto, ehId, ErroDeNegocio, NaoEncontrado } from "./contexto";
 import { bloqueadoresPendentes, listarBloqueadores } from "./bloqueios";
 import { codigoDoEpico } from "./epicos";
 import { registrarVinculoComItem } from "./linha-do-tempo";
 import { notificarItemAtribuido } from "./notificacoes";
-import { exigirAcessoAoProjeto } from "./projetos";
+import { exigirAcessoAoProjeto, listarProjetos } from "./projetos";
 import { carregarStatus, comRecalculo } from "./status-do-chamado";
 
 export const PONTOS_MAXIMOS = 999;
@@ -558,4 +564,33 @@ export async function descricoesDosItens(ctx: Contexto, ids: string[]) {
     ? await ctx.db.select({ id: itens.id, descricao: itens.descricao }).from(itens).where(inArray(itens.id, ids))
     : [];
   return new Map(linhas.map((linha) => [linha.id, linha.descricao]));
+}
+
+/**
+ * Busca global de Itens, só para o Time, nos Projetos ativos que o ator alcança. "I-42"
+ * procura só pelo número; outro texto usa a busca de texto completo no título e na
+ * descrição, com os mais relevantes primeiro.
+ */
+export async function buscarItens(ctx: Contexto, ator: Usuario, termo: string) {
+  const busca = termo.trim().slice(0, TAMANHO_MAXIMO_DA_BUSCA);
+  if (!busca || !ehDoTime(ator.papel)) return [];
+  const projetosAlcancados = await listarProjetos(ctx, ator);
+  if (!projetosAlcancados.length) return [];
+  const digitos = busca.match(/^I-(\d{1,9})$/i)?.[1];
+  const consulta = consultaDeTexto(busca);
+  return ctx.db
+    .select({ id: itens.id, numero: itens.numero, titulo: itens.titulo, projetoId: projetos.id, projeto: projetos.nome })
+    .from(itens)
+    .innerJoin(projetos, eq(projetos.id, itens.projetoId))
+    .where(
+      and(
+        inArray(
+          itens.projetoId,
+          projetosAlcancados.map((projeto) => projeto.id),
+        ),
+        digitos ? eq(itens.numero, Number(digitos)) : sql`${itens.busca} @@ ${consulta}`,
+      ),
+    )
+    .orderBy(desc(sql`ts_rank(${itens.busca}, ${consulta})`), asc(projetos.nome), desc(itens.numero))
+    .limit(LIMITE_DA_BUSCA_GLOBAL);
 }

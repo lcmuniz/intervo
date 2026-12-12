@@ -28,6 +28,7 @@ export type LimitesDeTentativas = {
   redefinicaoPorOrigem: Limite;
   chamadoExternoPorEmail: Limite;
   chamadoExternoPorOrigem: Limite;
+  apiPorToken: Limite;
 };
 
 /** Dependências que todo caso de uso recebe. Nos testes, `agora` é controlado. */

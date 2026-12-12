@@ -6,6 +6,7 @@
 #   BACKUP_RETENCAO  quantos backups manter (padrão: 14)
 #   COMPOSE_FILE     arquivo do Compose (padrão: docker-compose.prod.yml)
 #   POSTGRES_USER, POSTGRES_DB  os mesmos do docker-compose.prod.yml (padrão: intervo)
+#   ANEXOS_S3_BUCKET  definida quando os anexos estão num bucket: grava só o banco, e o bucket cuida dos anexos
 #
 # Restauração: ver "Backup e restauração" no README.
 set -euo pipefail
@@ -37,13 +38,19 @@ trap 'rm -f "$dump.parcial" "$anexos.parcial"' EXIT
 # O banco antes dos anexos: anexos nunca são apagados, então todo anexo que o dump
 # conhece já está no disco quando o tar começa.
 docker compose exec -T banco pg_dump -U "$USUARIO" -d "$BANCO" -Fc > "$dump.parcial"
-docker compose exec -T app tar -C /app/dados -czf - anexos > "$anexos.parcial"
+if [[ -z "${ANEXOS_S3_BUCKET:-}" ]]; then
+  docker compose exec -T app tar -C /app/dados -czf - anexos > "$anexos.parcial"
+fi
 
 # um dump custom válido é legível pelo pg_restore; confere antes de aceitar
 docker compose exec -T banco pg_restore --list < "$dump.parcial" > /dev/null
 mv "$dump.parcial" "$dump"
-mv "$anexos.parcial" "$anexos"
-echo "Backup gravado: $dump e $anexos"
+if [[ -z "${ANEXOS_S3_BUCKET:-}" ]]; then
+  mv "$anexos.parcial" "$anexos"
+  echo "Backup gravado: $dump e $anexos"
+else
+  echo "Backup gravado: $dump (anexos no bucket $ANEXOS_S3_BUCKET)"
+fi
 
 # Retenção: mantém os N mais recentes (os nomes ordenam por data) e apaga só depois do novo estar pronto.
 ls -1 "$BACKUP_DIR"/intervo_*.dump | sort -r | tail -n +"$((BACKUP_RETENCAO + 1))" | while read -r antigo; do
