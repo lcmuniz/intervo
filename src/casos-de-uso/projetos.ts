@@ -78,6 +78,10 @@ export async function obterProjeto(ctx: Contexto, ator: Usuario, projetoId: stri
     nome: projeto.nome,
     descricao: projeto.descricao,
     arquivado: projeto.arquivadoEm !== null,
+    limitesDeParado: {
+      entrada: projeto.diasAteParadoNaEntrada,
+      homologacao: projeto.diasAteParadoNaHomologacao,
+    },
     vinculados,
   };
 }

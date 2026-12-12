@@ -24,12 +24,14 @@ export function FiltroDeStatus({
   contagem,
   tipo,
   busca,
+  parados,
 }: {
   base: string;
   selecionado: StatusDoChamado | null;
   contagem: Record<StatusDoChamado, number>;
   tipo: string;
   busca: string;
+  parados: boolean;
 }) {
   const router = useRouter();
   const [atualizando, iniciar] = useTransition();
@@ -43,6 +45,7 @@ export function FiltroDeStatus({
     if (valor) params.set("status", valor);
     if (tipo) params.set("tipo", tipo);
     if (busca.trim()) params.set("busca", busca.trim());
+    if (parados) params.set("parados", "sim");
     iniciar(() => {
       const consulta = params.toString();
       router.replace(consulta ? `${base}?${consulta}` : base, { scroll: false });

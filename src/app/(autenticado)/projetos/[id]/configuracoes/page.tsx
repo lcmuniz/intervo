@@ -7,6 +7,7 @@ import {
   DURACAO_MINIMA_DA_SPRINT_EM_SEMANAS,
   nomeDoDiaDaSemana,
 } from "@/casos-de-uso/calendario-sprint";
+import { LIMITE_MAXIMO_DE_PARADO_EM_DIAS } from "@/casos-de-uso/parados";
 import { sugerirProximaSprint } from "@/casos-de-uso/sprints";
 import { Campo } from "@/componentes/campo";
 import { dia } from "@/componentes/chamados";
@@ -17,6 +18,7 @@ import { contexto } from "@/servidor/contexto";
 import { carregarProjeto, ou404 } from "@/servidor/projeto";
 import { acaoEditarProjeto } from "../../../acoes";
 import { acaoConfigurarSprints } from "../sprints/acoes";
+import { acaoConfigurarLimitesDeParado } from "./acoes";
 
 export const metadata: Metadata = { title: "Configurações" };
 
@@ -36,7 +38,7 @@ export default async function PaginaDeConfiguracoes({
     <div className="mx-auto max-w-6xl">
       <CabecalhoDePagina
         titulo="Configurações"
-        descricao="Dados do Projeto e cadência usada para numerar e sugerir as datas das próximas Sprints."
+        descricao="Dados do Projeto, cadência das Sprints e limites para destacar Chamados parados."
       >
         <Link href={`${base}/sprints`} className={botaoSecundario}>
           Ver Sprints
@@ -131,6 +133,58 @@ export default async function PaginaDeConfiguracoes({
                   ? "Este Projeto está arquivado e não aceita alterações."
                   : "Apenas Administradores e Gerentes podem alterar a cadência das Sprints."}
               </p>
+            </dl>
+          )}
+        </section>
+
+        <section aria-labelledby="chamado-parado" className={cartao}>
+          <h2 id="chamado-parado" className={tituloDeSecao}>
+            Chamado parado
+          </h2>
+          <p className="mt-1 mb-4 text-sm text-apoio">
+            Dias sem mudança de status até o Chamado aparecer destacado na Triagem e na lista de
+            Chamados. Ninguém é avisado: é só um destaque.
+          </p>
+          {podeEditar ? (
+            <Formulario
+              acao={acaoConfigurarLimitesDeParado}
+              enviar="Salvar limites"
+              limparAoConcluir={false}
+            >
+              <input type="hidden" name="projetoId" value={projeto.id} />
+              <Campo
+                nome="entrada"
+                titulo="Recebido ou Aberto (dias)"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={LIMITE_MAXIMO_DE_PARADO_EM_DIAS}
+                step={1}
+                required
+                defaultValue={projeto.limitesDeParado.entrada}
+              />
+              <Campo
+                nome="homologacao"
+                titulo="Em homologação (dias)"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={LIMITE_MAXIMO_DE_PARADO_EM_DIAS}
+                step={1}
+                required
+                defaultValue={projeto.limitesDeParado.homologacao}
+              />
+            </Formulario>
+          ) : (
+            <dl className="flex flex-col gap-4 text-sm">
+              <div>
+                <dt className="text-apoio">Recebido ou Aberto</dt>
+                <dd className="mt-0.5 font-semibold">{projeto.limitesDeParado.entrada} dias</dd>
+              </div>
+              <div>
+                <dt className="text-apoio">Em homologação</dt>
+                <dd className="mt-0.5 font-semibold">{projeto.limitesDeParado.homologacao} dias</dd>
+              </div>
             </dl>
           )}
         </section>

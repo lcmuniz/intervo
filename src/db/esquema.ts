@@ -66,6 +66,10 @@ export const projetos = pgTable("projetos", {
   duracaoDaSprintEmSemanas: integer("duracao_da_sprint_em_semanas").notNull().default(2),
   /** Dia da semana (0 = domingo … 6 = sábado) em que uma nova Sprint começa por padrão. */
   diaDeInicioDaSprint: integer("dia_de_inicio_da_sprint").notNull().default(1),
+  /** Dias em Recebido ou Aberto até o Chamado ser destacado como parado. */
+  diasAteParadoNaEntrada: integer("dias_ate_parado_na_entrada").notNull().default(3),
+  /** Dias em Em homologação até o Chamado ser destacado como parado. */
+  diasAteParadoNaHomologacao: integer("dias_ate_parado_na_homologacao").notNull().default(5),
   arquivadoEm: instante("arquivado_em"),
   criadoEm: instante("criado_em").notNull().defaultNow(),
 });

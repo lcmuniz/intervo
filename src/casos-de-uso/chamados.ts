@@ -23,6 +23,7 @@ import { statusDoChamado, type StatusDoChamado } from "./derivacao";
 import { registrarMudancaDeStatus } from "./linha-do-tempo";
 import { notificarChamadoAberto } from "./notificacoes";
 import { exigirAcessoAoProjeto, listarProjetos } from "./projetos";
+import { carregarUltimaMudancaDeStatus, diasParado } from "./parados";
 import { carregarStatus } from "./status-do-chamado";
 
 export type { StatusDoChamado };
@@ -326,7 +327,13 @@ export async function editarChamado(
 }
 
 /** Vem do endereço da página: valores que não existem são ignorados, não recusados. */
-export type FiltroDeChamados = { status?: string | readonly string[]; tipo?: string; busca?: string };
+export type FiltroDeChamados = {
+  status?: string | readonly string[];
+  tipo?: string;
+  busca?: string;
+  /** Só os Chamados parados além do limite do Projeto. */
+  parados?: boolean;
+};
 
 const umDe = <T extends string>(validos: readonly T[], valor: string | undefined) =>
   validos.find((valido) => valido === valor);
@@ -419,7 +426,7 @@ export async function listarChamados(
   projetoId: string,
   filtro: FiltroDeChamados = {},
 ) {
-  await exigirAcessoAoProjeto(ctx, ator, projetoId);
+  const projeto = await exigirAcessoAoProjeto(ctx, ator, projetoId);
   const statusPermitidos = normalizarFiltroDeStatus(filtro.status);
   const tipo = umDe(tipoDeChamado.enumValues, filtro.tipo);
   const busca = filtro.busca?.trim().slice(0, TAMANHO_MAXIMO_DA_BUSCA);
@@ -455,11 +462,21 @@ export async function listarChamados(
 
   // shortcut: o status é calculado e por isso filtrado aqui, depois de carregar os Chamados do Projeto;
   // se um Projeto passar de alguns milhares de Chamados, guardar o status calculado em coluna e filtrar no banco.
-  const calculados = await carregarStatus(
-    ctx.db,
-    linhas.map((linha) => linha.id),
-  );
+  const ids = linhas.map((linha) => linha.id);
+  const [calculados, mudancas] = await Promise.all([
+    carregarStatus(ctx.db, ids),
+    carregarUltimaMudancaDeStatus(ctx.db, ids),
+  ]);
+  const limites = {
+    entrada: projeto.diasAteParadoNaEntrada,
+    homologacao: projeto.diasAteParadoNaHomologacao,
+  };
   return linhas
-    .map((linha) => ({ ...linha, ...calculados.get(linha.id)! }))
-    .filter((chamado) => !statusPermitidos || statusPermitidos.has(chamado.status));
+    .map((linha) => {
+      const calculado = calculados.get(linha.id)!;
+      const paradoHaDias = diasParado(calculado.status, mudancas.get(linha.id), limites, ctx.agora());
+      return { ...linha, ...calculado, paradoHaDias };
+    })
+    .filter((chamado) => !statusPermitidos || statusPermitidos.has(chamado.status))
+    .filter((chamado) => !filtro.parados || chamado.paradoHaDias !== null);
 }

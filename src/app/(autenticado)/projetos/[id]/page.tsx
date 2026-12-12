@@ -31,7 +31,7 @@ export default async function PaginaDeChamados({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ status?: string | string[]; tipo?: string; busca?: string }>;
+  searchParams: Promise<{ status?: string | string[]; tipo?: string; busca?: string; parados?: string }>;
 }) {
   const { usuario, projeto } = await carregarProjeto((await params).id);
   const consulta = await searchParams;
@@ -47,6 +47,7 @@ export default async function PaginaDeChamados({
   const selecionado = interpretarStatus(statusBruto);
   const tipo = texto(consulta.tipo);
   const busca = texto(consulta.busca);
+  const parados = consulta.parados === "sim";
 
   const ctx = contexto();
   const [todosDoProjeto, chamados] = await Promise.all([
@@ -55,11 +56,12 @@ export default async function PaginaDeChamados({
       status: selecionado ?? "",
       tipo,
       busca,
+      parados,
     }),
   ]);
   // os números da faixa são do Projeto inteiro, não do filtro
   const contagem = contarPorStatus(todosDoProjeto);
-  const filtrando = Boolean(selecionado || tipo || busca.trim());
+  const filtrando = Boolean(selecionado || tipo || busca.trim() || parados);
   const base = `/projetos/${projeto.id}`;
   const hoje = ctx.agora().toISOString().slice(0, 10);
 
@@ -80,10 +82,11 @@ export default async function PaginaDeChamados({
         contagem={contagem}
         tipo={tipo}
         busca={busca}
+        parados={parados}
       />
 
       {/* key: ao restaurar filtros sem recarregar a página, os campos precisam mostrar os novos valores */}
-      <form key={`${tipo}|${busca}`} role="search" className="mt-5 grid grid-cols-2 items-end gap-3 sm:grid-cols-[1fr_auto_auto]">
+      <form key={`${tipo}|${busca}|${parados}`} role="search" className="mt-5 grid grid-cols-2 items-end gap-3 sm:grid-cols-[1fr_auto_auto_auto]">
         <div className="col-span-2 flex flex-col gap-1.5 sm:col-span-1">
           <label htmlFor="busca" className={rotulo}>
             Buscar
@@ -113,6 +116,10 @@ export default async function PaginaDeChamados({
             ))}
           </select>
         </div>
+        <label className="col-span-2 flex min-h-11 items-center gap-2 text-sm sm:col-span-1 sm:min-h-10">
+          <input type="checkbox" name="parados" value="sim" defaultChecked={parados} />
+          Só parados
+        </label>
         <div className="col-span-2 flex items-center gap-3 sm:col-span-1">
           <button type="submit" className={botaoSecundario}>
             Filtrar
