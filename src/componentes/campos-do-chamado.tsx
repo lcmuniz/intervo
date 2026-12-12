@@ -5,6 +5,7 @@ import {
 import { tipoDeChamado, urgencia, type Urgencia } from "@/db/esquema";
 import { Campo } from "./campo";
 import { nomeDaUrgencia, nomeDoTipo } from "./chamados";
+import { DescricaoDoChamado } from "./descricao-do-chamado";
 import { campo, rotulo } from "./estilos";
 
 function Opcoes<T extends string>({
@@ -53,7 +54,8 @@ export function CamposDoChamado({
         <label htmlFor="descricao" className={rotulo}>
           Descrição
         </label>
-        <textarea
+        <DescricaoDoChamado
+          roteiro={comTipo}
           id="descricao"
           name="descricao"
           rows={8}

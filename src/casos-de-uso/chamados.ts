@@ -24,6 +24,7 @@ import { registrarMudancaDeStatus } from "./linha-do-tempo";
 import { notificarChamadoAberto } from "./notificacoes";
 import { exigirAcessoAoProjeto, listarProjetos } from "./projetos";
 import { carregarUltimaMudancaDeStatus, diasParado } from "./parados";
+import { ehRoteiroIntacto } from "./roteiro-de-problema";
 import { carregarStatus } from "./status-do-chamado";
 
 export type { StatusDoChamado };
@@ -56,7 +57,7 @@ export function validarConteudo(dados: Conteudo): Conteudo {
       `O título pode ter no máximo ${TAMANHO_MAXIMO_DO_TITULO} caracteres.`,
     );
   }
-  if (!descricao) throw new ErroDeNegocio("Informe a descrição.");
+  if (!descricao || ehRoteiroIntacto(descricao)) throw new ErroDeNegocio("Informe a descrição.");
   if (descricao.length > TAMANHO_MAXIMO_DA_DESCRICAO) {
     throw new ErroDeNegocio(
       `A descrição pode ter no máximo ${TAMANHO_MAXIMO_DA_DESCRICAO} caracteres.`,
