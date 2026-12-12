@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
+  customType,
   boolean,
   check,
   date,
@@ -147,6 +148,20 @@ export const situacaoDoChamado = pgEnum("situacao_do_chamado", [
   "cancelado",
 ]);
 
+const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
+
+/**
+ * Texto da busca global: título com peso A e descrição com peso B, na configuração
+ * `portugues_sem_acento` (o `portuguese` com `unaccent`, criada na migração da busca).
+ * O que se busca passa pela mesma configuração, por `consultaDeTexto`.
+ */
+const textoDeBusca = () =>
+  tsvector("busca")
+    .notNull()
+    .generatedAlwaysAs(
+      sql`setweight(to_tsvector('portugues_sem_acento'::regconfig, titulo), 'A') || setweight(to_tsvector('portugues_sem_acento'::regconfig, descricao), 'B')`,
+    );
+
 export const chamados = pgTable(
   "chamados",
   {
@@ -185,8 +200,10 @@ export const chamados = pgTable(
      * Guardado em claro, e não como hash, porque cada e-mail ao Solicitante reenvia o link.
      */
     codigoDeAcompanhamento: text("codigo_de_acompanhamento").unique(),
+    busca: textoDeBusca(),
   },
   (t) => [
+    index("chamados_busca").using("gin", t.busca),
     index("chamados_projeto_aberto_em").on(t.projetoId, t.abertoEm),
     uniqueIndex("chamados_projeto_numero").on(t.projetoId, t.numero),
   ],
@@ -292,8 +309,10 @@ export const itens = pgTable(
     // cancelado sai do Backlog, mas não é apagado
     canceladoEm: instante("cancelado_em"),
     criadoEm: instante("criado_em").notNull(),
+    busca: textoDeBusca(),
   },
   (t) => [
+    index("itens_busca").using("gin", t.busca),
     index("itens_projeto_ordem").on(t.projetoId, t.ordem),
     uniqueIndex("itens_projeto_numero").on(t.projetoId, t.numero),
     index("itens_chamado").on(t.chamadoId),

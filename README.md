@@ -22,6 +22,8 @@ pnpm dev
 
 `pnpm dev` sobe o PostgreSQL em contêiner (porta 5442), aplica as migrações, cria o Administrador inicial definido no `.env` se ele ainda não existir e inicia a aplicação em <http://localhost:3000>.
 
+A busca de texto completo usa a extensão `unaccent` do PostgreSQL, que vem no pacote contrib (a imagem oficial do Docker já traz). A migração a cria com `CREATE EXTENSION IF NOT EXISTS`. Num banco gerenciado, o usuário das migrações precisa ter permissão para criar a extensão, ou ela precisa ser criada antes.
+
 O Administrador inicial só é criado uma vez. Alterar `ADMIN_SENHA` depois não troca a senha de um usuário já existente.
 
 ### E-mail

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, ilike, inArray, isNotNull, max, or } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNotNull, max, or, sql } from "drizzle-orm";
 import type { Conexao } from "@/db";
 import {
   chamados,
@@ -35,7 +35,7 @@ export type { StatusDoChamado };
 
 export const TAMANHO_MAXIMO_DO_TITULO = 200;
 export const TAMANHO_MAXIMO_DA_DESCRICAO = 20_000;
-const TAMANHO_MAXIMO_DA_BUSCA = 200;
+export const TAMANHO_MAXIMO_DA_BUSCA = 200;
 
 /** Um evento é de status (com `statusNovo`) ou de vínculo com Item (com `item`, o título dele). */
 /** Status em que um Chamado ainda pode ser mesclado em outro, como duplicado. */
@@ -423,12 +423,15 @@ function numeroBuscado(busca: string | undefined) {
 
 export const LIMITE_DA_BUSCA_GLOBAL = 50;
 
+/** O termo como consulta de texto completo, na mesma configuração da coluna `busca` (sem acento, com radicais). */
+export const consultaDeTexto = (termo: string) => sql`websearch_to_tsquery('portugues_sem_acento', ${termo})`;
+
 /**
  * Busca Chamados em todos os Projetos ativos que o ator alcança. "#123" procura só pelo
- * número, em qualquer desses Projetos; outro texto procura no título e na descrição (e no
- * número, se for só dígitos). Comentários não entram, então nada interno aparece para o
- * Usuário de negócio. Volta no máximo LIMITE_DA_BUSCA_GLOBAL resultados, por Projeto e do
- * mais novo ao mais antigo.
+ * número, em qualquer desses Projetos; outro texto usa a busca de texto completo no título e
+ * na descrição (e o número, se for só dígitos), com os mais relevantes primeiro. Comentários
+ * não entram, então nada interno aparece para o Usuário de negócio. Volta no máximo
+ * LIMITE_DA_BUSCA_GLOBAL resultados.
  */
 export async function buscarChamados(ctx: Contexto, ator: Usuario, termo: string) {
   const busca = termo.trim().slice(0, TAMANHO_MAXIMO_DA_BUSCA);
@@ -436,16 +439,12 @@ export async function buscarChamados(ctx: Contexto, ator: Usuario, termo: string
   const projetosAlcancados = await listarProjetos(ctx, ator);
   if (!projetosAlcancados.length) return [];
   const numero = numeroBuscado(busca);
-  const padrao = padraoDeBusca(busca);
+  const consulta = consultaDeTexto(busca);
   const criterio = busca.startsWith("#")
     ? numero !== null
       ? eq(chamados.numero, numero)
       : undefined
-    : or(
-        ilike(chamados.titulo, padrao),
-        ilike(chamados.descricao, padrao),
-        numero !== null ? eq(chamados.numero, numero) : undefined,
-      );
+    : or(sql`${chamados.busca} @@ ${consulta}`, numero !== null ? eq(chamados.numero, numero) : undefined);
   if (!criterio) return [];
 
   return ctx.db
@@ -467,7 +466,8 @@ export async function buscarChamados(ctx: Contexto, ator: Usuario, termo: string
         criterio,
       ),
     )
-    .orderBy(asc(projetos.nome), desc(chamados.abertoEm), desc(chamados.numero))
+    // empate na relevância (sempre, no "#123") mantém os Projetos juntos
+    .orderBy(desc(sql`ts_rank(${chamados.busca}, ${consulta})`), asc(projetos.nome), desc(chamados.abertoEm), desc(chamados.numero))
     .limit(LIMITE_DA_BUSCA_GLOBAL);
 }
 
