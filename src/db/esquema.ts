@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
   boolean,
+  check,
   date,
   index,
   integer,
@@ -413,4 +414,34 @@ export const tentativas = pgTable(
     em: instante("em").notNull(),
   },
   (t) => [index("tentativas_chave_em").on(t.chave, t.em), index("tentativas_em").on(t.em)],
+);
+
+/**
+ * Registro de alterações: quem mudou qual campo de um Chamado, Item ou comentário, quando,
+ * e os valores antes e depois. Visível só ao Time. Status fica na Linha do tempo, não aqui.
+ * Exatamente um entre Chamado e Item é preenchido; a edição de comentário vai no Chamado dele.
+ */
+export const alteracoes = pgTable(
+  "alteracoes",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    // ordem de gravação: desempata alterações gravadas no mesmo instante
+    sequencia: serial().notNull(),
+    chamadoId: uuid("chamado_id").references(() => chamados.id),
+    itemId: uuid("item_id").references(() => itens.id),
+    comentarioId: uuid("comentario_id").references(() => comentarios.id),
+    campo: text().notNull(),
+    // texto legível na hora da mudança (nome do responsável, da Sprint), ou o código dos campos de lista fixa
+    valorAnterior: text("valor_anterior"),
+    valorNovo: text("valor_novo"),
+    autorId: uuid("autor_id")
+      .notNull()
+      .references(() => usuarios.id),
+    em: instante("em").notNull(),
+  },
+  (t) => [
+    index("alteracoes_chamado_sequencia").on(t.chamadoId, t.sequencia),
+    index("alteracoes_item_sequencia").on(t.itemId, t.sequencia),
+    check("alteracoes_um_alvo", sql`(${t.chamadoId} IS NULL) <> (${t.itemId} IS NULL)`),
+  ],
 );

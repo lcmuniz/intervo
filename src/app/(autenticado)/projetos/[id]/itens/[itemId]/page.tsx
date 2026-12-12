@@ -2,7 +2,9 @@ import { codigoDoItem } from "@/casos-de-uso/integracao-git";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { listarAlteracoesDoItem } from "@/casos-de-uso/alteracoes";
 import { obterItem } from "@/casos-de-uso/itens";
+import { SecaoDeAlteracoes } from "@/componentes/alteracoes";
 import { ListaDeAnexos } from "@/componentes/anexos";
 import { CamposDoItem } from "@/componentes/campos-do-item";
 import { nomeDaUrgencia } from "@/componentes/chamados";
@@ -28,6 +30,7 @@ export default async function PaginaDoItem({
   // o endereço precisa ser coerente: o Item é deste Projeto
   if (item.projetoId !== projeto.id) notFound();
   const base = `/projetos/${projeto.id}`;
+  const alteracoes = await listarAlteracoesDoItem(contexto(), usuario, item.id);
   const origem = item.chamado && (
     <p className="mt-2 text-sm">
       Chamado de origem:{" "}
@@ -49,24 +52,27 @@ export default async function PaginaDoItem({
 
   if (item.cancelado) {
     return (
-      <article className={`max-w-2xl ${cartao}`}>
-        <p className="text-sm">
-          <Link href={`${base}/backlog`} className={link}>
-            Backlog
-          </Link>
-        </p>
-        <h1 className={`mt-3 ${tituloDePagina}`}>
-          <span className="mr-2 font-normal text-apoio tabular-nums">{codigoDoItem(item.numero)}</span>
-          {item.titulo}
-        </h1>
-        <p className="mt-3 flex flex-wrap items-center gap-2 text-sm text-apoio">
-          <Selo>Cancelado</Selo>
-          {nomeDoTipoDeItem[item.tipo]}
-        </p>
-        {origem}
-        {anexosDoItem}
-        {item.descricao && <p className="mt-4 max-w-prose whitespace-pre-wrap">{item.descricao}</p>}
-      </article>
+      <div className="flex max-w-2xl flex-col gap-6">
+        <article className={cartao}>
+          <p className="text-sm">
+            <Link href={`${base}/backlog`} className={link}>
+              Backlog
+            </Link>
+          </p>
+          <h1 className={`mt-3 ${tituloDePagina}`}>
+            <span className="mr-2 font-normal text-apoio tabular-nums">{codigoDoItem(item.numero)}</span>
+            {item.titulo}
+          </h1>
+          <p className="mt-3 flex flex-wrap items-center gap-2 text-sm text-apoio">
+            <Selo>Cancelado</Selo>
+            {nomeDoTipoDeItem[item.tipo]}
+          </p>
+          {origem}
+          {anexosDoItem}
+          {item.descricao && <p className="mt-4 max-w-prose whitespace-pre-wrap">{item.descricao}</p>}
+        </article>
+        <SecaoDeAlteracoes alteracoes={alteracoes} />
+      </div>
     );
   }
 
@@ -132,6 +138,8 @@ export default async function PaginaDoItem({
           <input type="hidden" name="itemId" value={item.id} />
         </Formulario>
       </section>
+
+      <SecaoDeAlteracoes alteracoes={alteracoes} />
     </div>
   );
 }

@@ -18,6 +18,7 @@ import {
   listarAnexosDoChamado,
   validarAnexos,
 } from "./anexos-armazenados";
+import { registrarAlteracoes } from "./alteracoes";
 import { AcessoNegado, type Contexto, ehId, ErroDeNegocio } from "./contexto";
 import { statusDoChamado, type StatusDoChamado } from "./derivacao";
 import { registrarMudancaDeStatus } from "./linha-do-tempo";
@@ -316,15 +317,24 @@ export async function editarChamado(
   const chamado = await exigirAcessoAoChamado(ctx, ator, chamadoId);
   if (chamado.solicitanteId !== ator.id) throw new AcessoNegado();
   const conteudo = validarConteudo(dados);
-  // a condição vai no próprio UPDATE: a Triagem pode acontecer entre a leitura e a gravação
-  const gravados = await ctx.db
-    .update(chamados)
-    .set(conteudo)
-    .where(and(eq(chamados.id, chamadoId), eq(chamados.situacao, "aberto")))
-    .returning({ id: chamados.id });
-  if (!gravados.length) {
-    throw new ErroDeNegocio("Este Chamado já passou pela Triagem e não pode mais ser editado.");
-  }
+  await ctx.db.transaction(async (tx) => {
+    // relido com trava: a Triagem pode acontecer entre a leitura acima e a gravação
+    const [antes] = await tx
+      .select({
+        titulo: chamados.titulo,
+        descricao: chamados.descricao,
+        urgencia: chamados.urgencia,
+        situacao: chamados.situacao,
+      })
+      .from(chamados)
+      .where(eq(chamados.id, chamadoId))
+      .for("update");
+    if (antes?.situacao !== "aberto") {
+      throw new ErroDeNegocio("Este Chamado já passou pela Triagem e não pode mais ser editado.");
+    }
+    await tx.update(chamados).set(conteudo).where(eq(chamados.id, chamadoId));
+    await registrarAlteracoes(tx, ctx, ator, { chamadoId }, antes, conteudo);
+  });
 }
 
 /** Vem do endereço da página: valores que não existem são ignorados, não recusados. */

@@ -13,6 +13,7 @@ import {
   vinculos,
 } from "@/db/esquema";
 import { ehDoTime, exigirGestor, type Usuario } from "./acesso";
+import { registrarAlteracoes } from "./alteracoes";
 import { listarAnexosDoItem, listarTodosOsAnexosDoChamado } from "./anexos-armazenados";
 import { TAMANHO_MAXIMO_DA_DESCRICAO, TAMANHO_MAXIMO_DO_TITULO } from "./chamados";
 import { AcessoNegado, type Contexto, ehId, ErroDeNegocio, NaoEncontrado } from "./contexto";
@@ -281,6 +282,46 @@ export async function inserirItem(
   return item;
 }
 
+/**
+ * Lê os campos rastreados do Item antes e depois de `alterar` e grava no Registro de alterações
+ * o que mudou. Chame dentro da transação da edição.
+ */
+export async function comAlteracoesDoItem(
+  conexao: Conexao,
+  ctx: Contexto,
+  ator: Usuario,
+  itemId: string,
+  alterar: () => Promise<void>,
+) {
+  const ler = async () => {
+    const [linha] = await conexao
+      .select({
+        titulo: itens.titulo,
+        descricao: itens.descricao,
+        tipo: itens.tipo,
+        pontos: itens.pontos,
+        responsavel: usuarios.nome,
+        numeroDoChamado: chamados.numero,
+        tituloDoChamado: chamados.titulo,
+        sprint: sprints.nome,
+      })
+      .from(itens)
+      .leftJoin(usuarios, eq(usuarios.id, itens.responsavelId))
+      .leftJoin(chamados, eq(chamados.id, itens.chamadoId))
+      .leftJoin(sprints, eq(sprints.id, itens.sprintId))
+      .where(eq(itens.id, itemId));
+    const { numeroDoChamado, tituloDoChamado, pontos, ...resto } = linha;
+    return {
+      ...resto,
+      pontos: pontos === null ? null : String(pontos),
+      chamado: numeroDoChamado === null ? null : `#${numeroDoChamado} ${tituloDoChamado}`,
+    };
+  };
+  const antes = await ler();
+  await alterar();
+  await registrarAlteracoes(conexao, ctx, ator, { itemId }, antes, await ler());
+}
+
 /** Trocar o Chamado do Item registra a saída de um e a entrada no outro, na Linha do tempo de cada um. */
 export async function editarItem(ctx: Contexto, ator: Usuario, itemId: string, dados: DadosDoItem) {
   const item = await exigirAcessoAoItem(ctx, ator, itemId);
@@ -293,13 +334,15 @@ export async function editarItem(ctx: Contexto, ator: Usuario, itemId: string, d
     if (valores.chamadoId !== item.chamadoId) {
       await recusarSeItemConcluidoAgora(tx, itemId, "trocar de Chamado");
     }
-    // a condição vai no próprio UPDATE: o cancelamento pode acontecer entre a leitura e a gravação
-    const gravados = await tx
-      .update(itens)
-      .set(valores)
-      .where(and(eq(itens.id, itemId), isNull(itens.canceladoEm)))
-      .returning({ id: itens.id });
-    if (!gravados.length) throw new ErroDeNegocio(ITEM_CANCELADO);
+    await comAlteracoesDoItem(tx, ctx, ator, itemId, async () => {
+      // a condição vai no próprio UPDATE: o cancelamento pode acontecer entre a leitura e a gravação
+      const gravados = await tx
+        .update(itens)
+        .set(valores)
+        .where(and(eq(itens.id, itemId), isNull(itens.canceladoEm)))
+        .returning({ id: itens.id });
+      if (!gravados.length) throw new ErroDeNegocio(ITEM_CANCELADO);
+    });
     if (valores.chamadoId === item.chamadoId) return;
     if (item.chamadoId) {
       await registrarVinculoComItem(tx, ctx, ator, {

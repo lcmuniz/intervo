@@ -18,4 +18,13 @@ test("o autor corrige o próprio comentário e todos veem que foi editado", asyn
   await expect(janela).toBeHidden();
   await expect(comentario).toContainText("Acontece desde segunda.");
   await expect(comentario).toContainText("(editado)");
+  // o texto anterior fica no Registro de alterações, que só o Time vê
+  await expect(nina.getByRole("region", { name: "Alterações" })).toHaveCount(0);
+
+  const davi = await entrarComo(browser, pessoas.davi);
+  await davi.goto(nina.url());
+  const alteracoes = davi.getByRole("region", { name: "Alterações" });
+  await expect(alteracoes).toContainText(`Comentário editado por ${pessoas.nina.nome}`);
+  await alteracoes.getByText("Ver antes e depois").click();
+  await expect(alteracoes).toContainText("Acontece desde sengunda.");
 });

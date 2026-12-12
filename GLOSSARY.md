@@ -162,3 +162,7 @@ _Avoid_: Pergunta ao cliente, mensagem externa
 **Linha do tempo**:
 O registro, visível ao negócio, das mudanças de **Status do chamado** e dos vínculos com **Itens**, com autor e data.
 _Avoid_: Histórico, auditoria, log
+
+**Registro de alterações**:
+O registro, visível só ao **Time**, de cada campo alterado em um **Chamado**, um **Item** ou um comentário: quem mudou, quando, o valor anterior e o novo. Inclui o texto anterior de um comentário editado. Mudanças de status ficam na **Linha do tempo**, não aqui.
+_Avoid_: Histórico, auditoria, log de alterações
