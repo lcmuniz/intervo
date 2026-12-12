@@ -73,7 +73,7 @@ export async function reabrirChamado(
       // uma Sprint encerrada não guarda trabalho pendente: o Item volta ao Backlog
       await tx
         .update(itens)
-        .set({ status: "a_fazer", ...(item.sprintEncerrada ? { sprintId: null } : {}) })
+        .set({ status: "a_fazer", concluidoEm: null, ...(item.sprintEncerrada ? { sprintId: null } : {}) })
         .where(eq(itens.id, item.id));
     },
     "Reabertura",

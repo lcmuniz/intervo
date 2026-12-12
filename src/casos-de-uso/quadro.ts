@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import type { Conexao } from "@/db";
 import { chamados, itens, sprints, statusDoItem, type StatusDoItem, usuarios } from "@/db/esquema";
 import type { Usuario } from "./acesso";
@@ -117,7 +117,11 @@ export async function mudarStatusDoItem(
     const mudados = ativa
       ? await tx
           .update(itens)
-          .set({ status })
+          .set({
+            status,
+            // mover um Item já Concluído para Concluído não muda a data da conclusão
+            concluidoEm: status === "concluido" ? sql`coalesce(${itens.concluidoEm}, ${ctx.agora()})` : null,
+          })
           .where(and(eq(itens.id, itemId), eq(itens.sprintId, ativa.id), isNull(itens.canceladoEm)))
           .returning({ id: itens.id })
       : [];

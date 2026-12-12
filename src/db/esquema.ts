@@ -209,6 +209,8 @@ export const itens = pgTable(
     // sem Sprint, o Item está no Backlog
     sprintId: uuid("sprint_id").references(() => sprints.id),
     pontos: integer(),
+    /** Quando o Item entrou em Concluído; limpo ao sair. Itens concluídos antes desta coluna ficam sem data. */
+    concluidoEm: instante("concluido_em"),
     status: statusDoItem().notNull().default("a_fazer"),
     /** Posição no Backlog do Projeto: menor vem primeiro. */
     ordem: integer().notNull(),

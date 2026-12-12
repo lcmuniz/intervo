@@ -34,6 +34,7 @@ const desenhos = {
       <path d="M6.5 7.5h7M6.5 10.5h4.5" />
     </>
   ),
+  metricas: <path d="M3 3.5v13h14M6 12.5l3.5-4 3 2.5 4.5-5.5" />,
   progresso: <path d="M3 16.5h14M5.5 13.5v-3M10 13.5v-8M14.5 13.5v-5.5" />,
   backlog: <path d="M3.5 5.5h13M3.5 10h13M3.5 14.5h8" />,
   sprints: (
