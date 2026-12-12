@@ -59,11 +59,7 @@ export default async function PaginaDeSprints({ params }: { params: Promise<{ id
           </Link>
           {!projeto.arquivado && (
             <Janela abrir="Nova Sprint" titulo={`Nova Sprint (${sugestao.nome})`} classeDoBotao={botaoDeAcao}>
-              <FormularioNovaSprint
-                key={`${sugestao.numero}-${sugestao.inicio}-${sugestao.fim}`}
-                projetoId={projeto.id}
-                sugestao={sugestao}
-              />
+              <FormularioNovaSprint projetoId={projeto.id} sugestao={sugestao} />
             </Janela>
           )}
         </div>

@@ -9,7 +9,7 @@ export async function entrarComo(browser: Browser, pessoa: { email: string }) {
   await pagina.getByLabel("E-mail").fill(pessoa.email);
   await pagina.getByLabel("Senha").fill(SENHA);
   await pagina.getByRole("button", { name: "Entrar" }).click();
-  await expect(pagina.getByRole("heading", { name: "Projetos" })).toBeVisible();
+  await expect(pagina.getByRole("heading", { name: "Projetos", exact: true })).toBeVisible();
   return pagina;
 }
 
@@ -17,7 +17,7 @@ export async function entrarComo(browser: Browser, pessoa: { email: string }) {
 export async function abrirProjeto(pagina: Page, nome: string) {
   await pagina.goto("/");
   await pagina.getByRole("link", { name: nome }).click();
-  await expect(pagina.getByRole("heading", { name: "Chamados" })).toBeVisible();
+  await expect(pagina.getByRole("heading", { name: "Chamados", exact: true })).toBeVisible();
   return new URL(pagina.url()).pathname;
 }
 
