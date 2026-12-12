@@ -109,6 +109,10 @@ Em desenvolvimento, `pnpm metas` lê o `.env`.
 
 Em Configurações do Projeto, o Gerente liga a integração e recebe o endereço do webhook e o segredo. No GitHub, crie um webhook do repositório com esse endereço, conteúdo `application/json`, o segredo em Secret e o evento Pull requests. No GitLab, use o segredo em Secret token e marque Merge request events. O endereço precisa ser alcançável pelo provedor: `APP_URL` deve ser o endereço público.
 
+### API
+
+Outros sistemas consultam e abrem Chamados por `/api/v1`, com tokens pessoais criados em Minha conta. As rotas, os escopos e os códigos de resposta estão em [docs/api.md](docs/api.md).
+
 ## Testes
 
 ```bash

@@ -12,6 +12,7 @@ export const LIMITES_PADRAO: LimitesDeTentativas = {
   redefinicaoPorOrigem: { maximo: 10, janelaMs: HORA },
   chamadoExternoPorEmail: { maximo: 3, janelaMs: HORA },
   chamadoExternoPorOrigem: { maximo: 5, janelaMs: HORA },
+  apiPorToken: { maximo: 120, janelaMs: MINUTO },
 };
 
 // maior janela em uso, com folga: tentativas mais antigas não contam para nada e são apagadas

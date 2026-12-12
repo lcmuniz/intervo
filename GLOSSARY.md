@@ -145,6 +145,10 @@ _Avoid_: Tema, iniciativa, feature
 A entrada de **Chamados** ou **Itens** em lote por um arquivo CSV no formato da exportação, feita pelo **Administrador** ou pelo **Gerente** do **Projeto**. Uma prévia mostra os erros linha a linha, e a gravação só acontece com o arquivo inteiro correto. Chamados entram como Aberto, com o Solicitante achado pelo e-mail entre os **Usuários de negócio** do Projeto; Itens entram no **Backlog**. Status, datas e números do arquivo são ignorados.
 _Avoid_: Carga, upload, migração
 
+**Token de API**:
+A chave pessoal que deixa outro sistema usar a API do Intervo em nome de uma pessoa, com os mesmos acessos dela. A pessoa cria e revoga os tokens em Minha conta. Na criação, escolhe se o token só lê ou também escreve, ou seja, se pode abrir Chamados e comentar. O token aparece uma única vez; o Intervo guarda só o hash. A revogação vale na hora.
+_Avoid_: Chave de API, API key, credencial
+
 **Mesclagem**:
 O que um gestor faz com um **Chamado** que repete outro do mesmo **Projeto**: o duplicado é recusado com motivo automático apontando para o original, e os **Itens** não concluídos e os anexos da abertura passam para o original. Os comentários ficam no duplicado, que continua acessível. As duas linhas do tempo registram a mesclagem, e o Solicitante do duplicado passa a ser avisado das mudanças de status do original.
 _Avoid_: Fusão, junção, merge

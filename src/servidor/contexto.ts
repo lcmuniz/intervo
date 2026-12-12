@@ -19,6 +19,7 @@ const limitesDeTentativas: LimitesDeTentativas = {
   redefinicaoPorOrigem: limite("LIMITE_REDEFINICAO_POR_ORIGEM", LIMITES_PADRAO.redefinicaoPorOrigem),
   chamadoExternoPorEmail: limite("LIMITE_CHAMADO_EXTERNO_POR_EMAIL", LIMITES_PADRAO.chamadoExternoPorEmail),
   chamadoExternoPorOrigem: limite("LIMITE_CHAMADO_EXTERNO_POR_ORIGEM", LIMITES_PADRAO.chamadoExternoPorOrigem),
+  apiPorToken: limite("LIMITE_API_POR_TOKEN", LIMITES_PADRAO.apiPorToken),
 };
 
 // Em desenvolvimento o módulo é recarregado a cada alteração; guardar no global evita abrir um pool por recarga.

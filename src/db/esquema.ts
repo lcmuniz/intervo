@@ -494,6 +494,27 @@ export const notificacoes = pgTable(
 );
 
 /**
+ * Tokens pessoais da API (`/api/v1`). Só o hash fica no banco; o token aparece uma vez, na criação.
+ * O token age com os acessos de quem o criou. Revogar apaga a linha.
+ */
+export const tokensDeApi = pgTable(
+  "tokens_de_api",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    usuarioId: uuid("usuario_id")
+      .notNull()
+      .references(() => usuarios.id),
+    nome: text().notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    /** Sem escrita, o token só lê: abrir Chamado e comentar são recusados. */
+    escrita: boolean().notNull(),
+    criadoEm: instante("criado_em").notNull(),
+    ultimoUsoEm: instante("ultimo_uso_em"),
+  },
+  (t) => [index("tokens_de_api_usuario").on(t.usuarioId)],
+);
+
+/**
  * Tentativas contadas para limitar abusos (login, redefinição de senha), por chave
  * como "login:usuario:<id>" ou "login:origem:<ip>". Ficam no banco para sobreviver a reinícios.
  */

@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { ehDoTime } from "@/casos-de-uso/acesso";
 import { situacaoDasDuasEtapas } from "@/casos-de-uso/duas-etapas";
 import { obterResumoDiario } from "@/casos-de-uso/resumo-diario";
+import { listarTokensDeApi } from "@/casos-de-uso/tokens-de-api";
+import { dataEHora } from "@/componentes/chamados";
 import { TAMANHO_MINIMO_DA_SENHA } from "@/casos-de-uso/usuarios";
 import { Campo } from "@/componentes/campo";
 import Link from "next/link";
@@ -13,7 +15,9 @@ import { contexto } from "@/servidor/contexto";
 import { exigirUsuario } from "@/servidor/sessao";
 import {
   acaoAlterarMeuNome,
+  acaoCriarTokenDeApi,
   acaoDefinirResumoDiario,
+  acaoRevogarTokenDeApi,
   acaoDesativarDuasEtapas,
   acaoTrocarMinhaSenha,
 } from "./acoes";
@@ -25,6 +29,7 @@ export default async function PaginaMinhaConta() {
   const doTime = ehDoTime(usuario.papel);
   const resumoDiario = doTime && (await obterResumoDiario(contexto(), usuario));
   const duasEtapas = await situacaoDasDuasEtapas(contexto(), usuario);
+  const tokens = await listarTokensDeApi(contexto(), usuario);
 
   return (
     <div className="mx-auto max-w-2xl">
@@ -137,6 +142,50 @@ export default async function PaginaMinhaConta() {
             </Link>
           </>
         )}
+      </section>
+
+      <section aria-labelledby="secao-tokens" className="mt-10">
+        <h2 id="secao-tokens" className={tituloDeSecao}>
+          Tokens de API
+        </h2>
+        <p className="mt-2 text-sm text-apoio">
+          Para outro sistema usar a API do Intervo em seu nome, com os mesmos acessos que você tem. Envie o token no
+          cabeçalho <code>Authorization: Bearer</code>. Ele aparece uma única vez, na criação.
+        </p>
+        {tokens.length > 0 && (
+          <ul className="mt-3 divide-y divide-linha rounded-xl border border-linha">
+            {tokens.map((token) => (
+              <li key={token.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                <div className="min-w-0 text-sm">
+                  <p className="font-medium text-tinta">{token.nome}</p>
+                  <p className="text-apoio">
+                    {token.escrita ? "Leitura e escrita" : "Só leitura"} · criado em {dataEHora(token.criadoEm)} ·{" "}
+                    {token.ultimoUsoEm ? `último uso em ${dataEHora(token.ultimoUsoEm)}` : "nunca usado"}
+                  </p>
+                </div>
+                <Formulario
+                  acao={acaoRevogarTokenDeApi}
+                  enviar="Revogar"
+                  descricaoDoBotao={`Revogar o token ${token.nome}`}
+                  classeDoBotao={botaoSecundario}
+                  confirmar="O sistema que usa este token perde o acesso na hora."
+                  className="flex flex-col gap-2"
+                >
+                  <input type="hidden" name="tokenId" value={token.id} />
+                </Formulario>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="mt-4">
+          <Formulario acao={acaoCriarTokenDeApi} enviar="Criar token">
+            <Campo nome="nome" id="nome-do-token" titulo="Nome" dica="Para lembrar onde ele é usado, como “ERP da prefeitura”." required maxLength={80} />
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" name="escrita" value="sim" />
+              Permitir escrita: abrir Chamados e comentar
+            </label>
+          </Formulario>
+        </div>
       </section>
     </div>
   );

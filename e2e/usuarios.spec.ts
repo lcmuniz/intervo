@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { entrarComo } from "./apoio";
-import { pessoas } from "./dados";
+import { pessoas, projetos } from "./dados";
 
 test("o Administrador convida, edita, promove, rebaixa, desativa e reativa uma pessoa", async ({ browser }) => {
   const admin = await entrarComo(browser, pessoas.admin);
@@ -69,4 +69,26 @@ test("o Desenvolvedor desliga o Resumo diário em Minha conta", async ({ browser
   await expect(davi.getByText("Resumo diário desligado.")).toBeVisible();
   await davi.reload();
   await expect(opcao).not.toBeChecked();
+});
+
+test("a pessoa cria um token de API, usa na API e revoga", async ({ browser, request }) => {
+  const nina = await entrarComo(browser, pessoas.nina);
+  await nina.goto("/conta");
+  const secao = nina.getByRole("region", { name: "Tokens de API" });
+  await secao.getByLabel("Nome").fill("ERP da prefeitura");
+  await secao.getByRole("button", { name: "Criar token" }).click();
+  const aviso = secao.getByRole("status");
+  await expect(aviso).toContainText("Copie agora");
+  const token = (await aviso.innerText()).match(/intervo_\S+/)![0];
+  await expect(secao.getByText("Só leitura")).toBeVisible();
+
+  const autorizado = { headers: { authorization: `Bearer ${token}` } };
+  const resposta = await request.get("/api/v1/projetos", autorizado);
+  expect(resposta.status()).toBe(200);
+  expect(await resposta.json()).toContainEqual(expect.objectContaining({ nome: projetos.doNegocio }));
+
+  await secao.getByRole("button", { name: "Revogar o token ERP da prefeitura" }).click();
+  await secao.getByRole("button", { name: "Confirmar: Revogar o token ERP da prefeitura" }).click();
+  await expect(secao.getByText("Só leitura")).toHaveCount(0);
+  expect((await request.get("/api/v1/projetos", autorizado)).status()).toBe(401);
 });
