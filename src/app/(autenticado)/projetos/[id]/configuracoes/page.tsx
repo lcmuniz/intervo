@@ -19,7 +19,7 @@ import {
   type EventoDeWebhook,
 } from "@/casos-de-uso/webhooks-de-saida";
 import { Campo } from "@/componentes/campo";
-import { dia } from "@/componentes/chamados";
+import { dataEHora, dia } from "@/componentes/chamados";
 import { botaoSecundario, campo, cartao, rotulo, tituloDeSecao } from "@/componentes/estilos";
 import { Formulario } from "@/componentes/formulario";
 import { CabecalhoDePagina } from "@/componentes/pagina";
@@ -35,9 +35,12 @@ import {
   acaoDesligarIntegracaoGit,
   acaoGerarSegredoDoWebhook,
   acaoGerarSegredoDoWebhookDeSaida,
+  acaoReenviarEntrega,
 } from "./acoes";
 
 export const metadata: Metadata = { title: "Configurações" };
+
+const nomeDaSituacao = { pendente: "Pendente", entregue: "Entregue", falhou: "Falhou" } as const;
 
 const urgencias = [
   { chave: "alta", nome: "Alta" },
@@ -368,7 +371,7 @@ export default async function PaginaDeConfiguracoes({
           </section>
         )}
         {podeEditar && (
-          <section aria-labelledby="webhooks-de-saida" className={cartao}>
+          <section aria-labelledby="webhooks-de-saida" className={`lg:col-span-2 ${cartao}`}>
             <h2 id="webhooks-de-saida" className={tituloDeSecao}>
               Webhooks de saída
             </h2>
@@ -389,6 +392,61 @@ export default async function PaginaDeConfiguracoes({
                       <summary className="cursor-pointer">Mostrar segredo</summary>
                       <code className="mt-1 block font-mono break-all">{webhook.segredo}</code>
                     </details>
+                    {webhook.entregas.length === 0 ? (
+                      <p className="text-apoio">Nenhuma entrega ainda.</p>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table
+                          aria-label={`Últimas entregas para ${webhook.url}`}
+                          className="w-full text-left text-xs tabular-nums [&_td]:py-1 [&_td]:pr-3 [&_td]:align-top [&_th]:py-1 [&_th]:pr-3 [&_th]:font-semibold"
+                        >
+                          <thead>
+                            <tr>
+                              <th>Quando</th>
+                              <th>Evento</th>
+                              <th>Chamado</th>
+                              <th>Situação</th>
+                              <th>Tentativas</th>
+                              <th>HTTP</th>
+                              <th>Último erro</th>
+                              <th>
+                                <span className="sr-only">Ações</span>
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {webhook.entregas.map((entrega) => (
+                              <tr key={entrega.id}>
+                                <td className="whitespace-nowrap">{dataEHora(entrega.criadaEm)}</td>
+                                <td className="whitespace-nowrap">{nomeDoEvento[entrega.evento as EventoDeWebhook]}</td>
+                                <td>
+                                  <Link href={`${base}/chamados/${entrega.chamadoId}`} className="underline">
+                                    #{entrega.numero}
+                                  </Link>
+                                </td>
+                                <td className={entrega.situacao === "falhou" ? "font-semibold text-erro" : undefined}>
+                                  {nomeDaSituacao[entrega.situacao]}
+                                </td>
+                                <td>{entrega.tentativas}</td>
+                                <td>{entrega.ultimoCodigo ?? "–"}</td>
+                                <td className="max-w-64 break-words text-apoio">{entrega.ultimoErro ?? ""}</td>
+                                <td>
+                                  {entrega.situacao === "falhou" && (
+                                    <Formulario
+                                      acao={acaoReenviarEntrega}
+                                      enviar="Reenviar"
+                                      classeDoBotao={botaoSecundario}
+                                    >
+                                      <input type="hidden" name="entregaId" value={entrega.id} />
+                                    </Formulario>
+                                  )}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
                     <div className="flex flex-wrap gap-3">
                       <Formulario
                         acao={acaoGerarSegredoDoWebhookDeSaida}
@@ -411,7 +469,7 @@ export default async function PaginaDeConfiguracoes({
                 ))}
               </ul>
             )}
-            <div className="mt-4">
+            <div className="mt-4 max-w-[32rem]">
               <Formulario acao={acaoCriarWebhookDeSaida} enviar="Cadastrar webhook">
                 <input type="hidden" name="projetoId" value={projeto.id} />
                 <Campo nome="url" titulo="URL" type="url" required placeholder="https://" />

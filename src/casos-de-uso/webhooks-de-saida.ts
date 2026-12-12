@@ -1,6 +1,6 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { BlockList, isIP } from "node:net";
-import { and, asc, eq, inArray, lt, lte } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lt, lte } from "drizzle-orm";
 import type { Conexao } from "@/db";
 import { chamados, entregasDeWebhookDeSaida, projetos, webhooksDeSaida } from "@/db/esquema";
 import { exigirGestor, type Usuario } from "./acesso";
@@ -24,6 +24,7 @@ const DIAS_DE_HISTORICO = 30;
 // tempo em que uma Entrega pega por uma execução fica fora do alcance das outras
 const RESERVA_EM_MINUTOS = 10;
 const LOTE = 50;
+export const ENTREGAS_NO_HISTORICO = 20;
 
 const redeInterna = new BlockList();
 for (const [rede, prefixo] of [
@@ -120,11 +121,11 @@ export async function criarWebhookDeSaida(
   return webhook.id;
 }
 
-/** Inclui o segredo: só os gestores do Projeto chegam aqui. */
+/** Inclui o segredo e as últimas Entregas de cada um: só os gestores do Projeto chegam aqui. */
 export async function listarWebhooksDeSaida(ctx: Contexto, ator: Usuario, projetoId: string) {
   exigirGestor(ator);
   await exigirTimeEmProjetoAtivo(ctx, ator, projetoId);
-  return ctx.db
+  const webhooks = await ctx.db
     .select({
       id: webhooksDeSaida.id,
       url: webhooksDeSaida.url,
@@ -135,6 +136,45 @@ export async function listarWebhooksDeSaida(ctx: Contexto, ator: Usuario, projet
     .from(webhooksDeSaida)
     .where(eq(webhooksDeSaida.projetoId, projetoId))
     .orderBy(asc(webhooksDeSaida.criadoEm));
+  return Promise.all(
+    webhooks.map(async (webhook) => ({
+      ...webhook,
+      entregas: await ctx.db
+        .select({
+          id: entregasDeWebhookDeSaida.id,
+          evento: entregasDeWebhookDeSaida.evento,
+          chamadoId: entregasDeWebhookDeSaida.chamadoId,
+          numero: chamados.numero,
+          situacao: entregasDeWebhookDeSaida.situacao,
+          tentativas: entregasDeWebhookDeSaida.tentativas,
+          ultimoCodigo: entregasDeWebhookDeSaida.ultimoCodigo,
+          ultimoErro: entregasDeWebhookDeSaida.ultimoErro,
+          criadaEm: entregasDeWebhookDeSaida.criadaEm,
+        })
+        .from(entregasDeWebhookDeSaida)
+        .innerJoin(chamados, eq(chamados.id, entregasDeWebhookDeSaida.chamadoId))
+        .where(eq(entregasDeWebhookDeSaida.webhookId, webhook.id))
+        .orderBy(desc(entregasDeWebhookDeSaida.criadaEm), desc(chamados.numero))
+        .limit(ENTREGAS_NO_HISTORICO),
+    })),
+  );
+}
+
+/** Devolve à fila uma Entrega que Falhou, com as tentativas zeradas. O próximo `pnpm webhooks` envia. */
+export async function reenviarEntrega(ctx: Contexto, ator: Usuario, entregaId: string) {
+  exigirGestor(ator);
+  if (!ehId(entregaId)) throw new NaoEncontrado("Entrega", true);
+  const [entrega] = await ctx.db
+    .select({ webhookId: entregasDeWebhookDeSaida.webhookId, situacao: entregasDeWebhookDeSaida.situacao })
+    .from(entregasDeWebhookDeSaida)
+    .where(eq(entregasDeWebhookDeSaida.id, entregaId));
+  if (!entrega) throw new NaoEncontrado("Entrega", true);
+  await exigirGestorDoWebhook(ctx, ator, entrega.webhookId);
+  if (entrega.situacao !== "falhou") throw new ErroDeNegocio("Só uma Entrega que falhou pode ser reenviada.");
+  await ctx.db
+    .update(entregasDeWebhookDeSaida)
+    .set({ situacao: "pendente", tentativas: 0, proximaTentativaEm: ctx.agora() })
+    .where(and(eq(entregasDeWebhookDeSaida.id, entregaId), eq(entregasDeWebhookDeSaida.situacao, "falhou")));
 }
 
 export async function gerarNovoSegredoDoWebhookDeSaida(ctx: Contexto, ator: Usuario, webhookId: string) {

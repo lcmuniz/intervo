@@ -8,6 +8,7 @@ import {
   apagarWebhookDeSaida,
   criarWebhookDeSaida,
   gerarNovoSegredoDoWebhookDeSaida,
+  reenviarEntrega,
 } from "@/casos-de-uso/webhooks-de-saida";
 import { type EstadoDaAcao, executar, texto } from "@/servidor/acao";
 import { contexto } from "@/servidor/contexto";
@@ -93,6 +94,16 @@ export async function acaoApagarWebhookDeSaida(_: EstadoDaAcao, formulario: Form
   const estado = await executar(
     () => apagarWebhookDeSaida(contexto(), ator, texto(formulario, "webhookId")),
     "Webhook de saída apagado.",
+  );
+  revalidatePath("/", "layout");
+  return estado;
+}
+
+export async function acaoReenviarEntrega(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  const estado = await executar(
+    () => reenviarEntrega(contexto(), ator, texto(formulario, "entregaId")),
+    "Entrega devolvida à fila.",
   );
   revalidatePath("/", "layout");
   return estado;

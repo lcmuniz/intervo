@@ -12,6 +12,7 @@ import {
   ehEnderecoInterno,
   entregarWebhooks,
   listarWebhooksDeSaida,
+  reenviarEntrega,
 } from "./webhooks-de-saida";
 import { abrirChamado } from "./chamados";
 
@@ -164,4 +165,27 @@ test("apagar o webhook leva as Entregas junto; Entregas com mais de 30 dias são
   await apagarWebhookDeSaida(ctx, gil, webhook.id);
   expect(await entregas()).toHaveLength(0);
   expect(await listarWebhooksDeSaida(ctx, gil, projeto.id)).toHaveLength(0);
+});
+
+test("o histórico mostra as últimas Entregas, e só a que falhou pode ser reenviada", async () => {
+  const { nina, gil, projeto } = await montar();
+  const davi = await desenvolvedor("Davi");
+  for (let i = 0; i < 22; i++) await abrir(nina, projeto.id);
+  responderWebhook(async () => ({ status: 410, corpo: "sumiu" }));
+  for (let tentativa = 1; tentativa <= 7; tentativa++) {
+    await entregarWebhooks(ctx);
+    avancarHoras(13);
+  }
+  let [webhook] = await listarWebhooksDeSaida(ctx, gil, projeto.id);
+  expect(webhook.entregas).toHaveLength(20);
+  expect(webhook.entregas[0]).toMatchObject({ numero: 22, situacao: "falhou", tentativas: 7, ultimoCodigo: 410, ultimoErro: "sumiu" });
+
+  const alvo = webhook.entregas[0].id;
+  await expect(reenviarEntrega(ctx, davi, alvo)).rejects.toThrow(AcessoNegado);
+  responderWebhook(async () => ({ status: 200, corpo: "ok" }));
+  await reenviarEntrega(ctx, gil, alvo);
+  await expect(reenviarEntrega(ctx, gil, alvo)).rejects.toThrow("Só uma Entrega que falhou pode ser reenviada.");
+  expect(await entregarWebhooks(ctx)).toEqual({ entregues: 1, falhas: 0 });
+  [webhook] = await listarWebhooksDeSaida(ctx, gil, projeto.id);
+  expect(webhook.entregas[0]).toMatchObject({ situacao: "entregue", tentativas: 1, ultimoErro: null });
 });
