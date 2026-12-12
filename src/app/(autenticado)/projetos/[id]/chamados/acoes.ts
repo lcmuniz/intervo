@@ -81,7 +81,10 @@ export async function acaoRepassarChamado(_: EstadoDaAcao, formulario: FormData)
 export async function acaoAceitarHomologacao(_: EstadoDaAcao, formulario: FormData) {
   const ator = await exigirUsuario();
   const estado = await executar(() =>
-    aceitarHomologacao(contexto(), ator, texto(formulario, "chamadoId")),
+    aceitarHomologacao(contexto(), ator, texto(formulario, "chamadoId"), {
+      nota: texto(formulario, "nota") ? Number(texto(formulario, "nota")) : null,
+      comentario: texto(formulario, "comentario"),
+    }),
   );
   revalidatePath("/", "layout");
   return estado;

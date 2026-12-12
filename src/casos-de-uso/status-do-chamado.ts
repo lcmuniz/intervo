@@ -102,7 +102,7 @@ export async function comRecalculo<T>(
     if (comTrabalho.length) {
       await tx
         .update(chamados)
-        .set({ homologadoEm: null, homologadoPorId: null })
+        .set({ homologadoEm: null, homologadoPorId: null, notaDaAvaliacao: null, comentarioDaAvaliacao: null })
         .where(and(inArray(chamados.id, comTrabalho), isNotNull(chamados.homologadoEm)));
     }
 

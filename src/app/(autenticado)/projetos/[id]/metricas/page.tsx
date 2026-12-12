@@ -208,6 +208,12 @@ export default async function PaginaDeMetricas({ params }: { params: Promise<{ i
               </tbody>
             </table>
           )}
+          <p className="mt-4 text-sm">
+            <span className="font-semibold">Nota média da homologação:</span>{" "}
+            {metricas.notaMedia
+              ? `${metricas.notaMedia.media.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} de 5 (${metricas.notaMedia.quantidade} ${metricas.notaMedia.quantidade === 1 ? "avaliação" : "avaliações"})`
+              : "nenhuma avaliação ainda"}
+          </p>
         </section>
       </div>
     </div>

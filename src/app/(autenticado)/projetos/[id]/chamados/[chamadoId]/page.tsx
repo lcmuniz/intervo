@@ -12,6 +12,7 @@ import {
   TAMANHO_MAXIMO_DO_COMENTARIO,
 } from "@/casos-de-uso/comentarios";
 import type { StatusDoChamado } from "@/casos-de-uso/derivacao";
+import { TAMANHO_MAXIMO_DO_COMENTARIO_DA_AVALIACAO } from "@/casos-de-uso/homologacao";
 import { TAMANHO_MAXIMO_DO_MOTIVO } from "@/casos-de-uso/triagem";
 import { dataEHora, dia, nomeDaUrgencia, nomeDoStatus, nomeDoTipo } from "@/componentes/chamados";
 import {
@@ -250,6 +251,29 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
                 className="flex flex-col items-start gap-2"
               >
                 <input type="hidden" name="chamadoId" value={chamado.id} />
+                <fieldset className="flex flex-col gap-1.5">
+                  <legend className={rotulo}>Nota da entrega (opcional)</legend>
+                  <div className="flex gap-3">
+                    {[1, 2, 3, 4, 5].map((nota) => (
+                      <label key={nota} className="flex items-center gap-1 text-sm">
+                        <input type="radio" name="nota" value={nota} />
+                        {nota}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+                <div className="flex w-full flex-col gap-1.5">
+                  <label htmlFor="comentario-da-avaliacao" className={rotulo}>
+                    Comentário (opcional)
+                  </label>
+                  <textarea
+                    id="comentario-da-avaliacao"
+                    name="comentario"
+                    rows={2}
+                    maxLength={TAMANHO_MAXIMO_DO_COMENTARIO_DA_AVALIACAO}
+                    className={campo}
+                  />
+                </div>
               </Formulario>
             </div>
             <div>

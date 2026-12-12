@@ -129,6 +129,9 @@ export const chamados = pgTable(
     // quando e por quem a entrega foi aceita na Homologação; vazios enquanto houver trabalho por homologar
     homologadoEm: instante("homologado_em"),
     homologadoPorId: uuid("homologado_por_id").references(() => usuarios.id),
+    /** Avaliação opcional dada no aceite: nota de 1 a 5 e comentário. Caduca com o aceite. */
+    notaDaAvaliacao: integer("nota_da_avaliacao"),
+    comentarioDaAvaliacao: text("comentario_da_avaliacao"),
     // preenchidos só enquanto o Chamado está Recusado
     motivoDaRecusa: text("motivo_da_recusa"),
     duplicadoDeId: uuid("duplicado_de_id").references((): AnyPgColumn => chamados.id),

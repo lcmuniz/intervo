@@ -83,6 +83,14 @@ export function tempoDeCiclo(lista: { tipo: TipoDeChamado; abertoEm: Date; homol
 }
 
 /** Métricas do Projeto, só para o Time. */
+/** Média das notas dadas na Homologação; Chamados aceitos sem nota ficam de fora. */
+export function notaMedia(notas: (number | null)[]) {
+  const dadas = notas.filter((nota): nota is number => nota !== null);
+  return dadas.length
+    ? { media: dadas.reduce((soma, nota) => soma + nota, 0) / dadas.length, quantidade: dadas.length }
+    : null;
+}
+
 export async function obterMetricas(ctx: Contexto, ator: Usuario, projetoId: string) {
   await exigirTimeNoProjeto(ctx, ator, projetoId);
   const [lista, daSprint, entregues] = await Promise.all([
@@ -96,7 +104,12 @@ export async function obterMetricas(ctx: Contexto, ator: Usuario, projetoId: str
       .from(itens)
       .where(and(eq(itens.projetoId, projetoId), isNotNull(itens.sprintId), isNull(itens.canceladoEm))),
     ctx.db
-      .select({ tipo: chamados.tipo, abertoEm: chamados.abertoEm, homologadoEm: chamados.homologadoEm })
+      .select({
+        tipo: chamados.tipo,
+        abertoEm: chamados.abertoEm,
+        homologadoEm: chamados.homologadoEm,
+        nota: chamados.notaDaAvaliacao,
+      })
       .from(chamados)
       .where(and(eq(chamados.projetoId, projetoId), isNotNull(chamados.homologadoEm))),
   ]);
@@ -121,5 +134,6 @@ export async function obterMetricas(ctx: Contexto, ator: Usuario, projetoId: str
     tempoDeCiclo: tempoDeCiclo(
       entregues.map((chamado) => ({ ...chamado, homologadoEm: chamado.homologadoEm! })),
     ),
+    notaMedia: notaMedia(entregues.map((chamado) => chamado.nota)),
   };
 }

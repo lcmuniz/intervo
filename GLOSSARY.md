@@ -113,6 +113,10 @@ _Avoid_: Reativação
 A conferência da entrega pelo negócio. Quando o **Time** conclui todos os **Itens** de um **Chamado**, ele fica Em homologação até qualquer **Usuário de negócio** vinculado ao **Projeto** (ou o **Administrador**) aceitar ou reprovar, com registro de quem decidiu. O aceite encerra o Chamado como Concluído. A reprovação exige um motivo, que vira um **Item** do tipo Defeito no **Backlog**, e devolve o Chamado ao desenvolvimento.
 _Avoid_: Validação, aprovação, teste de aceitação
 
+**Avaliação**:
+A nota de 1 a 5 e o comentário, ambos opcionais, que quem aceita a **Homologação** pode deixar sobre a entrega. Fica registrada na linha do tempo do **Chamado** e entra na nota média da página de Métricas. A **Reabertura** apaga a avaliação anterior.
+_Avoid_: Satisfação, NPS, feedback
+
 **Chamado parado**:
 Um **Chamado** que passou mais dias do que o limite do **Projeto** sem mudar de status, estando em Recebido, Aberto ou Em homologação. É só um destaque na **Triagem** e na lista de Chamados: ninguém é avisado. Os limites ficam nas Configurações do Projeto.
 _Avoid_: Chamado atrasado, SLA

@@ -4,7 +4,15 @@ import { cenario } from "../../testes/cenario";
 import { contextoDeTeste } from "../../testes/contexto";
 import { AcessoNegado } from "./contexto";
 import { editarItem } from "./itens";
-import { burndown, diaDoInstante, obterMetricas, percentil, tempoDeCiclo, velocidade } from "./metricas";
+import {
+  burndown,
+  diaDoInstante,
+  notaMedia,
+  obterMetricas,
+  percentil,
+  tempoDeCiclo,
+  velocidade,
+} from "./metricas";
 import { mudarStatusDoItem } from "./quadro";
 import { criarSprint, encerrarSprint, iniciarSprint, moverItemParaSprint } from "./sprints";
 
@@ -106,4 +114,9 @@ test("as métricas usam a data de conclusão gravada pelo Quadro, e só o Time a
     { nome: "Sprint #1", pontos: 3, semPontos: 0 },
   ]);
   await expect(obterMetricas(ctx, nina, projeto.id)).rejects.toThrow(AcessoNegado);
+});
+
+test("a nota média ignora os aceites sem nota", () => {
+  expect(notaMedia([5, null, 4, 3])).toEqual({ media: 4, quantidade: 3 });
+  expect(notaMedia([null])).toBeNull();
 });
