@@ -53,3 +53,4 @@ temp/
 
 # skills do Claude, locais de cada máquina
 /.claude/skills/
+/skills-lock.json
