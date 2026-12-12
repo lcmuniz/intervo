@@ -13,6 +13,7 @@ import {
 import type { Usuario } from "./acesso";
 import { type Contexto, ehId, type Mensagem } from "./contexto";
 import { nomeDoStatus, type StatusDoChamado } from "./derivacao";
+import { extrairMencoes } from "./mencoes";
 
 function resumirTexto(texto: string, maximo = 180) {
   const limpo = texto.replace(/\s+/g, " ").trim();
@@ -371,10 +372,70 @@ export async function notificarMudancaDeStatus(ctx: Contexto, mudanca: MudancaDe
   }
 }
 
+/**
+ * Notifica quem foi citado com @username no comentário. Só alcança quem está ativo, pode
+ * ver o Chamado (vinculado ao Projeto ou Administrador) e pode ver o comentário: o Usuário
+ * de negócio citado em Comentário interno não é notificado. Devolve quem foi notificado,
+ * para que essas pessoas não recebam também o aviso comum do comentário.
+ */
+export async function notificarMencoes(
+  ctx: Contexto,
+  comentario: { chamadoId: string; autorId: string; autor: string; texto: string; interno: boolean },
+) {
+  const usernames = extrairMencoes(comentario.texto);
+  if (!usernames.length) return new Set<string>();
+  try {
+    const [chamado] = await ctx.db
+      .select({ projetoId: chamados.projetoId, numero: chamados.numero })
+      .from(chamados)
+      .where(eq(chamados.id, comentario.chamadoId));
+    if (!chamado) return new Set<string>();
+
+    const papeis: Papel[] = comentario.interno
+      ? ["administrador", "gerente", "desenvolvedor"]
+      : ["administrador", "gerente", "desenvolvedor", "negocio"];
+    const citados = await ctx.db
+      .select({ id: usuarios.id })
+      .from(usuarios)
+      .where(
+        and(
+          inArray(usuarios.username, usernames),
+          eq(usuarios.ativo, true),
+          inArray(usuarios.papel, papeis),
+          or(
+            eq(usuarios.papel, "administrador"),
+            exists(
+              ctx.db
+                .select({ um: vinculos.usuarioId })
+                .from(vinculos)
+                .where(and(eq(vinculos.usuarioId, usuarios.id), eq(vinculos.projetoId, chamado.projetoId))),
+            ),
+          ),
+        ),
+      );
+    const ids = new Set(citados.map((citado) => citado.id).filter((id) => id !== comentario.autorId));
+    await gravarNotificacoes(ctx, ids, {
+      projetoId: chamado.projetoId,
+      chamadoId: comentario.chamadoId,
+      autorId: comentario.autorId,
+      tipo: "mencao",
+      titulo: `${comentario.autor} citou você no Chamado #${chamado.numero}`,
+      detalhe: resumirTexto(comentario.texto),
+      link: `/projetos/${chamado.projetoId}/chamados/${comentario.chamadoId}`,
+    });
+    return ids;
+  } catch (erro) {
+    console.error(`Falha ao gravar notificação de menção no Chamado ${comentario.chamadoId}`, erro);
+    return new Set<string>();
+  }
+}
+
 /** Só para Comentário público: quem chama garante que o interno nunca passa por aqui. */
 export async function notificarComentarioPublico(
   ctx: Contexto,
   comentario: { chamadoId: string; autorId: string; autor: string; texto: string },
+  /** Quem já foi notificado pela menção não recebe o aviso comum. */
+  jaAvisados = new Set<string>(),
 ) {
   await avisarSolicitante(
     ctx,
@@ -450,6 +511,7 @@ export async function notificarComentarioPublico(
         ),
       );
     for (const p of participantes) destinatarios.add(p.id);
+    for (const id of jaAvisados) destinatarios.delete(id);
 
     await gravarNotificacoes(ctx, destinatarios, {
       projetoId: chamado.projetoId,
@@ -469,6 +531,7 @@ export async function notificarComentarioPublico(
 export async function notificarComentarioInterno(
   ctx: Contexto,
   comentario: { chamadoId: string; autorId: string; autor: string; texto: string },
+  jaAvisados = new Set<string>(),
 ) {
   try {
     const [chamado] = await ctx.db
@@ -485,6 +548,7 @@ export async function notificarComentarioInterno(
     ])) {
       destinatarios.add(id);
     }
+    for (const id of jaAvisados) destinatarios.delete(id);
 
     await gravarNotificacoes(ctx, destinatarios, {
       projetoId: chamado.projetoId,

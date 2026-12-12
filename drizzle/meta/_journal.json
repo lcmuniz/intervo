@@ -162,6 +162,13 @@
       "when": 1797047423475,
       "tag": "0022_clammy_dazzler",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797048102909,
+      "tag": "0023_normal_lilandra",
+      "breakpoints": true
     }
   ]
 }

@@ -5,11 +5,11 @@ import type { Usuario } from "./acesso";
 import { abrirChamado, obterChamado } from "./chamados";
 import { comentar, editarComentario, listarComentarios } from "./comentarios";
 import { AcessoNegado } from "./contexto";
-import { contarNotificacoesNaoLidas } from "./notificacoes";
+import { contarNotificacoesNaoLidas, listarNotificacoes } from "./notificacoes";
 import { criarProjeto, vincularUsuario } from "./projetos";
 
 const { ctx, enviados, avancarHoras } = contextoDeTeste();
-const { administrador, desenvolvedor, usuarioDeNegocio } = atores(ctx, enviados);
+const { administrador, desenvolvedor, gerente, usuarioDeNegocio } = atores(ctx, enviados);
 
 /** Um Projeto com as pessoas dadas vinculadas e um Chamado aberto pela primeira delas. */
 async function chamadoCom(solicitante: Usuario, ...outros: Usuario[]) {
@@ -229,4 +229,37 @@ test("editar um comentário não notifica ninguém nem envia e-mail", async () =
 
   expect(await contarNotificacoesNaoLidas(ctx, nina)).toBe(notificacoes);
   expect(enviados.length).toBe(emails);
+});
+
+/** Tipo e título das notificações da pessoa, da mais nova à mais antiga. */
+const avisos = async (ator: Usuario) =>
+  (await listarNotificacoes(ctx, ator)).notificacoes.map((n) => `${n.tipo}: ${n.titulo}`);
+
+test("quem é citado com @username recebe uma notificação de menção, no lugar do aviso comum", async () => {
+  const nina = await usuarioDeNegocio("Nina");
+  const davi = await desenvolvedor("Davi");
+  const bia = await usuarioDeNegocio("Bia");
+  const chamadoId = await chamadoCom(nina, davi);
+  const antesDaBia = await avisos(bia);
+
+  await comentar(ctx, nina, chamadoId, { texto: "@davi pode olhar? @Davi, @nina, @bia e @fantasma também." });
+
+  expect(await avisos(davi)).toEqual(["mencao: Nina citou você no Chamado #1"]);
+  // a autora não se notifica, e Bia não está vinculada ao Projeto
+  expect(await avisos(bia)).toEqual(antesDaBia);
+  expect((await avisos(nina)).filter((aviso) => aviso.startsWith("mencao"))).toEqual([]);
+});
+
+test("o Usuário de negócio citado em Comentário interno não é notificado; o Time é", async () => {
+  const nina = await usuarioDeNegocio("Nina");
+  const davi = await desenvolvedor("Davi");
+  const gil = await gerente("Gil");
+  const chamadoId = await chamadoCom(nina, davi, gil);
+  const antesDaNina = await avisos(nina);
+
+  await comentar(ctx, davi, chamadoId, { texto: "@nina @gil veja isto.", interno: true });
+
+  expect(await avisos(nina)).toEqual(antesDaNina);
+  expect((await avisos(gil))[0]).toBe("mencao: Davi citou você no Chamado #1");
+  expect((await avisos(gil)).filter((aviso) => aviso.startsWith("comentario_interno"))).toEqual([]);
 });

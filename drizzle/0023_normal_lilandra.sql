@@ -1,0 +1,1 @@
+ALTER TYPE "public"."tipo_de_notificacao" ADD VALUE 'mencao';

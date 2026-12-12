@@ -28,6 +28,7 @@ const etiquetaDoTipo: Record<
   comentario_publico: { nome: "Comentário", tom: "info" },
   comentario_interno: { nome: "Nota interna", tom: "neutro" },
   item_atribuido: { nome: "Item atribuído", tom: "sucesso" },
+  mencao: { nome: "Menção", tom: "info" },
 };
 
 export default async function PaginaDeNotificacoes({

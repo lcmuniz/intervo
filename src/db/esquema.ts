@@ -324,6 +324,7 @@ export const tipoDeNotificacao = pgEnum("tipo_de_notificacao", [
   "comentario_publico",
   "comentario_interno",
   "item_atribuido",
+  "mencao",
 ]);
 export type TipoDeNotificacao = (typeof tipoDeNotificacao.enumValues)[number];
 

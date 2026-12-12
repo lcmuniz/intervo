@@ -135,6 +135,10 @@ _Avoid_: Resposta, mensagem
 Uma mensagem em um **Chamado** visível apenas ao **Time**.
 _Avoid_: Nota, observação privada
 
+**Menção**:
+A citação de uma pessoa com @username em um comentário. Notifica a pessoa citada se ela está ativa, alcança o **Projeto** e pode ver aquele comentário: um **Usuário de negócio** citado em **Comentário interno** não é notificado.
+_Avoid_: Marcação
+
 **Comentário ao solicitante**:
 Um **Comentário público** dirigido ao **Solicitante externo**, feito pelo negócio ou pelo **Time**. Ele recebe por e-mail um link direto para o comentário e responde pelo link de acompanhamento. Os demais comentários do Chamado, mesmo os públicos, não aparecem para ele.
 _Avoid_: Pergunta ao cliente, mensagem externa
