@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { entrarComo } from "./apoio";
 import { pessoas } from "./dados";
 
-test("o Administrador convida, edita, desativa e reativa uma pessoa", async ({ browser }) => {
+test("o Administrador convida, edita, promove, rebaixa, desativa e reativa uma pessoa", async ({ browser }) => {
   const admin = await entrarComo(browser, pessoas.admin);
   await admin.getByRole("link", { name: "Usuários" }).click();
 
@@ -27,6 +27,17 @@ test("o Administrador convida, edita, desativa e reativa uma pessoa", async ({ b
   await expect(edicao).toBeHidden();
   await expect(linha).toContainText("Rui Rocha Lima");
   await expect(linha).toContainText("Gerente");
+
+  // rebaixar: de Gerente de volta a Desenvolvedor
+  await linha.getByRole("button", { name: "Editar" }).click();
+  const rebaixamento = admin.getByRole("dialog", { name: "Editar Rui Rocha Lima" });
+  await rebaixamento.getByLabel("Papel").selectOption({ label: "Desenvolvedor" });
+  await rebaixamento.getByRole("button", { name: "Salvar" }).click();
+  await expect(rebaixamento).toBeHidden();
+  // o texto da linha inclui as opções escondidas da janela; o que vale é o selo visível
+  const papel = (nome: string) => linha.getByText(nome, { exact: true }).filter({ visible: true });
+  await expect(papel("Desenvolvedor")).toBeVisible();
+  await expect(papel("Gerente")).toHaveCount(0);
 
   await linha.getByRole("button", { name: "Desativar Rui Rocha Lima" }).click();
   await linha.getByRole("button", { name: "Confirmar: Desativar Rui Rocha Lima" }).click();

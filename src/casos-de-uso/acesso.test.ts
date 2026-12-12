@@ -1,4 +1,6 @@
+import { count } from "drizzle-orm";
 import { expect, test } from "vitest";
+import { tentativas } from "@/db/esquema";
 import { contextoDeTeste } from "../../testes/contexto";
 import {
   CredenciaisInvalidas,
@@ -129,6 +131,17 @@ test("depois de 5 senhas erradas, até a senha certa é recusada com o mesmo err
   await expect(entrar(ctx, { email: admin.email, senha: admin.senha })).rejects.toThrow(
     "E-mail, username ou senha incorretos.",
   );
+});
+
+test("senhas erradas simultâneas não passam juntas do limite", async () => {
+  await garantirAdministradorInicial(ctx, admin);
+  const resultados = await Promise.allSettled(
+    Array.from({ length: 12 }, () => entrar(ctx, { email: admin.email, senha: "errada-de-proposito" })),
+  );
+  expect(resultados.every((r) => r.status === "rejected")).toBe(true);
+  const [{ total }] = await ctx.db.select({ total: count() }).from(tentativas);
+  // só 5 tentativas chegaram a ser gravadas: as outras foram barradas antes de conferir a senha
+  expect(total).toBe(5);
 });
 
 test("o bloqueio por senhas erradas passa depois de 15 minutos", async () => {

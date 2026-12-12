@@ -30,7 +30,7 @@ import {
   notificarMudancaDeStatus,
 } from "./notificacoes";
 import { gerarToken, normalizarEmail } from "./segredos";
-import { excedeu, limites, registrarTentativa } from "./tentativas";
+import { limites, reservarTentativas } from "./tentativas";
 import { carregarStatus } from "./status-do-chamado";
 
 const TAMANHO_MAXIMO_DO_NOME = 200;
@@ -122,15 +122,15 @@ export async function abrirChamadoExterno(
   const chaveDoEmail = `chamado-externo:email:${email}`;
   const chaveDaOrigem = dados.origem ? `chamado-externo:origem:${dados.origem}` : null;
   const limite = limites(ctx);
-  if (
-    (await excedeu(ctx, chaveDoEmail, limite.chamadoExternoPorEmail)) ||
-    (chaveDaOrigem && (await excedeu(ctx, chaveDaOrigem, limite.chamadoExternoPorOrigem)))
-  ) {
+  const reservadas = await reservarTentativas(ctx, [
+    { chave: chaveDoEmail, limite: limite.chamadoExternoPorEmail },
+    ...(chaveDaOrigem ? [{ chave: chaveDaOrigem, limite: limite.chamadoExternoPorOrigem }] : []),
+  ]);
+  if (!reservadas) {
     throw new ErroDeNegocio(
       "Recebemos muitos Chamados seus em pouco tempo. Tente de novo daqui a uma hora.",
     );
   }
-  await registrarTentativa(ctx, chaveDoEmail, ...(chaveDaOrigem ? [chaveDaOrigem] : []));
 
   const solicitante = await registrarSolicitanteExterno(ctx, nome, email);
   const codigo = gerarToken().token;

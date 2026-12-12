@@ -520,6 +520,10 @@ test("cancelar uma Sprint planejada devolve os Itens ao Backlog e o Chamado a Em
     "em_analise>planejado",
     "planejado>em_analise",
   ]);
+  expect((await obterChamado(ctx, nina, chamadoId)).linhaDoTempo.at(-1)).toMatchObject({
+    statusNovo: "em_analise",
+    detalhe: `${sprint.nome} cancelada.`,
+  });
 });
 
 test("uma Sprint cancelada não recebe Itens, não muda e não volta", async () => {
@@ -593,6 +597,23 @@ test("encerrar grava as Notas da Sprint e as envia por e-mail ao negócio do Pro
   expect(notas.map((mensagem) => mensagem.para)).toEqual(["nina@exemplo.com"]);
   expect(notas[0].texto).toContain("#1 Guia sem carimbo");
   expect(notas[0].texto).not.toContain("Relatório lento");
+});
+
+test("Chamado que chegou a Em homologação e voltou ao desenvolvimento fica fora das Notas", async () => {
+  const admin = await administrador();
+  const nina = await usuarioDeNegocio("Nina");
+  const projeto = await projetoCom("Portal", nina);
+  const chamadoId = await chamadoAceito(nina, projeto.id, "Guia sem carimbo");
+  const a = await item(projeto.id, "A", chamadoId);
+  const sprint = await criarSprint(ctx, admin, { projetoId: projeto.id, ...primeira });
+  await moverItemParaSprint(ctx, admin, a, sprint.id);
+  await iniciarSprint(ctx, admin, sprint.id);
+  await mudarStatusDoItem(ctx, admin, a, "concluido");
+  await mudarStatusDoItem(ctx, admin, a, "em_andamento");
+
+  await encerrarSprint(ctx, admin, sprint.id);
+
+  expect((await obterProgressoDasSprints(ctx, nina, projeto.id)).encerradas[0].entregues).toEqual([]);
 });
 
 test("Sprint sem Chamado entregue grava Notas vazias e não envia e-mail", async () => {

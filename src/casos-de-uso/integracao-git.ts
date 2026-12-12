@@ -1,5 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, lt } from "drizzle-orm";
 import { entregasDeWebhook, itens, projetos, sprints, type StatusDoItem, usuarios } from "@/db/esquema";
 import { exigirGestor, type Usuario } from "./acesso";
 import { type Contexto, ehId, ErroDeNegocio } from "./contexto";
@@ -33,6 +33,8 @@ const iguais = (a: string, b: string) => {
   const [x, y] = [Buffer.from(a), Buffer.from(b)];
   return x.length === y.length && timingSafeEqual(x, y);
 };
+
+const RETENCAO_DAS_ENTREGAS_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** Corpo maior que isto é recusado antes de qualquer leitura; os payloads de PR ficam bem abaixo. */
 export const TAMANHO_MAXIMO_DO_WEBHOOK = 1024 * 1024;
@@ -159,6 +161,10 @@ export async function receberWebhookDeGit(
       .onConflictDoNothing()
       .returning({ entrega: entregasDeWebhook.entrega });
     if (!novas.length) return { status: 200, mensagem: "Entrega já processada." };
+    // limpeza oportunista: reenvios chegam em dias, não em meses
+    await ctx.db
+      .delete(entregasDeWebhook)
+      .where(lt(entregasDeWebhook.recebidaEm, new Date(ctx.agora().getTime() - RETENCAO_DAS_ENTREGAS_MS)));
   }
 
   try {

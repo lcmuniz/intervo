@@ -32,7 +32,8 @@ export async function listarChamadosAguardandoTriagem(ctx: Contexto, ator: Usuar
       urgencia: chamados.urgencia,
       solicitante: usuarios.nome,
       abertoEm: chamados.abertoEm,
-      diasAteParado: projetos.diasAteParadoNaEntrada,
+      limiteDeEntrada: projetos.diasAteParadoNaEntrada,
+      limiteDeHomologacao: projetos.diasAteParadoNaHomologacao,
     })
     .from(chamados)
     .innerJoin(projetos, eq(projetos.id, chamados.projetoId))
@@ -43,12 +44,12 @@ export async function listarChamadosAguardandoTriagem(ctx: Contexto, ator: Usuar
     ctx.db,
     linhas.map((linha) => linha.id),
   );
-  return linhas.map(({ diasAteParado, ...chamado }) => ({
+  return linhas.map(({ limiteDeEntrada, limiteDeHomologacao, ...chamado }) => ({
     ...chamado,
     paradoHaDias: diasParado(
       "aberto",
       mudancas.get(chamado.id),
-      { entrada: diasAteParado, homologacao: diasAteParado },
+      { entrada: limiteDeEntrada, homologacao: limiteDeHomologacao },
       ctx.agora(),
     ),
   }));

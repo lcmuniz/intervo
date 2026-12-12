@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ehDoTime } from "@/casos-de-uso/acesso";
 import { obterResumoDiario } from "@/casos-de-uso/resumo-diario";
 import { TAMANHO_MINIMO_DA_SENHA } from "@/casos-de-uso/usuarios";
 import { Campo } from "@/componentes/campo";
@@ -14,7 +15,7 @@ export const metadata: Metadata = { title: "Minha conta" };
 
 export default async function PaginaMinhaConta() {
   const usuario = await exigirUsuario();
-  const doTime = usuario.papel !== "negocio" && usuario.papel !== "externo";
+  const doTime = ehDoTime(usuario.papel);
   const resumoDiario = doTime && (await obterResumoDiario(contexto(), usuario));
 
   return (

@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import { atores } from "../../testes/atores";
 import { cenario } from "../../testes/cenario";
 import { contextoDeTeste } from "../../testes/contexto";
+import { entregasDeWebhook } from "@/db/esquema";
 import { obterChamado } from "./chamados";
 import { AcessoNegado } from "./contexto";
 import {
@@ -15,7 +16,7 @@ import { cancelarItem, obterItem } from "./itens";
 import { mudarStatusDoItem } from "./quadro";
 import { criarSprint, iniciarSprint, moverItemParaSprint } from "./sprints";
 
-const { ctx, enviados } = contextoDeTeste();
+const { ctx, enviados, avancarDias } = contextoDeTeste();
 const { administrador, desenvolvedor, usuarioDeNegocio } = atores(ctx, enviados);
 const { projetoCom, chamadoAceito, item } = cenario(ctx, administrador);
 
@@ -123,6 +124,18 @@ test("a mesma entrega repetida não aplica a mudança de novo", async () => {
     mensagem: "Entrega já processada.",
   });
   expect((await obterItem(ctx, admin, itemId)).status).toBe("em_andamento");
+});
+
+test("entregas com mais de 30 dias são esquecidas na próxima chamada", async () => {
+  const { projeto, numero, segredo } = await montar();
+  const primeira = doGitHub(segredo, pr("closed", `I-${numero}`, { merged: true }), "antiga");
+  await receberWebhookDeGit(ctx, projeto.id, primeira.cabecalhos, primeira.corpo);
+  avancarDias(31);
+  const outra = doGitHub(segredo, pr("closed", `I-${numero}`, { merged: true }), "nova");
+  await receberWebhookDeGit(ctx, projeto.id, outra.cabecalhos, outra.corpo);
+
+  const entregas = await ctx.db.select({ entrega: entregasDeWebhook.entrega }).from(entregasDeWebhook);
+  expect(entregas).toEqual([{ entrega: "nova" }]);
 });
 
 test("Item fora da Sprint ativa ou cancelado é ignorado", async () => {
