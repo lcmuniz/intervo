@@ -1,3 +1,4 @@
+import { codigoDoItem } from "@/casos-de-uso/integracao-git";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { obterQuadro } from "@/casos-de-uso/quadro";
@@ -116,6 +117,7 @@ export default async function PaginaDoQuadro({
                     )}
                   </p>
                   <Link href={`${base}/itens/${item.id}`} className={`mt-1 block py-2.5 lg:mt-2 lg:py-0 ${link}`}>
+                    <span className="mr-1.5 font-normal text-apoio tabular-nums">{codigoDoItem(item.numero)}</span>
                     {item.titulo}
                   </Link>
                   {item.chamado && (

@@ -41,6 +41,7 @@ export async function obterQuadro(
     ? await ctx.db
         .select({
           id: itens.id,
+          numero: itens.numero,
           titulo: itens.titulo,
           tipo: itens.tipo,
           status: itens.status,
@@ -70,6 +71,7 @@ export async function obterQuadro(
         .filter((linha) => linha.status === status)
         .map((linha) => ({
           id: linha.id,
+          numero: linha.numero,
           titulo: linha.titulo,
           tipo: linha.tipo,
           pontos: linha.pontos,
@@ -87,6 +89,7 @@ export async function obterQuadro(
 
 export type ItemDoQuadro = {
   id: string;
+  numero: number;
   titulo: string;
   tipo: (typeof itens.tipo.enumValues)[number];
   pontos: number | null;
@@ -104,6 +107,20 @@ export async function mudarStatusDoItem(
   const item = await exigirAcessoAoItem(ctx, ator, itemId);
   await exigirTimeEmProjetoAtivo(ctx, ator, item.projetoId);
   if (!statusDoItem.enumValues.includes(status)) throw new ErroDeNegocio("Status inválido.");
+  await aplicarStatusDoItem(ctx, ator, item, status);
+}
+
+/**
+ * Move o Item da Sprint ativa para o status, recalculando o Chamado. Não confere quem pede: isso
+ * é de quem chama (o Quadro ou a integração com Git).
+ */
+export async function aplicarStatusDoItem(
+  ctx: Contexto,
+  ator: Usuario,
+  item: { id: string; projetoId: string; chamadoId: string | null; canceladoEm: Date | null },
+  status: StatusDoItem,
+) {
+  const itemId = item.id;
   if (item.canceladoEm) throw new ErroDeNegocio(ITEM_CANCELADO);
 
   const idsDosChamados = async (tx: Conexao) => {

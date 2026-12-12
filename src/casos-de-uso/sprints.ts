@@ -466,6 +466,7 @@ export async function listarSprints(ctx: Contexto, ator: Usuario, projetoId: str
         .select({
           id: itens.id,
           sprintId: itens.sprintId,
+          numero: itens.numero,
           titulo: itens.titulo,
           tipo: itens.tipo,
           status: itens.status,
@@ -496,6 +497,7 @@ export async function listarSprints(ctx: Contexto, ator: Usuario, projetoId: str
       .filter((linha) => linha.sprintId === sprint.id)
       .map((linha) => ({
         id: linha.id,
+        numero: linha.numero,
         titulo: linha.titulo,
         tipo: linha.tipo,
         status: linha.status,

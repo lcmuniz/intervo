@@ -1,3 +1,4 @@
+import { codigoDoItem } from "@/casos-de-uso/integracao-git";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -54,7 +55,10 @@ export default async function PaginaDoItem({
             Backlog
           </Link>
         </p>
-        <h1 className={`mt-3 ${tituloDePagina}`}>{item.titulo}</h1>
+        <h1 className={`mt-3 ${tituloDePagina}`}>
+          <span className="mr-2 font-normal text-apoio tabular-nums">{codigoDoItem(item.numero)}</span>
+          {item.titulo}
+        </h1>
         <p className="mt-3 flex flex-wrap items-center gap-2 text-sm text-apoio">
           <Selo>Cancelado</Selo>
           {nomeDoTipoDeItem[item.tipo]}
@@ -81,7 +85,10 @@ export default async function PaginaDoItem({
             Backlog
           </Link>
         </p>
-        <h1 className={`mt-3 ${tituloDePagina}`}>{item.titulo}</h1>
+        <h1 className={`mt-3 ${tituloDePagina}`}>
+          <span className="mr-2 font-normal text-apoio tabular-nums">{codigoDoItem(item.numero)}</span>
+          {item.titulo}
+        </h1>
         <p className="mt-3 flex flex-wrap items-center gap-2 text-sm text-apoio">
           <span className="sr-only">Status: </span>
           <Selo tom={tomDoStatusDoItem[item.status]}>{nomeDoStatusDoItem[item.status]}</Selo>

@@ -75,6 +75,11 @@ export const projetos = pgTable("projetos", {
   diasAteParadoNaEntrada: integer("dias_ate_parado_na_entrada").notNull().default(3),
   /** Dias em Em homologação até o Chamado ser destacado como parado. */
   diasAteParadoNaHomologacao: integer("dias_ate_parado_na_homologacao").notNull().default(5),
+  /**
+   * Segredo do webhook de Git. Fica em claro porque a assinatura do GitHub é um HMAC do corpo com
+   * o próprio segredo: um hash não bastaria para conferi-la. Nulo enquanto a integração não foi ligada.
+   */
+  segredoDoWebhook: text("segredo_do_webhook"),
   arquivadoEm: instante("arquivado_em"),
   criadoEm: instante("criado_em").notNull().defaultNow(),
 });
@@ -217,6 +222,8 @@ export const itens = pgTable(
     projetoId: uuid("projeto_id")
       .notNull()
       .references(() => projetos.id),
+    /** Sequencial por Projeto, mostrado como I-42 e citado assim nas pull requests. */
+    numero: integer().notNull(),
     chamadoId: uuid("chamado_id").references(() => chamados.id),
     titulo: text().notNull(),
     descricao: text().notNull(),
@@ -236,9 +243,24 @@ export const itens = pgTable(
   },
   (t) => [
     index("itens_projeto_ordem").on(t.projetoId, t.ordem),
+    uniqueIndex("itens_projeto_numero").on(t.projetoId, t.numero),
     index("itens_chamado").on(t.chamadoId),
     index("itens_sprint").on(t.sprintId),
   ],
+);
+
+/** Entregas de webhook de Git já processadas: o provedor reenvia, e a mesma entrega não vale duas vezes. */
+export const entregasDeWebhook = pgTable(
+  "entregas_de_webhook",
+  {
+    projetoId: uuid("projeto_id")
+      .notNull()
+      .references(() => projetos.id),
+    // X-GitHub-Delivery ou X-Gitlab-Event-UUID
+    entrega: text().notNull(),
+    recebidaEm: instante("recebida_em").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.projetoId, t.entrega] })],
 );
 
 export const tipoDeEvento = pgEnum("tipo_de_evento", [

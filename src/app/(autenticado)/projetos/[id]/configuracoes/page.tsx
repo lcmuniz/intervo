@@ -7,6 +7,7 @@ import {
   DURACAO_MINIMA_DA_SPRINT_EM_SEMANAS,
   nomeDoDiaDaSemana,
 } from "@/casos-de-uso/calendario-sprint";
+import { obterSegredoDoWebhook } from "@/casos-de-uso/integracao-git";
 import { LIMITE_MAXIMO_DE_PARADO_EM_DIAS } from "@/casos-de-uso/parados";
 import { sugerirProximaSprint } from "@/casos-de-uso/sprints";
 import { Campo } from "@/componentes/campo";
@@ -18,7 +19,11 @@ import { contexto } from "@/servidor/contexto";
 import { carregarProjeto, ou404 } from "@/servidor/projeto";
 import { acaoEditarProjeto } from "../../../acoes";
 import { acaoConfigurarSprints } from "../sprints/acoes";
-import { acaoConfigurarLimitesDeParado } from "./acoes";
+import {
+  acaoConfigurarLimitesDeParado,
+  acaoDesligarIntegracaoGit,
+  acaoGerarSegredoDoWebhook,
+} from "./acoes";
 
 export const metadata: Metadata = { title: "Configurações" };
 
@@ -30,6 +35,8 @@ export default async function PaginaDeConfiguracoes({
   const { usuario, projeto } = await carregarProjeto((await params).id);
   const sugestao = await ou404(sugerirProximaSprint(contexto(), usuario, projeto.id));
   const podeEditar = ehGestor(usuario.papel) && !projeto.arquivado;
+  const segredo = podeEditar ? await obterSegredoDoWebhook(contexto(), usuario, projeto.id) : null;
+  const enderecoDoWebhook = `${process.env.APP_URL ?? "http://localhost:3000"}/webhooks/git/${projeto.id}`;
   const base = `/projetos/${projeto.id}`;
   const semanasTexto =
     sugestao.duracaoEmSemanas === 1 ? "1 semana" : `${sugestao.duracaoEmSemanas} semanas`;
@@ -217,6 +224,65 @@ export default async function PaginaDeConfiguracoes({
             </div>
           </dl>
         </section>
+
+        {podeEditar && (
+          <section aria-labelledby="integracao-git" className={cartao}>
+            <h2 id="integracao-git" className={tituloDeSecao}>
+              Integração com Git
+            </h2>
+            <p className="mt-1 text-sm text-apoio">
+              Uma pull request (GitHub) ou merge request (GitLab) que cita um Item, como I-42, no título
+              ou na descrição move o Item da Sprint ativa: aberta vai para Em revisão, mergeada vai para
+              Concluído.
+            </p>
+            {segredo ? (
+              <>
+                <dl className="mt-4 flex flex-col gap-3 text-sm">
+                  <div>
+                    <dt className="text-apoio">Endereço do webhook</dt>
+                    <dd className="mt-0.5 font-mono break-all">{enderecoDoWebhook}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-apoio">
+                      Segredo (no GitHub, em Secret, com conteúdo application/json; no GitLab, em
+                      Secret token)
+                    </dt>
+                    <dd className="mt-0.5">
+                      <details>
+                        <summary className="cursor-pointer">Mostrar segredo</summary>
+                        <code className="mt-1 block font-mono break-all">{segredo}</code>
+                      </details>
+                    </dd>
+                  </div>
+                </dl>
+                <div className="mt-4 flex flex-wrap gap-3">
+                  <Formulario
+                    acao={acaoGerarSegredoDoWebhook}
+                    enviar="Gerar novo segredo"
+                    classeDoBotao={botaoSecundario}
+                    confirmar="O segredo atual deixa de valer na hora. Gerar outro?"
+                  >
+                    <input type="hidden" name="projetoId" value={projeto.id} />
+                  </Formulario>
+                  <Formulario
+                    acao={acaoDesligarIntegracaoGit}
+                    enviar="Desligar integração"
+                    classeDoBotao={botaoSecundario}
+                    confirmar="O provedor de Git passa a receber erro ao chamar o webhook. Desligar?"
+                  >
+                    <input type="hidden" name="projetoId" value={projeto.id} />
+                  </Formulario>
+                </div>
+              </>
+            ) : (
+              <div className="mt-4">
+                <Formulario acao={acaoGerarSegredoDoWebhook} enviar="Ligar integração">
+                  <input type="hidden" name="projetoId" value={projeto.id} />
+                </Formulario>
+              </div>
+            )}
+          </section>
+        )}
       </div>
     </div>
   );

@@ -78,6 +78,10 @@ Agendamento diário às 7h, no cron do servidor (`crontab -e`). O horário segue
 
 Em desenvolvimento, `pnpm resumo-diario` lê o `.env` e imprime os e-mails no terminal quando `SMTP_URL` não está definida.
 
+### Integração com Git
+
+Em Configurações do Projeto, o Gerente liga a integração e recebe o endereço do webhook e o segredo. No GitHub, crie um webhook do repositório com esse endereço, conteúdo `application/json`, o segredo em Secret e o evento Pull requests. No GitLab, use o segredo em Secret token e marque Merge request events. O endereço precisa ser alcançável pelo provedor: `APP_URL` deve ser o endereço público.
+
 ## Testes
 
 ```bash

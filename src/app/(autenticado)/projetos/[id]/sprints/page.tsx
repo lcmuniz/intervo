@@ -1,3 +1,4 @@
+import { codigoDoItem } from "@/casos-de-uso/integracao-git";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { listarSprints, sugerirProximaSprint } from "@/casos-de-uso/sprints";
@@ -212,6 +213,7 @@ export default async function PaginaDeSprints({ params }: { params: Promise<{ id
                     >
                       <div className="min-w-0">
                         <Link href={`${base}/itens/${item.id}`} className={link}>
+                          <span className="mr-1.5 font-normal text-apoio tabular-nums">{codigoDoItem(item.numero)}</span>
                           {item.titulo}
                         </Link>
                         <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-apoio">

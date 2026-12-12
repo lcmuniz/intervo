@@ -53,7 +53,7 @@ O grau de pressa (Baixa, Média ou Alta) que o **Solicitante** atribui ao **Cham
 _Avoid_: Prioridade, severidade
 
 **Item**:
-Uma unidade de trabalho do **Time** em um **Projeto**, na linguagem técnica. Pertence a no máximo um **Chamado** e pode não ter nenhum.
+Uma unidade de trabalho do **Time** em um **Projeto**, na linguagem técnica. Pertence a no máximo um **Chamado** e pode não ter nenhum. Tem um número sequencial no Projeto, mostrado como I-42.
 _Avoid_: Tarefa, card, issue, história (como nome genérico)
 
 **Tipo de item**:
@@ -150,6 +150,10 @@ _Avoid_: Marcação
 **Resumo diário**:
 O e-mail diário que cada pessoa do **Time** recebe com as notificações não lidas criadas desde o resumo anterior. Sem nada novo, não é enviado. Vem ligado e pode ser desligado em Minha conta.
 _Avoid_: Digest, boletim
+
+**Integração com Git**:
+O webhook por **Projeto** que recebe pull requests do GitHub e merge requests do GitLab. Uma PR que cita um **Item** da **Sprint** ativa (I-42 no título ou na descrição) leva o Item a Em revisão quando é aberta e a Concluído quando é mergeada. A mudança aparece como feita pela pessoa do **Time** com o mesmo e-mail ou username do autor da PR, ou por "Integração".
+_Avoid_: Hook, automação do Git
 
 **Comentário ao solicitante**:
 Um **Comentário público** dirigido ao **Solicitante externo**, feito pelo negócio ou pelo **Time**. Ele recebe por e-mail um link direto para o comentário e responde pelo link de acompanhamento. Os demais comentários do Chamado, mesmo os públicos, não aparecem para ele.
