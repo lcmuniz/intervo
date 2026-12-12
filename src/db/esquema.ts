@@ -356,6 +356,8 @@ export const tipoDeEvento = pgEnum("tipo_de_evento", [
   "item_desvinculado",
   // no original: um duplicado foi mesclado nele; o detalhe cita o duplicado
   "mesclado",
+  // a Automação Lembrar homologação avisou o negócio; marca também que esta passagem já foi lembrada
+  "lembrete_de_homologacao",
 ]);
 
 /** Linha do tempo do Chamado: mudanças de status e vínculos com Itens, com quem as causou e quando. */
@@ -629,4 +631,26 @@ export const entregasDeWebhookDeSaida = pgTable(
     index("entregas_de_saida_fila").on(t.situacao, t.proximaTentativaEm),
     index("entregas_de_saida_webhook").on(t.webhookId, t.criadaEm),
   ],
+);
+
+/**
+ * Automação ligada ou ajustada num Projeto. As regras vêm de um catálogo fixo no código;
+ * sem linha, a regra está desligada e vale o padrão dos parâmetros.
+ */
+export const automacoes = pgTable(
+  "automacoes",
+  {
+    projetoId: uuid("projeto_id")
+      .notNull()
+      .references(() => projetos.id),
+    regra: text().notNull(),
+    ligada: boolean().notNull(),
+    /** Valores dos parâmetros da regra, validados pelo catálogo. */
+    parametros: jsonb().$type<Record<string, number>>().notNull(),
+    alteradaPorId: uuid("alterada_por_id")
+      .notNull()
+      .references(() => usuarios.id),
+    alteradaEm: instante("alterada_em").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.projetoId, t.regra] })],
 );

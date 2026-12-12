@@ -33,7 +33,7 @@ As duas fases são independentes entre si.
 ### Automações
 
 7. Como Gerente, quero ligar regras prontas no Projeto sem escrever código nem montar condições.
-8. Como Gerente, quero que o Solicitante e os Usuários de negócio do Projeto recebam um lembrete quando um Chamado passa N dias Em homologação, para que alguém aceite ou reprove.
+8. Como Gerente, quero que os Usuários de negócio do Projeto recebam um lembrete quando um Chamado passa N dias Em homologação, para que alguém aceite ou reprove.
 9. Como Usuário de negócio, quero que o lembrete traga o link direto para o Chamado, para decidir ali mesmo.
 10. Como Time, quero ver na Linha do tempo que o lembrete foi enviado, para não cobrar o negócio duas vezes.
 
@@ -81,7 +81,7 @@ As duas fases são independentes entre si.
 ### Lembrar homologação
 
 - Parâmetro: dias em Em homologação, padrão 3, de 1 a 30.
-- Quando um Chamado está Em homologação há N dias ou mais (contados desde o último evento de status), o comando manda um e-mail ao Solicitante e aos Usuários de negócio ativos vinculados ao Projeto, sem repetir destinatário. Solicitante externo recebe pelo link de acompanhamento, como nas outras notificações.
+- Quando um Chamado está Em homologação há N dias ou mais (contados desde o último evento de status), o comando manda um e-mail aos Usuários de negócio ativos vinculados ao Projeto, o que inclui o Solicitante quando ele é um deles. O Solicitante externo não recebe: ele não pode aceitar nem reprovar.
 - O e-mail diz há quantos dias o Chamado espera, lembra que aceitar encerra e reprovar devolve ao desenvolvimento, e traz o link direto.
 - O lembrete é enviado uma vez por passagem em Em homologação. Se o Chamado for reprovado e voltar, a nova passagem ganha novo lembrete.
 - O envio vira um evento `lembrete_de_homologacao` na Linha do tempo, feito por "Automação". O próprio evento serve de controle de repetição: a regra só lembra Chamados sem esse evento depois da última entrada em Em homologação.

@@ -105,6 +105,18 @@ Agendamento de hora em hora, no cron do servidor (`crontab -e`):
 
 Em desenvolvimento, `pnpm metas` lê o `.env`.
 
+### Automações
+
+Em Configurações do Projeto, o Gerente liga regras de um catálogo fixo e ajusta os parâmetros. A única regra por enquanto é Lembrar homologação: quando um Chamado passa N dias Em homologação (padrão 3), os Usuários de negócio ativos do Projeto recebem um e-mail com o link para aceitar ou reprovar. O lembrete sai uma vez por passagem e fica na Linha do tempo; se o Chamado for reprovado e voltar, a nova passagem ganha novo lembrete.
+
+`scripts/automacoes.mts` roda as regras ligadas. Rodar duas vezes, até ao mesmo tempo, não repete lembretes. Agendamento de hora em hora, no cron do servidor (`crontab -e`):
+
+```cron
+30 * * * * cd /caminho/do/intervo && docker compose -f docker-compose.prod.yml exec -T app ./node_modules/.bin/tsx --conditions=react-server scripts/automacoes.mts >> backups/automacoes.log 2>&1
+```
+
+Em desenvolvimento, `pnpm automacoes` lê o `.env`.
+
 ### Webhooks de saída
 
 Em Configurações do Projeto, o Gerente cadastra URLs que recebem um POST em JSON quando um Chamado é aberto e quando muda de status. Cada URL tem o seu segredo, e o cabeçalho `X-Intervo-Assinatura: sha256=<hex>` traz o HMAC-SHA256 do corpo com ele. `X-Intervo-Evento` diz o evento e `X-Intervo-Entrega` identifica a Entrega, igual em todas as tentativas, para o receptor descartar repetidas.

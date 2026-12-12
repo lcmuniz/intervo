@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Fragment } from "react";
 import { ehGestor } from "@/casos-de-uso/acesso";
+import { listarAutomacoes } from "@/casos-de-uso/automacoes";
 import {
   diasDaSemana,
   DURACAO_MAXIMA_DA_SPRINT_EM_SEMANAS,
@@ -30,6 +31,7 @@ import { acaoConfigurarSprints } from "../sprints/acoes";
 import {
   acaoConfigurarLimitesDeParado,
   acaoApagarWebhookDeSaida,
+  acaoConfigurarAutomacao,
   acaoConfigurarMetasDeAtendimento,
   acaoCriarWebhookDeSaida,
   acaoDesligarIntegracaoGit,
@@ -58,6 +60,7 @@ export default async function PaginaDeConfiguracoes({
   const podeEditar = ehGestor(usuario.papel) && !projeto.arquivado;
   const segredo = podeEditar ? await obterSegredoDoWebhook(contexto(), usuario, projeto.id) : null;
   const webhooksDeSaida = podeEditar ? await listarWebhooksDeSaida(contexto(), usuario, projeto.id) : [];
+  const automacoes = podeEditar ? await listarAutomacoes(contexto(), usuario, projeto.id) : [];
   const enderecoDoWebhook = `${process.env.APP_URL ?? "http://localhost:3000"}/webhooks/git/${projeto.id}`;
   const base = `/projetos/${projeto.id}`;
   const semanasTexto =
@@ -370,6 +373,45 @@ export default async function PaginaDeConfiguracoes({
             )}
           </section>
         )}
+        {podeEditar && (
+          <section aria-labelledby="automacoes" className={cartao}>
+            <h2 id="automacoes" className={tituloDeSecao}>
+              Automações
+            </h2>
+            <p className="mt-1 text-sm text-apoio">
+              Regras prontas que o Intervo aplica sozinho neste Projeto, verificadas de hora em hora.
+            </p>
+            <ul className="mt-4 flex flex-col divide-y divide-linha">
+              {automacoes.map((regra) => (
+                <li key={regra.chave} className="py-3">
+                  <Formulario acao={acaoConfigurarAutomacao} enviar="Salvar" classeDoBotao={botaoSecundario} limparAoConcluir={false}>
+                    <input type="hidden" name="projetoId" value={projeto.id} />
+                    <input type="hidden" name="regra" value={regra.chave} />
+                    <label className="flex items-center gap-2 text-sm font-semibold">
+                      <input type="checkbox" name="ligada" defaultChecked={regra.ligada} />
+                      {regra.nome}
+                    </label>
+                    <p className="text-sm text-apoio">{regra.descricao}</p>
+                    {Object.entries(regra.parametros).map(([nome, parametro]) => (
+                      <Campo
+                        key={nome}
+                        nome={`parametro:${nome}`}
+                        id={`${regra.chave}-${nome}`}
+                        titulo={parametro.nome}
+                        type="number"
+                        min={parametro.minimo}
+                        max={parametro.maximo}
+                        required
+                        defaultValue={regra.valores[nome]}
+                      />
+                    ))}
+                  </Formulario>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
         {podeEditar && (
           <section aria-labelledby="webhooks-de-saida" className={`lg:col-span-2 ${cartao}`}>
             <h2 id="webhooks-de-saida" className={tituloDeSecao}>

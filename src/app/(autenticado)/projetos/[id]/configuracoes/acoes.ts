@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { configurarAutomacao } from "@/casos-de-uso/automacoes";
 import { desligarIntegracaoGit, gerarSegredoDoWebhook } from "@/casos-de-uso/integracao-git";
 import { configurarMetasDeAtendimento } from "@/casos-de-uso/metas";
 import { configurarLimitesDeParado } from "@/casos-de-uso/parados";
@@ -104,6 +105,26 @@ export async function acaoReenviarEntrega(_: EstadoDaAcao, formulario: FormData)
   const estado = await executar(
     () => reenviarEntrega(contexto(), ator, texto(formulario, "entregaId")),
     "Entrega devolvida à fila.",
+  );
+  revalidatePath("/", "layout");
+  return estado;
+}
+
+export async function acaoConfigurarAutomacao(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  // parâmetros chegam como "parametro:<nome>"
+  const parametros = Object.fromEntries(
+    [...formulario.entries()]
+      .filter(([campo]) => campo.startsWith("parametro:"))
+      .map(([campo, valor]) => [campo.slice("parametro:".length), Number(valor)]),
+  );
+  const estado = await executar(
+    () =>
+      configurarAutomacao(contexto(), ator, texto(formulario, "projetoId"), texto(formulario, "regra"), {
+        ligada: formulario.get("ligada") === "on",
+        parametros,
+      }),
+    "Automação salva.",
   );
   revalidatePath("/", "layout");
   return estado;
