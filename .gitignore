@@ -54,3 +54,6 @@ temp/
 # skills do Claude, locais de cada máquina
 /.claude/skills/
 /skills-lock.json
+
+# backups gerados por scripts/backup.sh
+/backups/

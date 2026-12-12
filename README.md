@@ -40,6 +40,32 @@ O formulário público de Chamado aceita 3 envios por hora por e-mail e 5 por or
 
 O Next.js não expõe o endereço da conexão. O limite por origem só funciona atrás de um proxy reverso que acrescenta o endereço do cliente ao `X-Forwarded-For`, com `CONFIAR_NO_PROXY=true`. Sem proxy, não ative essa variável: o cabeçalho viria do próprio cliente e poderia ser forjado. Nesse caso vale apenas o limite por pessoa.
 
+### Backup e restauração
+
+`scripts/backup.sh` roda no servidor, na pasta do projeto, contra o `docker-compose.prod.yml`. Ele grava em `./backups` (ou em `BACKUP_DIR`) um dump do banco e um `tar.gz` da pasta de anexos, com a mesma data no nome, e mantém os 14 mais recentes (ou `BACKUP_RETENCAO`). O banco é copiado antes dos anexos: como anexos nunca são apagados, todo anexo que o dump conhece já está no tar. Se qualquer etapa falhar, o script termina com erro, não deixa arquivo pela metade e não apaga backups antigos.
+
+Agendamento diário às 3h, no cron do servidor (`crontab -e`):
+
+```cron
+0 3 * * * cd /caminho/do/intervo && ./scripts/backup.sh >> backups/backup.log 2>&1
+```
+
+Copie a pasta `backups` para fora do servidor: um backup no mesmo disco não protege contra a perda do disco.
+
+Para restaurar, escolha o par de arquivos com a mesma data (`intervo_<data>.dump` e `intervo_<data>_anexos.tar.gz`) e rode, na pasta do projeto:
+
+```bash
+docker compose -f docker-compose.prod.yml up -d --wait banco
+docker compose -f docker-compose.prod.yml stop app
+docker compose -f docker-compose.prod.yml exec -T banco \
+  pg_restore -U intervo -d intervo --clean --if-exists --no-owner < backups/intervo_<data>.dump
+docker compose -f docker-compose.prod.yml run --rm --no-deps -T app \
+  sh -c 'rm -rf /app/dados/anexos/* && tar -C /app/dados -xzf -' < backups/intervo_<data>_anexos.tar.gz
+docker compose -f docker-compose.prod.yml up -d
+```
+
+A restauração substitui o banco e os anexos atuais pelos do backup. Esse procedimento foi ensaiado numa pilha de produção isolada.
+
 ## Testes
 
 ```bash
