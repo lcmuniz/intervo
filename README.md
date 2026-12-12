@@ -34,6 +34,17 @@ Convites, redefinições de senha e avisos ao Solicitante (mudança de status do
 
 Os arquivos anexados a Chamados e comentários ficam em `./dados/anexos` (configurável por `ANEXOS_DIR`), fora da pasta pública, e só são entregues pela rota `/anexos/[id]`, que confere o acesso. Tamanho máximo e tipos aceitos vêm de `ANEXOS_TAMANHO_MAXIMO_MB` e `ANEXOS_TIPOS`. Essa pasta precisa entrar no backup junto com o banco.
 
+Os anexos também podem ficar num bucket compatível com S3 (AWS S3, Cloudflare R2, RustFS e outros). Para isso, defina `ANEXOS_S3_BUCKET`, as credenciais `AWS_ACCESS_KEY_ID` e `AWS_SECRET_ACCESS_KEY` e, para serviços que não são a AWS, `ANEXOS_S3_ENDPOINT`. A região vem de `ANEXOS_S3_REGIAO` e, sem ela, vale `us-east-1`. Sem `ANEXOS_S3_BUCKET`, vale a pasta no disco. O bucket deve ser privado. Os anexos continuam saindo só pela rota `/anexos/[id]`, que lê o objeto no servidor; nenhuma URL do bucket chega ao navegador. Um anexo nunca é sobrescrito: a gravação pede ao bucket que recuse uma chave que já existe.
+
+Para mudar um servidor que já tem anexos no disco:
+
+1. Crie o bucket e defina as variáveis acima no `.env`.
+2. Rode `pnpm anexos-para-s3` (em produção, `docker compose -f docker-compose.prod.yml exec -T app ./node_modules/.bin/tsx --conditions=react-server scripts/anexos-para-s3.mts`). O comando copia cada arquivo da pasta para o bucket, pula o que já está lá e não apaga nada do disco.
+3. Reinicie a aplicação para ela passar a usar o bucket.
+4. Rode o comando de novo, para levar os anexos enviados entre o passo 2 e o reinício.
+
+Para testar com um S3 local, `docker compose --profile s3 up -d` sobe o RustFS em `http://127.0.0.1:9010`, com a chave `intervo` e o segredo `intervo-s3-local`. Crie o bucket pelo console do RustFS ou por qualquer cliente S3. O teste do adaptador roda com `ANEXOS_S3_ENDPOINT_DE_TESTE=http://127.0.0.1:9010 AWS_ACCESS_KEY_ID=intervo AWS_SECRET_ACCESS_KEY=intervo-s3-local pnpm test` e cria sozinho o bucket `intervo-teste`.
+
 ### Limite de tentativas
 
 O login bloqueia por 15 minutos uma pessoa depois de 5 senhas erradas, e uma origem depois de 20. A redefinição de senha aceita 3 pedidos por hora por pessoa e 10 por origem. Acima do limite, o login responde com o mesmo erro de senha errada e a redefinição termina sem enviar nada. Os números são ajustáveis pelas variáveis `LIMITE_*` do `.env.example`.
@@ -53,6 +64,8 @@ Agendamento diário às 3h, no cron do servidor (`crontab -e`):
 ```
 
 Copie a pasta `backups` para fora do servidor: um backup no mesmo disco não protege contra a perda do disco.
+
+Com os anexos num bucket, rode o script com `ANEXOS_S3_BUCKET` definida no ambiente do cron. Assim ele grava só o dump do banco e pula o `tar.gz`. Os anexos ficam a cargo do bucket: ative o versionamento dele, ou a replicação para outra região. Se preferir uma cópia fora do provedor, espelhe o bucket com `aws s3 sync s3://<bucket> <pasta>` (ou o equivalente do serviço). Como anexos nunca são apagados nem alterados, o espelho só cresce, e o dump continua consistente com ele, desde que o espelho rode depois do dump. Na restauração, restaure o dump como abaixo e pule o passo do `tar`: os objetos já estão no bucket.
 
 Para restaurar, escolha o par de arquivos com a mesma data (`intervo_<data>.dump` e `intervo_<data>_anexos.tar.gz`) e rode, na pasta do projeto:
 

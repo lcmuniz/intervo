@@ -1,8 +1,9 @@
 import "server-only";
-import type { Contexto, Correio, Limite, LimitesDeTentativas } from "@/casos-de-uso/contexto";
+import type { Armazenamento, Contexto, Correio, Limite, LimitesDeTentativas } from "@/casos-de-uso/contexto";
 import { LIMITES_PADRAO } from "@/casos-de-uso/tentativas";
 import { criarDb, type Db } from "@/db";
 import { armazenamentoEmDisco, limitesDeAnexo } from "./armazenamento";
+import { armazenamentoS3DaConfiguracao } from "./armazenamento-s3";
 import { criarCorreio } from "./correio";
 import { segredoDaAplicacao } from "./segredo-da-aplicacao";
 
@@ -21,17 +22,19 @@ const limitesDeTentativas: LimitesDeTentativas = {
 };
 
 // Em desenvolvimento o módulo é recarregado a cada alteração; guardar no global evita abrir um pool por recarga.
-const guardado = globalThis as { intervoDb?: Db; intervoCorreio?: Correio };
+const guardado = globalThis as { intervoDb?: Db; intervoCorreio?: Correio; intervoArmazenamento?: Armazenamento };
 
 export function contexto(): Contexto {
   guardado.intervoDb ??= criarDb(process.env.DATABASE_URL!);
   guardado.intervoCorreio ??= criarCorreio();
+  // com ANEXOS_S3_BUCKET os anexos vão para o bucket; sem ela, para o disco
+  guardado.intervoArmazenamento ??= armazenamentoS3DaConfiguracao() ?? armazenamentoEmDisco;
   return {
     db: guardado.intervoDb,
     agora: () => new Date(),
     correio: guardado.intervoCorreio,
     urlBase: process.env.APP_URL ?? "http://localhost:3000",
-    armazenamento: armazenamentoEmDisco,
+    armazenamento: guardado.intervoArmazenamento,
     limitesDeAnexo,
     segredoDaAplicacao: segredoDaAplicacao(),
     limitesDeTentativas,
