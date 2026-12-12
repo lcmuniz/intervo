@@ -6,6 +6,9 @@ export const URL_DO_BANCO = (
 
 export const SENHA = "senha-de-teste-e2e";
 
+/** Sessão do Administrador, criada pelo preparo: ele tem duas etapas e o login dele pediria código. */
+export const ARQUIVO_DA_SESSAO_DO_ADMIN = "./dados/e2e/sessao-do-admin";
+
 export const pessoas = {
   admin: { email: "admin@e2e.teste", nome: "Ana Admin" },
   davi: { email: "davi@e2e.teste", nome: "Davi Dev" },

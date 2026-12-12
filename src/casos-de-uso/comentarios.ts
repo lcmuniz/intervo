@@ -7,6 +7,7 @@ import {
   listarAnexosDosComentarios,
   validarAnexos,
 } from "./anexos-armazenados";
+import { registrarAlteracoes } from "./alteracoes";
 import { exigirAcessoAoChamado } from "./chamados";
 import { exigirAcessoAoProjeto } from "./projetos";
 import {
@@ -80,8 +81,8 @@ export async function comentar(
 
 /**
  * O autor corrige o texto do próprio comentário; nem um Administrador corrige o de outra
- * pessoa. Visibilidade e anexos não mudam, o texto anterior não é guardado e a correção
- * não notifica ninguém.
+ * pessoa. Visibilidade e anexos não mudam, o texto anterior fica no Registro de alterações
+ * e a correção não notifica ninguém. Salvar o mesmo texto não conta como edição.
  */
 export async function editarComentario(
   ctx: Contexto,
@@ -100,10 +101,26 @@ export async function editarComentario(
   if (comentario.autorId !== ator.id) throw new AcessoNegado();
   const texto = validarTextoDoComentario(dados.texto);
 
-  await ctx.db
-    .update(comentarios)
-    .set({ texto, editadoEm: ctx.agora() })
-    .where(eq(comentarios.id, comentarioId));
+  await ctx.db.transaction(async (tx) => {
+    const [antes] = await tx
+      .select({ texto: comentarios.texto })
+      .from(comentarios)
+      .where(eq(comentarios.id, comentarioId))
+      .for("update");
+    if (antes.texto === texto) return;
+    await tx
+      .update(comentarios)
+      .set({ texto, editadoEm: ctx.agora() })
+      .where(eq(comentarios.id, comentarioId));
+    await registrarAlteracoes(
+      tx,
+      ctx,
+      ator,
+      { chamadoId: comentario.chamadoId, comentarioId },
+      { comentario: antes.texto },
+      { comentario: texto },
+    );
+  });
 }
 
 /**

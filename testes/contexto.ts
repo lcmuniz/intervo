@@ -57,6 +57,7 @@ export function contextoDeTeste() {
       tamanhoMaximoEmBytes: 1000,
       tiposAceitos: ["image/png", "application/pdf", "text/plain"],
     },
+    segredoDaAplicacao: "segredo-dos-testes",
   };
   return {
     ctx,

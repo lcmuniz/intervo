@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ehDoTime } from "@/casos-de-uso/acesso";
+import { listarAlteracoesDoChamado } from "@/casos-de-uso/alteracoes";
+import { SecaoDeAlteracoes } from "@/componentes/alteracoes";
 import {
   type EventoDaLinhaDoTempo,
   listarChamados,
@@ -65,6 +67,9 @@ function descricaoDoEvento(evento: EventoDaLinhaDoTempo) {
 
 export default async function PaginaDoChamado(props: ParametrosDoChamado) {
   const { usuario, projeto, chamado } = await carregarChamado(props);
+  const alteracoes = ehDoTime(usuario.papel)
+    ? await listarAlteracoesDoChamado(contexto(), usuario, chamado.id)
+    : null;
   const base = `/projetos/${projeto.id}`;
   // quando o Chamado chegou a cada status, pela última vez
   const datas: Partial<Record<StatusDoChamado, string>> = {};
@@ -674,6 +679,8 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
           </ol>
         )}
       </section>
+
+      {alteracoes && <SecaoDeAlteracoes alteracoes={alteracoes} />}
     </div>
   );
 }

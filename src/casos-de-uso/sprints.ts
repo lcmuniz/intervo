@@ -21,6 +21,7 @@ import {
 } from "./calendario-sprint";
 import { AcessoNegado, type Contexto, ehId, ErroDeNegocio, NaoEncontrado } from "./contexto";
 import {
+  comAlteracoesDoItem,
   exigirAcessoAoItem,
   exigirTimeEmProjetoAtivo,
   exigirTimeNoProjeto,
@@ -441,12 +442,14 @@ export async function moverItemParaSprint(
           .where(eq(sprints.id, sprintId));
         if (destino) recusarSeFechada(destino.situacao);
       }
-      const movidos = await tx
-        .update(itens)
-        .set({ sprintId })
-        .where(and(eq(itens.id, itemId), isNull(itens.canceladoEm)))
-        .returning({ id: itens.id });
-      if (!movidos.length) throw new ErroDeNegocio(ITEM_CANCELADO);
+      await comAlteracoesDoItem(tx, ctx, ator, itemId, async () => {
+        const movidos = await tx
+          .update(itens)
+          .set({ sprintId })
+          .where(and(eq(itens.id, itemId), isNull(itens.canceladoEm)))
+          .returning({ id: itens.id });
+        if (!movidos.length) throw new ErroDeNegocio(ITEM_CANCELADO);
+      });
     },
   );
 }

@@ -56,6 +56,7 @@ const ctx: Contexto = {
   // o exemplo não cria anexos
   armazenamento: { gravar: async () => {}, ler: async () => new Uint8Array() },
   limitesDeAnexo: { tamanhoMaximoEmBytes: 0, tiposAceitos: [] },
+  segredoDaAplicacao: process.env.SEGREDO_DA_APLICACAO ?? "segredo-de-desenvolvimento",
 };
 
 await garantirAdministradorInicial(ctx, { ...ADMIN, senha: SENHA });

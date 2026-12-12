@@ -1,14 +1,21 @@
 import { type Browser, expect, type Page } from "@playwright/test";
-import { SENHA } from "./dados";
+import { readFileSync } from "node:fs";
+import { ARQUIVO_DA_SESSAO_DO_ADMIN, pessoas, PORTA, SENHA } from "./dados";
 
 /** Abre uma sessão própria para a pessoa: cada uma tem seus cookies, como em navegadores diferentes. */
 export async function entrarComo(browser: Browser, pessoa: { email: string }) {
   const contexto = await browser.newContext();
   const pagina = await contexto.newPage();
-  await pagina.goto("/entrar");
-  await pagina.getByLabel("E-mail").fill(pessoa.email);
-  await pagina.getByLabel("Senha").fill(SENHA);
-  await pagina.getByRole("button", { name: "Entrar" }).click();
+  if (pessoa.email === pessoas.admin.email) {
+    const token = readFileSync(ARQUIVO_DA_SESSAO_DO_ADMIN, "utf8");
+    await contexto.addCookies([{ name: "intervo_sessao", value: token, url: `http://localhost:${PORTA}` }]);
+    await pagina.goto("/");
+  } else {
+    await pagina.goto("/entrar");
+    await pagina.getByLabel("E-mail").fill(pessoa.email);
+    await pagina.getByLabel("Senha").fill(SENHA);
+    await pagina.getByRole("button", { name: "Entrar" }).click();
+  }
   await expect(pagina.getByRole("heading", { name: "Projetos", exact: true })).toBeVisible();
   return pagina;
 }

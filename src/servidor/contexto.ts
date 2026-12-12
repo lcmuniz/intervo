@@ -4,6 +4,7 @@ import { LIMITES_PADRAO } from "@/casos-de-uso/tentativas";
 import { criarDb, type Db } from "@/db";
 import { armazenamentoEmDisco, limitesDeAnexo } from "./armazenamento";
 import { criarCorreio } from "./correio";
+import { segredoDaAplicacao } from "./segredo-da-aplicacao";
 
 function limite(variavel: string, padrao: Limite): Limite {
   const maximo = Number(process.env[variavel]);
@@ -32,6 +33,7 @@ export function contexto(): Contexto {
     urlBase: process.env.APP_URL ?? "http://localhost:3000",
     armazenamento: armazenamentoEmDisco,
     limitesDeAnexo,
+    segredoDaAplicacao: segredoDaAplicacao(),
     limitesDeTentativas,
   };
 }

@@ -1,8 +1,17 @@
 // Recria o banco dos testes de ponta a ponta e deixa nele só o que não é assunto
 // dos testes: as três pessoas e os dois Projetos, criados pelos casos de uso.
 import { Client } from "pg";
-import { pessoas, projetos, SENHA, URL_DO_BANCO } from "../e2e/dados";
-import { entrar, garantirAdministradorInicial, usuarioDaSessao } from "../src/casos-de-uso/acesso";
+import { mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { ARQUIVO_DA_SESSAO_DO_ADMIN, pessoas, projetos, SENHA, URL_DO_BANCO } from "../e2e/dados";
+import {
+  criarSessao,
+  entrar,
+  garantirAdministradorInicial,
+  usuarioDaSessao,
+} from "../src/casos-de-uso/acesso";
+import { confirmarAtivacao, prepararAtivacao } from "../src/casos-de-uso/duas-etapas";
+import { codigoTotp, deBase32, PASSO_DO_TOTP_MS } from "../src/casos-de-uso/segredos";
 import type { Contexto, Mensagem } from "../src/casos-de-uso/contexto";
 import { criarProjeto, vincularUsuario } from "../src/casos-de-uso/projetos";
 import { convidarUsuario, definirSenhaComToken } from "../src/casos-de-uso/usuarios";
@@ -29,6 +38,7 @@ const ctx: Contexto = {
     ler: async () => new Uint8Array(),
   },
   limitesDeAnexo: { tamanhoMaximoEmBytes: 0, tiposAceitos: [] },
+  segredoDaAplicacao: process.env.SEGREDO_DA_APLICACAO ?? "segredo-de-desenvolvimento",
 };
 
 await garantirAdministradorInicial(ctx, { ...pessoas.admin, senha: SENHA });
@@ -42,6 +52,13 @@ async function convidar(pessoa: { email: string; nome: string }, papel: "desenvo
   const { token: daPessoa } = await entrar(ctx, { email: pessoa.email, senha: SENHA });
   return (await usuarioDaSessao(ctx, daPessoa))!;
 }
+// o Administrador é obrigado a ter duas etapas: ativa aqui, e os testes entram com uma sessão já pronta
+const { chave } = await prepararAtivacao(ctx, admin);
+await confirmarAtivacao(ctx, admin, codigoTotp(deBase32(chave), Math.floor(Date.now() / PASSO_DO_TOTP_MS)));
+const sessaoDoAdmin = await criarSessao(ctx, admin.id);
+mkdirSync(path.dirname(ARQUIVO_DA_SESSAO_DO_ADMIN), { recursive: true });
+writeFileSync(ARQUIVO_DA_SESSAO_DO_ADMIN, sessaoDoAdmin.token);
+
 const davi = await convidar(pessoas.davi, "desenvolvedor");
 const nina = await convidar(pessoas.nina, "negocio");
 

@@ -2,7 +2,8 @@ import "server-only";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { sair, usuarioDaSessao } from "@/casos-de-uso/acesso";
+import { sair, type Usuario, usuarioDaSessao } from "@/casos-de-uso/acesso";
+import { precisaAtivarDuasEtapas } from "@/casos-de-uso/duas-etapas";
 import { contexto } from "./contexto";
 
 const COOKIE_DA_SESSAO = "intervo_sessao";
@@ -35,9 +36,15 @@ export const usuarioAtual = cache(async () => {
   return token ? usuarioDaSessao(contexto(), token) : null;
 });
 
-/** Toda página e ação autenticada chama isto: o layout sozinho não protege as rotas filhas. */
+const precisaAtivar = cache((usuario: Usuario) => precisaAtivarDuasEtapas(contexto(), usuario));
+
+/**
+ * Toda página e ação autenticada chama isto: o layout sozinho não protege as rotas filhas.
+ * Administrador e Gerente sem verificação em duas etapas só chegam à tela de ativação.
+ */
 export async function exigirUsuario() {
   const usuario = await usuarioAtual();
   if (!usuario) redirect("/entrar");
+  if (await precisaAtivar(usuario)) redirect("/duas-etapas");
   return usuario;
 }
