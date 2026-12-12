@@ -4,9 +4,9 @@
 
 Especificação: `.scratch/intervo-v2/spec.md` (história 23; "Integração com Git"). Decisões em aberto em Further Notes.
 
-**Blocked by:** decisões sobre provedor e formato da citação
+**Blocked by:** nenhum
 
-**Status:** needs-info
+**Status:** todo
 
 - [ ] Itens com número sequencial por Projeto, com migração que numera os existentes pela data de criação
 - [ ] Segredo do webhook gerado por Projeto em Configurações, guardado como hash; assinatura verificada em toda chamada
@@ -14,3 +14,8 @@ Especificação: `.scratch/intervo-v2/spec.md` (história 23; "Integração com 
 - [ ] Item fora da Sprint ativa ou cancelado é ignorado e registrado no log
 - [ ] O evento chega como se fosse do autor da PR quando o e-mail bater com um usuário do Time; caso contrário, aparece como "Integração"
 - [ ] Chamadas repetidas do mesmo evento não aplicam a mudança duas vezes
+
+## Decisões
+
+- Provedores: GitHub (evento `pull_request`, assinatura `X-Hub-Signature-256`) e GitLab (evento `merge_request`, `X-Gitlab-Token`).
+- Citação: `I-42` no título ou no corpo da PR, referente ao Item 42 do Projeto do webhook. O número aparece na interface (Quadro, Backlog e página do Item) para o Desenvolvedor copiar.

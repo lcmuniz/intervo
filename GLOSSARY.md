@@ -147,6 +147,10 @@ _Avoid_: Nota, observação privada
 A citação de uma pessoa com @username em um comentário. Notifica a pessoa citada se ela está ativa, alcança o **Projeto** e pode ver aquele comentário: um **Usuário de negócio** citado em **Comentário interno** não é notificado.
 _Avoid_: Marcação
 
+**Resumo diário**:
+O e-mail diário que cada pessoa do **Time** recebe com as notificações não lidas criadas desde o resumo anterior. Sem nada novo, não é enviado. Vem ligado e pode ser desligado em Minha conta.
+_Avoid_: Digest, boletim
+
 **Comentário ao solicitante**:
 Um **Comentário público** dirigido ao **Solicitante externo**, feito pelo negócio ou pelo **Time**. Ele recebe por e-mail um link direto para o comentário e responde pelo link de acompanhamento. Os demais comentários do Chamado, mesmo os públicos, não aparecem para ele.
 _Avoid_: Pergunta ao cliente, mensagem externa

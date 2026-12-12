@@ -66,6 +66,18 @@ docker compose -f docker-compose.prod.yml up -d
 
 A restauração substitui o banco e os anexos atuais pelos do backup. Esse procedimento foi ensaiado numa pilha de produção isolada.
 
+### Resumo diário
+
+`scripts/resumo-diario.mts` envia a cada pessoa do Time (Administrador, Gerente e Desenvolvedor) um e-mail com as notificações não lidas criadas desde o resumo anterior. Quem não tem nada novo não recebe, e rodar duas vezes seguidas não repete envios. Cada pessoa pode desligar o resumo em Minha conta. O envio depende do SMTP configurado em [E-mail](#e-mail).
+
+Agendamento diário às 7h, no cron do servidor (`crontab -e`). O horário segue o fuso do servidor:
+
+```cron
+0 7 * * * cd /caminho/do/intervo && docker compose -f docker-compose.prod.yml exec -T app ./node_modules/.bin/tsx --conditions=react-server scripts/resumo-diario.mts >> backups/resumo-diario.log 2>&1
+```
+
+Em desenvolvimento, `pnpm resumo-diario` lê o `.env` e imprime os e-mails no terminal quando `SMTP_URL` não está definida.
+
 ## Testes
 
 ```bash

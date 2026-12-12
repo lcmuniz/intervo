@@ -1,17 +1,21 @@
 import type { Metadata } from "next";
+import { obterResumoDiario } from "@/casos-de-uso/resumo-diario";
 import { TAMANHO_MINIMO_DA_SENHA } from "@/casos-de-uso/usuarios";
 import { Campo } from "@/componentes/campo";
 import { tituloDeSecao } from "@/componentes/estilos";
 import { Formulario } from "@/componentes/formulario";
 import { CabecalhoDePagina } from "@/componentes/pagina";
 import { nomeDoPapel } from "@/componentes/papeis";
+import { contexto } from "@/servidor/contexto";
 import { exigirUsuario } from "@/servidor/sessao";
-import { acaoAlterarMeuNome, acaoTrocarMinhaSenha } from "./acoes";
+import { acaoAlterarMeuNome, acaoDefinirResumoDiario, acaoTrocarMinhaSenha } from "./acoes";
 
 export const metadata: Metadata = { title: "Minha conta" };
 
 export default async function PaginaMinhaConta() {
   const usuario = await exigirUsuario();
+  const doTime = usuario.papel !== "negocio" && usuario.papel !== "externo";
+  const resumoDiario = doTime && (await obterResumoDiario(contexto(), usuario));
 
   return (
     <div className="mx-auto max-w-2xl">
@@ -37,6 +41,25 @@ export default async function PaginaMinhaConta() {
           </Formulario>
         </div>
       </section>
+
+      {doTime && (
+        <section aria-labelledby="secao-resumo" className="mt-10">
+          <h2 id="secao-resumo" className={tituloDeSecao}>
+            Resumo diário
+          </h2>
+          <div className="mt-3">
+            <Formulario acao={acaoDefinirResumoDiario} enviar="Salvar preferência" limparAoConcluir={false}>
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" name="resumoDiario" defaultChecked={resumoDiario} className="mt-1" />
+                <span>
+                  Receber uma vez por dia, por e-mail, as notificações que ainda não li. Sem nada novo, o
+                  e-mail não é enviado.
+                </span>
+              </label>
+            </Formulario>
+          </div>
+        </section>
+      )}
 
       <section aria-labelledby="secao-senha" className="mt-10">
         <h2 id="secao-senha" className={tituloDeSecao}>

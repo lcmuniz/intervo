@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { alterarMeuNome, trocarMinhaSenha } from "@/casos-de-uso/conta";
+import { definirResumoDiario } from "@/casos-de-uso/resumo-diario";
 import { type EstadoDaAcao, executar, texto } from "@/servidor/acao";
 import { contexto } from "@/servidor/contexto";
 import { exigirUsuario, tokenDaSessaoAtual } from "@/servidor/sessao";
@@ -31,4 +32,15 @@ export async function acaoTrocarMinhaSenha(_: EstadoDaAcao, formulario: FormData
       }),
     "Senha trocada. As suas outras sessões foram encerradas.",
   );
+}
+
+export async function acaoDefinirResumoDiario(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  const ligado = formulario.get("resumoDiario") === "on";
+  const estado = await executar(
+    () => definirResumoDiario(contexto(), ator, ligado),
+    ligado ? "Resumo diário ligado." : "Resumo diário desligado.",
+  );
+  revalidatePath("/conta");
+  return estado;
 }

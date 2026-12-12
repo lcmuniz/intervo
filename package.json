@@ -12,7 +12,8 @@
     "db:exemplo": "docker compose up -d --wait && tsx --env-file=.env scripts/semear-exemplo.mts",
     "test": "docker compose up -d --wait && vitest run",
     "typecheck": "tsc --noEmit",
-    "e2e": "docker compose up -d --wait && playwright test"
+    "e2e": "docker compose up -d --wait && playwright test",
+    "resumo-diario": "tsx --env-file=.env --conditions=react-server scripts/resumo-diario.mts"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",

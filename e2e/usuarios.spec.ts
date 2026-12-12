@@ -43,4 +43,19 @@ test("qualquer pessoa chega a Minha conta pelo próprio nome no menu", async ({ 
   await expect(nina.getByRole("heading", { name: "Minha conta", exact: true })).toBeVisible();
   await expect(nina.getByText(pessoas.nina.email)).toBeVisible();
   await expect(nina.getByLabel("Nome de exibição")).toHaveValue(pessoas.nina.nome);
+  // o Resumo diário é só do Time
+  await expect(nina.getByRole("heading", { name: "Resumo diário" })).toHaveCount(0);
+});
+
+test("o Desenvolvedor desliga o Resumo diário em Minha conta", async ({ browser }) => {
+  const davi = await entrarComo(browser, pessoas.davi);
+  await davi.goto("/conta");
+  const opcao = davi.getByRole("checkbox", { name: /Receber uma vez por dia/ });
+  await expect(opcao).toBeChecked();
+
+  await opcao.uncheck();
+  await davi.getByRole("button", { name: "Salvar preferência" }).click();
+  await expect(davi.getByText("Resumo diário desligado.")).toBeVisible();
+  await davi.reload();
+  await expect(opcao).not.toBeChecked();
 });

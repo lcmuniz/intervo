@@ -39,6 +39,10 @@ export const usuarios = pgTable("usuarios", {
   papel: papel().notNull(),
   ativo: boolean().notNull().default(true),
   criadoEm: instante("criado_em").notNull().defaultNow(),
+  // Resumo diário por e-mail das notificações não lidas; só o Time recebe
+  resumoDiario: boolean("resumo_diario").notNull().default(true),
+  // criação da notificação mais recente já incluída num resumo: a próxima rodada começa depois dela
+  ultimoResumoAte: instante("ultimo_resumo_ate"),
 });
 
 export const sessoes = pgTable("sessoes", {
