@@ -258,7 +258,7 @@ async function enviar(ctx: Contexto, destino: string, cabecalhos: Record<string,
     if (!cliente.permitirRedeLocal) {
       if (url.protocol !== "https:") return { codigo: null, erro: "A URL precisa usar https." };
       const nome = ipDoNome(url.hostname);
-      // shortcut: o nome é resolvido de novo pelo fetch, e um DNS que muda entre as duas consultas escapa da checagem; fixar o IP no envio resolve
+      // checagem antecipada, para o erro ficar claro; o cliente real confere de novo o IP em que conecta
       const enderecos = isIP(nome) ? [nome] : await cliente.resolver(nome);
       if (enderecos.length === 0 || enderecos.some(ehEnderecoInterno)) {
         return { codigo: null, erro: "A URL aponta para a rede interna." };

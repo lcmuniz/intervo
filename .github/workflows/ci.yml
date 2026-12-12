@@ -1,0 +1,47 @@
+# Lint, tipos, testes dos casos de uso e percursos de ponta a ponta em cada push e PR.
+# O Postgres do serviço usa a mesma porta e as mesmas credenciais do docker-compose.yml,
+# então os testes acham o banco pelo endereço padrão, sem configuração.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      banco:
+        image: postgres:17
+        env:
+          POSTGRES_USER: intervo
+          POSTGRES_PASSWORD: intervo
+          POSTGRES_DB: intervo
+        ports:
+          - 5442:5432
+        options: >-
+          --health-cmd "pg_isready -U intervo"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm exec vitest run
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm exec playwright test
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces
+          path: test-results/
+          retention-days: 7
