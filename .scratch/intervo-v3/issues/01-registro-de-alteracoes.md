@@ -6,7 +6,7 @@ Especificação: `.scratch/intervo-v3/spec.md` (histórias 1 e 2; "Registro de a
 
 **Blocked by:** nenhum
 
-**Status:** needs-info
+**Status:** todo
 
 - [ ] Tabela `alteracoes` com entidade, id, campo, valor anterior, valor novo, autor e instante
 - [ ] Um auxiliar único compara antes e depois e grava na mesma transação da edição

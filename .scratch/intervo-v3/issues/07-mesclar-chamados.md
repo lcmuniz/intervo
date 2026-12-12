@@ -6,7 +6,7 @@ Especificação: `.scratch/intervo-v3/spec.md` (história 12; "Mesclar Chamados"
 
 **Blocked by:** nenhum
 
-**Status:** needs-info
+**Status:** todo
 
 - [ ] Estende a recusa por duplicado existente (`duplicadoDeId`)
 - [ ] Itens não concluídos e anexos mudam para o original na mesma transação

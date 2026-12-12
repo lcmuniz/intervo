@@ -6,7 +6,7 @@ Especificação: `.scratch/intervo-v3/spec.md` (história 13; "Importação por 
 
 **Blocked by:** nenhum
 
-**Status:** needs-info
+**Status:** todo
 
 - [ ] Reaproveita `src/servidor/csv.ts`; UTF-8 com ou sem BOM, separador `;`
 - [ ] Prévia com erros por linha antes de gravar

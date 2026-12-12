@@ -74,11 +74,12 @@ O Painel do gestor depende das Metas de atendimento. As demais fatias são indep
 - TOTP (RFC 6238) com aplicativo autenticador. Sem SMS nem e-mail.
 - O segredo fica cifrado no banco com uma chave do ambiente. Na ativação saem dez códigos de recuperação, guardados como hash e de uso único.
 - O login com senha certa abre uma etapa intermediária. A sessão só nasce depois do código. Os códigos errados passam pelo limite de tentativas existente (`reservarTentativas`).
+- Obrigatória para Administrador e Gerente: sem ela ativa, o login leva direto à ativação. Opcional para os demais papéis.
 - O Administrador pode redefinir a verificação de outra pessoa, que é avisada por e-mail e precisa ativá-la de novo no próximo login.
 
 ### Metas de atendimento
 
-- Por Projeto e por Urgência, duas metas em horas: até a primeira resposta e até a entrega. Ficam em Configurações, ao lado dos limites de Chamado parado, que continuam existindo.
+- Por Projeto e por Urgência, duas metas em horas: até a primeira resposta e até a entrega. Contam horas corridas. Padrões: Alta 4h / 72h, Média 24h / 240h, Baixa 72h / 720h. Ficam em Configurações, ao lado dos limites de Chamado parado, que continuam existindo.
 - A primeira resposta é o primeiro Comentário público do Time ou a primeira saída de Recebido/Aberto, o que vier antes. A entrega é a chegada a Em homologação.
 - A contagem para enquanto o Chamado está Em homologação e reinicia a parte de entrega na reprovação. Recusado e Cancelado encerram a contagem.
 - Dois tipos novos em `tipoDeNotificacao`: `meta_perto` (80% do tempo) e `meta_estourada`. Vão aos Gerentes do Projeto e entram no Resumo diário.
@@ -129,7 +130,7 @@ O Painel do gestor depende das Metas de atendimento. As demais fatias são indep
 
 ### API com tokens
 
-- Tokens pessoais em Minha conta. Guardados como hash e mostrados uma única vez, com prefixo `intervo_`. O token age com os acessos de quem o criou.
+- Tokens pessoais em Minha conta, de leitura ou de leitura e escrita. Guardados como hash e mostrados uma única vez, com prefixo `intervo_`. O token age com os acessos de quem o criou.
 - Rotas em `/api/v1`: listar e ver Chamados, abrir Chamado, comentar, listar Itens. Reaproveitam os casos de uso com o `ator` do token.
 - Limite de requisições por token via `reservarTentativas`. Revogar é imediato.
 
@@ -158,13 +159,14 @@ Também fica fora:
 
 ## Further Notes
 
-Decisões em aberto, a resolver antes da fatia indicada:
+Decisões tomadas no planejamento (12/12/2026):
 
-- **Ticket 01 (Registro de alterações):** o negócio vê as alterações dos campos que ele mesmo preenche (título, descrição, Urgência)? A especificação assume que só o Time vê.
-- **Ticket 02 (duas etapas):** obrigatória para Administrador e Gerente ou opcional? Liberada também para os outros papéis?
-- **Ticket 03 (Metas de atendimento):** horas corridas ou horas úteis com calendário? Quais valores padrão por Urgência? O Administrador também recebe os avisos?
-- **Ticket 05 (Épicos):** o Épico pode atravessar Projetos? A especificação assume que não.
-- **Ticket 07 (mesclar):** os comentários públicos do duplicado devem ser copiados para o original?
-- **Ticket 08 (importação):** importar com o status de origem (incluindo Concluído e as datas) ou sempre como Aberto? A especificação assume sempre Aberto.
-- **Ticket 11 (API):** os tokens podem ser só de leitura? Existe token de sistema, sem pessoa por trás?
+- **Ticket 01 (Registro de alterações):** só o Time vê.
+- **Ticket 02 (duas etapas):** obrigatória para Administrador e Gerente, que ativam no próximo login; opcional para os demais papéis em Minha conta.
+- **Ticket 03 (Metas de atendimento):** horas corridas. Padrões por Urgência (primeira resposta / entrega): Alta 4h / 72h, Média 24h / 240h, Baixa 72h / 720h, editáveis por Projeto. Os avisos vão só aos Gerentes do Projeto; o Administrador acompanha pelo Painel do gestor.
+- **Ticket 05 (Épicos):** o Épico pertence a um único Projeto.
+- **Ticket 07 (mesclar):** os comentários ficam no duplicado; o original ganha um evento com link para ele.
+- **Ticket 08 (importação):** os Chamados entram sempre como Aberto, sem status nem datas de origem.
+- **Ticket 11 (API):** só tokens pessoais. Na criação escolhe-se leitura ou leitura e escrita.
+
 - Termos novos para o `GLOSSARY.md`: Registro de alterações, Verificação em duas etapas, Meta de atendimento, Painel do gestor, Épico, Bloqueio, Mesclagem e Token de API. "Meta de atendimento" foi escolhido porque o glossário evita "SLA" e "Prazo". Cada fatia atualiza o glossário quando introduz o termo.

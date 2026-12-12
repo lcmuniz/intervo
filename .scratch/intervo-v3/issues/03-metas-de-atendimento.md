@@ -6,8 +6,9 @@ Especificação: `.scratch/intervo-v3/spec.md` (histórias 5, 6 e 7; "Metas de a
 
 **Blocked by:** nenhum
 
-**Status:** needs-info
+**Status:** todo
 
+- [ ] Horas corridas; padrões Alta 4h/72h, Média 24h/240h, Baixa 72h/720h
 - [ ] Metas por Projeto e Urgência em Configurações, ao lado dos limites de Chamado parado
 - [ ] Primeira resposta: primeiro Comentário público do Time ou saída de Recebido/Aberto, o que vier antes
 - [ ] Entrega: chegada a Em homologação; a reprovação reinicia a contagem de entrega; Recusado e Cancelado encerram

@@ -6,7 +6,7 @@ Especificação: `.scratch/intervo-v3/spec.md` (histórias 9 e 10; "Épicos").
 
 **Blocked by:** nenhum
 
-**Status:** needs-info
+**Status:** todo
 
 - [ ] Tabela de Épicos por Projeto com número, título, descrição e situação
 - [ ] Um Item pertence a no máximo um Épico; o vínculo entra no Registro de alterações quando ele existir

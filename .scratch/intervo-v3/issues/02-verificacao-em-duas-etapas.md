@@ -6,8 +6,9 @@ Especificação: `.scratch/intervo-v3/spec.md` (histórias 3 e 4; "Verificação
 
 **Blocked by:** nenhum
 
-**Status:** needs-info
+**Status:** todo
 
+- [ ] Obrigatória para Administrador e Gerente (login leva à ativação); opcional para os demais
 - [ ] Ativação em Minha conta com QR code e confirmação de um código
 - [ ] Segredo cifrado com chave do ambiente; dez códigos de recuperação guardados como hash, de uso único
 - [ ] Etapa intermediária no login; a sessão só nasce depois do código

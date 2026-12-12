@@ -6,9 +6,10 @@ Especificação: `.scratch/intervo-v3/spec.md` (histórias 16 e 17; "API com tok
 
 **Blocked by:** nenhum
 
-**Status:** needs-info
+**Status:** todo
 
 - [ ] Tokens com prefixo `intervo_`, guardados como hash e mostrados uma única vez
+- [ ] Escopo escolhido na criação: leitura ou leitura e escrita
 - [ ] Criar, listar (sem o segredo) e revogar em Minha conta; revogação imediata
 - [ ] Rotas reaproveitam os casos de uso com o `ator` do token
 - [ ] Limite de requisições por token via `reservarTentativas`
