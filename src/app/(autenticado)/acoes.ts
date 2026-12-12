@@ -8,7 +8,12 @@ import {
   desvincularUsuario,
   vincularUsuario,
 } from "@/casos-de-uso/projetos";
-import { convidarUsuario, desativarUsuario } from "@/casos-de-uso/usuarios";
+import {
+  convidarUsuario,
+  desativarUsuario,
+  editarUsuario,
+  reativarUsuario,
+} from "@/casos-de-uso/usuarios";
 import { papel, type Papel } from "@/db/esquema";
 import { type EstadoDaAcao, executar, texto } from "@/servidor/acao";
 import { contexto } from "@/servidor/contexto";
@@ -61,22 +66,24 @@ export async function acaoDesvincular(_: EstadoDaAcao, formulario: FormData) {
   return estado;
 }
 
+function cadastroDoFormulario(formulario: FormData) {
+  const papelEscolhido = texto(formulario, "papel");
+  if (!papel.enumValues.includes(papelEscolhido as Papel)) return null;
+  return {
+    email: texto(formulario, "email"),
+    username: texto(formulario, "username") || undefined,
+    nome: texto(formulario, "nome"),
+    papel: papelEscolhido as Papel,
+  };
+}
+
 export async function acaoConvidar(_: EstadoDaAcao, formulario: FormData) {
   const ator = await exigirUsuario();
-  const papelEscolhido = texto(formulario, "papel");
-  if (!papel.enumValues.includes(papelEscolhido as Papel)) {
-    return { erro: "Escolha um papel." };
-  }
-  const email = texto(formulario, "email");
+  const cadastro = cadastroDoFormulario(formulario);
+  if (!cadastro) return { erro: "Escolha um papel." };
   const estado = await executar(
-    () =>
-      convidarUsuario(contexto(), ator, {
-        email,
-        username: texto(formulario, "username") || undefined,
-        nome: texto(formulario, "nome"),
-        papel: papelEscolhido as Papel,
-      }),
-    `Convite enviado para ${email}.`,
+    () => convidarUsuario(contexto(), ator, cadastro),
+    `Convite enviado para ${cadastro.email}.`,
   );
   revalidatePath("/usuarios");
   return estado;
@@ -86,6 +93,27 @@ export async function acaoDesativar(_: EstadoDaAcao, formulario: FormData) {
   const ator = await exigirUsuario();
   const estado = await executar(() =>
     desativarUsuario(contexto(), ator, texto(formulario, "usuarioId")),
+  );
+  revalidatePath("/usuarios");
+  return estado;
+}
+
+export async function acaoEditarUsuario(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  const cadastro = cadastroDoFormulario(formulario);
+  if (!cadastro) return { erro: "Escolha um papel." };
+  const estado = await executar(
+    () => editarUsuario(contexto(), ator, texto(formulario, "usuarioId"), cadastro),
+    "Dados salvos.",
+  );
+  revalidatePath("/", "layout");
+  return estado;
+}
+
+export async function acaoReativar(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  const estado = await executar(() =>
+    reativarUsuario(contexto(), ator, texto(formulario, "usuarioId")),
   );
   revalidatePath("/usuarios");
   return estado;
