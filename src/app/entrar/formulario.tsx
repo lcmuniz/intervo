@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { botaoPrimario, campo, rotulo } from "@/componentes/estilos";
+import { botaoDeAcao, campo, rotulo } from "@/componentes/estilos";
 import { acaoEntrar } from "./acoes";
 
 export function FormularioDeLogin() {
@@ -14,14 +14,16 @@ export function FormularioDeLogin() {
     <form action={acao} className="flex flex-col gap-4">
       <div className="flex flex-col gap-1.5">
         <label htmlFor="email" className={rotulo}>
-          E-mail
+          E-mail ou username
         </label>
         <input
           id="email"
           name="email"
-          type="email"
+          type="text"
           autoComplete="username"
-          // o formulário é limpo após o envio; devolve o e-mail para não redigitar
+          spellCheck={false}
+          placeholder="nome@exemplo.com ou username"
+          // o formulário é limpo após o envio; devolve o identificador para não redigitar
           defaultValue={estado.email}
           required
           autoFocus
@@ -41,14 +43,12 @@ export function FormularioDeLogin() {
           className={campo}
         />
       </div>
-      <p role="alert" className="min-h-5 text-sm text-red-700">
-        {estado.erro}
-      </p>
-      <button
-        type="submit"
-        disabled={enviando}
-        className={botaoPrimario}
-      >
+      {estado.erro && (
+        <p role="alert" className="rounded-lg bg-erro-fundo px-3 py-2 text-sm text-erro">
+          {estado.erro}
+        </p>
+      )}
+      <button type="submit" disabled={enviando} className={botaoDeAcao}>
         {enviando ? "Entrando…" : "Entrar"}
       </button>
     </form>

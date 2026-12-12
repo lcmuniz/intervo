@@ -52,6 +52,7 @@ O esquema fica em `src/db/esquema.ts`. Depois de alterá-lo:
 ```bash
 pnpm db:gerar      # gera a migração SQL em drizzle/
 pnpm db:preparar   # aplica as migrações pendentes
+pnpm db:exemplo    # recria o banco intervo_exemplo com dados de exemplo (não toca no banco de desenvolvimento)
 ```
 
 ## Organização do código

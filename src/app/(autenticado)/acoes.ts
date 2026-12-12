@@ -72,6 +72,7 @@ export async function acaoConvidar(_: EstadoDaAcao, formulario: FormData) {
     () =>
       convidarUsuario(contexto(), ator, {
         email,
+        username: texto(formulario, "username") || undefined,
         nome: texto(formulario, "nome"),
         papel: papelEscolhido as Papel,
       }),

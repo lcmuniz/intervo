@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import type { Conexao } from "@/db";
-import { anexos } from "@/db/esquema";
+import { anexos, anexosDoItem } from "@/db/esquema";
 import type { Usuario } from "./acesso";
-import { type Contexto, ErroDeNegocio } from "./contexto";
+import { type Contexto, ErroDeNegocio, type LimitesDeAnexo } from "./contexto";
 
 /** Um arquivo como chega do formulário. Nome e tipo são o que o navegador declarou: não são confiáveis. */
 export type ArquivoRecebido = { nome: string; tipo: string; dados: Uint8Array };
@@ -14,6 +14,12 @@ const TAMANHO_MAXIMO_DO_NOME = 200;
 // Só estes são mostrados dentro da página. SVG fica de fora de propósito: pode carregar script.
 const IMAGENS = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 export const ehImagem = (tipo: string) => IMAGENS.includes(tipo);
+
+/** O Solicitante externo envia só imagens pequenas, como capturas de tela, qualquer que seja a configuração do servidor. */
+export const LIMITES_DO_SOLICITANTE_EXTERNO: LimitesDeAnexo = {
+  tamanhoMaximoEmBytes: 1_000_000,
+  tiposAceitos: IMAGENS,
+};
 
 /** 1500 vira "1,5 KB". Unidades decimais, como os sistemas mostram ao usuário. */
 export function tamanhoLegivel(bytes: number) {
@@ -34,11 +40,15 @@ function limparNome(nome: string) {
  * Confere quantidade, tipo e tamanho contra os limites da configuração. Chame
  * antes de criar o Chamado ou o comentário: se um arquivo não serve, nada é criado.
  */
-export function validarAnexos(ctx: Contexto, arquivos: ArquivoRecebido[] = []) {
+export function validarAnexos(
+  ctx: Contexto,
+  arquivos: ArquivoRecebido[] = [],
+  limites: LimitesDeAnexo = ctx.limitesDeAnexo,
+) {
   if (arquivos.length > MAXIMO_DE_ARQUIVOS) {
     throw new ErroDeNegocio(`Envie no máximo ${MAXIMO_DE_ARQUIVOS} arquivos por vez.`);
   }
-  const { tamanhoMaximoEmBytes, tiposAceitos } = ctx.limitesDeAnexo;
+  const { tamanhoMaximoEmBytes, tiposAceitos } = limites;
   return arquivos.map((arquivo) => {
     const nome = limparNome(arquivo.nome);
     if (!tiposAceitos.includes(arquivo.tipo)) {
@@ -62,7 +72,7 @@ export function validarAnexos(ctx: Contexto, arquivos: ArquivoRecebido[] = []) {
 export async function guardarAnexos(
   tx: Conexao,
   ctx: Contexto,
-  autor: Usuario,
+  autor: Pick<Usuario, "id">,
   destino: { chamadoId: string; comentarioId?: string },
   validados: ReturnType<typeof validarAnexos>,
 ) {
@@ -99,6 +109,27 @@ export async function listarAnexosDoChamado(conexao: Conexao, chamadoId: string)
     .where(and(eq(anexos.chamadoId, chamadoId), isNull(anexos.comentarioId)))
     .orderBy(asc(anexos.sequencia));
   return linhas.map(resumo);
+}
+
+/** Todos os anexos do Chamado, da abertura e de qualquer comentário, inclusive internos. Só para o Time. */
+export async function listarTodosOsAnexosDoChamado(conexao: Conexao, chamadoId: string) {
+  const linhas = await conexao
+    .select()
+    .from(anexos)
+    .where(eq(anexos.chamadoId, chamadoId))
+    .orderBy(asc(anexos.sequencia));
+  return linhas.map(resumo);
+}
+
+/** Anexos do Chamado que foram levados para o Item. */
+export async function listarAnexosDoItem(conexao: Conexao, itemId: string) {
+  const linhas = await conexao
+    .select({ anexo: anexos })
+    .from(anexosDoItem)
+    .innerJoin(anexos, eq(anexos.id, anexosDoItem.anexoId))
+    .where(eq(anexosDoItem.itemId, itemId))
+    .orderBy(asc(anexos.sequencia));
+  return linhas.map((linha) => resumo(linha.anexo));
 }
 
 /** Anexos de cada comentário dado. Quem chama já filtrou os comentários que o leitor pode ver. */

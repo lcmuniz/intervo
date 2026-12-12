@@ -5,7 +5,7 @@ import { Campo } from "./campo";
 import { campo, rotulo } from "./estilos";
 import { nomeDoTipoDeItem } from "./itens";
 
-type Opcao = { id: string; titulo: string };
+type Opcao = { id: string; numero?: number; titulo: string };
 
 /** Campos de um Item, na criação e na edição. `chamados` são os que podem recebê-lo. */
 export function CamposDoItem({
@@ -50,7 +50,7 @@ export function CamposDoItem({
         <legend className={rotulo}>Tipo</legend>
         <div className="mt-1.5 flex flex-wrap gap-x-5 gap-y-2">
           {tipoDeItem.enumValues.map((valor) => (
-            <label key={valor} className="flex items-center gap-2">
+            <label key={valor} className="flex min-h-11 items-center gap-2 sm:min-h-6">
               <input
                 type="radio"
                 name="tipo"
@@ -107,12 +107,13 @@ export function CamposDoItem({
           <option value="">Nenhum (trabalho interno do Time)</option>
           {chamados.map((chamado) => (
             <option key={chamado.id} value={chamado.id}>
+              {chamado.numero !== undefined ? `#${chamado.numero} — ` : ""}
               {chamado.titulo}
             </option>
           ))}
         </select>
-        <p id="dica-do-chamado" className="text-sm text-neutral-600">
-          Só Chamados Em análise podem receber Itens.
+        <p id="dica-do-chamado" className="text-sm text-apoio">
+          Só Chamados aceitos na Triagem e ainda não concluídos podem receber Itens.
         </p>
       </div>
     </>

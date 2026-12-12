@@ -38,6 +38,7 @@ export function atores(ctx: Contexto, enviados: Mensagem[]) {
 
   return {
     administrador,
+    gerente: (nome = "Gil") => convidado("gerente", nome),
     desenvolvedor: (nome = "Davi") => convidado("desenvolvedor", nome),
     usuarioDeNegocio: (nome = "Nina") => convidado("negocio", nome),
   };

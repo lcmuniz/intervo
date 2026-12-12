@@ -257,3 +257,33 @@ test("em Projeto arquivado, só o Administrador ainda lê os Chamados", async ()
     AcessoNegado,
   );
 });
+
+test("os Chamados recebem numeração automática a partir de #1 por Projeto e podem ser buscados pelo número", async () => {
+  const nina = await usuarioDeNegocio("Nina");
+  const portal = await projetoCom(nina);
+  const folha = await projetoCom(nina);
+
+  const c1 = await abrirChamado(ctx, nina, { projetoId: portal.id, ...pedido, titulo: "Primeiro" });
+  const c2 = await abrirChamado(ctx, nina, { projetoId: portal.id, ...pedido, titulo: "Segundo" });
+  const f1 = await abrirChamado(ctx, nina, { projetoId: folha.id, ...pedido, titulo: "Da Folha" });
+
+  expect([c1.numero, c2.numero, f1.numero]).toEqual([1, 2, 1]);
+  expect((await obterChamado(ctx, nina, c2.id)).numero).toBe(2);
+  expect(titulos(await listarChamados(ctx, nina, portal.id, { busca: "#2" }))).toEqual(["Segundo"]);
+  expect(titulos(await listarChamados(ctx, nina, portal.id, { busca: "1" }))).toEqual(["Primeiro"]);
+});
+
+test("o filtro de status aceita múltiplos status e lista vazia", async () => {
+  const nina = await usuarioDeNegocio("Nina");
+  const projeto = await projetoCom(nina);
+  await abrirChamado(ctx, nina, { projetoId: projeto.id, ...pedido, titulo: "Aberto" });
+
+  expect(titulos(await listarChamados(ctx, nina, projeto.id, { status: ["aberto", "em_analise"] }))).toEqual([
+    "Aberto",
+  ]);
+  expect(titulos(await listarChamados(ctx, nina, projeto.id, { status: "aberto,em_analise" }))).toEqual([
+    "Aberto",
+  ]);
+  expect(await listarChamados(ctx, nina, projeto.id, { status: ["concluido", "recusado"] })).toEqual([]);
+  expect(await listarChamados(ctx, nina, projeto.id, { status: [] })).toEqual([]);
+});

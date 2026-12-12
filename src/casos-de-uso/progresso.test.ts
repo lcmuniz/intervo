@@ -12,8 +12,8 @@ const { ctx, enviados } = contextoDeTeste();
 const { administrador, desenvolvedor, usuarioDeNegocio } = atores(ctx, enviados);
 const { projetoCom, chamadoAceito, item } = cenario(ctx, administrador);
 
-const primeira = { nome: "Sprint 1", inicio: "2026-02-02", fim: "2026-02-13" };
-const segunda = { nome: "Sprint 2", inicio: "2026-02-16", fim: "2026-02-27" };
+const primeira = { inicio: "2026-02-02", fim: "2026-02-13" };
+const segunda = { inicio: "2026-02-16", fim: "2026-02-27" };
 
 async function sprintAtivaCom(projetoId: string, dados: typeof primeira, ...itemIds: string[]) {
   const admin = await administrador();
@@ -39,13 +39,13 @@ test("o negócio vê a Sprint ativa com datas, Progresso e os Chamados contempla
 
   expect(await obterProgressoDasSprints(ctx, nina, projeto.id)).toEqual({
     ativa: {
-      nome: "Sprint 1",
+      nome: "Sprint #1",
       inicio: "2026-02-02",
       fim: "2026-02-13",
       progresso: 25,
       chamados: [
-        { id: guia, titulo: "Guia não emite", status: "em_desenvolvimento" },
-        { id: relatorio, titulo: "Relatório novo", status: "planejado" },
+        { id: guia, numero: 1, titulo: "Guia não emite", status: "em_desenvolvimento" },
+        { id: relatorio, numero: 2, titulo: "Relatório novo", status: "planejado" },
       ],
     },
     encerradas: [],
@@ -125,16 +125,16 @@ test("as Sprints encerradas mostram os Chamados que tiveram Itens concluídos ne
     ativa: null,
     encerradas: [
       {
-        nome: "Sprint 2",
+        nome: "Sprint #2",
         inicio: "2026-02-16",
         fim: "2026-02-27",
-        chamados: [{ id: naoEntregue, titulo: "Não entregue", status: "concluido" }],
+        chamados: [{ id: naoEntregue, numero: 2, titulo: "Não entregue", status: "em_homologacao" }],
       },
       {
-        nome: "Sprint 1",
+        nome: "Sprint #1",
         inicio: "2026-02-02",
         fim: "2026-02-13",
-        chamados: [{ id: entregue, titulo: "Entregue", status: "concluido" }],
+        chamados: [{ id: entregue, numero: 1, titulo: "Entregue", status: "em_homologacao" }],
       },
     ],
   });
@@ -149,7 +149,7 @@ test("o Time também vê o Progresso; quem não está vinculado ao Projeto, não
   await sprintAtivaCom(projeto.id, primeira);
 
   for (const vinculado of [nina, davi, await administrador()]) {
-    expect((await obterProgressoDasSprints(ctx, vinculado, projeto.id)).ativa?.nome).toBe("Sprint 1");
+    expect((await obterProgressoDasSprints(ctx, vinculado, projeto.id)).ativa?.nome).toBe("Sprint #1");
   }
   for (const estranho of [bia, eva]) {
     await expect(obterProgressoDasSprints(ctx, estranho, projeto.id)).rejects.toThrow(AcessoNegado);

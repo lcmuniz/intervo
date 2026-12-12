@@ -3,9 +3,13 @@ import { notFound } from "next/navigation";
 import { AcessoNegado } from "@/casos-de-uso/contexto";
 import { listarUsuarios, type SituacaoDoUsuario } from "@/casos-de-uso/usuarios";
 import { Campo } from "@/componentes/campo";
-import { botaoSecundario, campo, cartao, rotulo } from "@/componentes/estilos";
+import { botaoDeAcao, botaoSecundario, campo, rotulo } from "@/componentes/estilos";
 import { Formulario } from "@/componentes/formulario";
+import { Janela } from "@/componentes/janela";
+import { listaDeLinhas } from "@/componentes/linha-de-chamado";
+import { CabecalhoDePagina } from "@/componentes/pagina";
 import { nomeDoPapel } from "@/componentes/papeis";
+import { Selo } from "@/componentes/status";
 import { papel } from "@/db/esquema";
 import { contexto } from "@/servidor/contexto";
 import { exigirUsuario } from "@/servidor/sessao";
@@ -13,10 +17,10 @@ import { acaoConvidar, acaoDesativar } from "../acoes";
 
 export const metadata: Metadata = { title: "Usuários" };
 
-const nomeDaSituacao: Record<SituacaoDoUsuario, string> = {
-  ativo: "Ativo",
-  convidado: "Convite pendente",
-  desativado: "Desativado",
+const situacao: Record<SituacaoDoUsuario, { nome: string; tom: "sucesso" | "aviso" | "neutro" }> = {
+  ativo: { nome: "Ativo", tom: "sucesso" },
+  convidado: { nome: "Convite pendente", tom: "aviso" },
+  desativado: { nome: "Desativado", tom: "neutro" },
 };
 
 export default async function PaginaDeUsuarios() {
@@ -27,87 +31,89 @@ export default async function PaginaDeUsuarios() {
   });
 
   return (
-    <>
-      <h1 className="text-2xl font-semibold">Usuários</h1>
-
-      <div className={`mt-6 overflow-x-auto ${cartao}`}>
-        <table className="w-full text-left text-sm">
-          <thead>
-            <tr className="border-b border-neutral-200 text-neutral-600">
-              <th scope="col" className="py-2 pr-4 font-medium">Nome</th>
-              <th scope="col" className="py-2 pr-4 font-medium">E-mail</th>
-              <th scope="col" className="py-2 pr-4 font-medium">Papel</th>
-              <th scope="col" className="py-2 pr-4 font-medium">Situação</th>
-              <th scope="col" className="py-2 font-medium">
-                <span className="sr-only">Ações</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-neutral-200">
-            {usuarios.map((u) => (
-              <tr key={u.id} className={u.situacao === "desativado" ? "text-neutral-500" : ""}>
-                <th scope="row" className="py-2 pr-4 font-normal">{u.nome}</th>
-                <td className="py-2 pr-4">{u.email}</td>
-                <td className="py-2 pr-4">{nomeDoPapel[u.papel]}</td>
-                <td className="py-2 pr-4">{nomeDaSituacao[u.situacao]}</td>
-                <td className="py-2">
-                  <div className="flex flex-wrap justify-end gap-2">
-                    {u.situacao === "convidado" && (
-                      <Formulario
-                        acao={acaoConvidar}
-                        enviar="Reenviar convite"
-                        descricaoDoBotao={`Reenviar convite para ${u.nome}`}
-                        classeDoBotao={botaoSecundario}
-                        className="flex items-center gap-2"
-                      >
-                        <input type="hidden" name="email" value={u.email} />
-                        <input type="hidden" name="nome" value={u.nome} />
-                        <input type="hidden" name="papel" value={u.papel} />
-                      </Formulario>
-                    )}
-                    {u.situacao !== "desativado" && u.id !== ator.id && (
-                      <Formulario
-                        acao={acaoDesativar}
-                        enviar="Desativar"
-                        descricaoDoBotao={`Desativar ${u.nome}`}
-                        classeDoBotao={botaoSecundario}
-                        className="flex items-center gap-2"
-                      >
-                        <input type="hidden" name="usuarioId" value={u.id} />
-                      </Formulario>
-                    )}
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      <section aria-labelledby="convidar" className={`mt-10 max-w-lg ${cartao}`}>
-        <h2 id="convidar" className="mb-4 text-lg font-semibold">
-          Convidar pessoa
-        </h2>
-        <Formulario acao={acaoConvidar} enviar="Enviar convite">
-          <Campo nome="nome" titulo="Nome" required autoComplete="off" />
-          <Campo nome="email" titulo="E-mail" type="email" required autoComplete="off" />
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="papel" className={rotulo}>
-              Papel
-            </label>
-            <select id="papel" name="papel" required defaultValue="" className={campo}>
-              <option value="" disabled>
-                Escolha…
-              </option>
-              {papel.enumValues.map((p) => (
-                <option key={p} value={p}>
-                  {nomeDoPapel[p]}
+    <div className="mx-auto max-w-6xl">
+      <CabecalhoDePagina titulo="Usuários">
+        <Janela abrir="Convidar pessoa" titulo="Convidar pessoa" classeDoBotao={botaoDeAcao}>
+          <Formulario acao={acaoConvidar} enviar="Enviar convite">
+            <Campo nome="nome" titulo="Nome" required autoComplete="off" />
+            <Campo
+              nome="username"
+              titulo="Username"
+              required
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="ex.: joao.silva"
+              dica="Também pode ser usado no lugar do e-mail para entrar."
+            />
+            <Campo nome="email" titulo="E-mail" type="email" required autoComplete="off" />
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="papel" className={rotulo}>
+                Papel
+              </label>
+              <select id="papel" name="papel" required defaultValue="" className={campo}>
+                <option value="" disabled>
+                  Escolha…
                 </option>
-              ))}
-            </select>
-          </div>
-        </Formulario>
-      </section>
-    </>
+                {papel.enumValues.filter((p) => p !== "externo").map((p) => (
+                  <option key={p} value={p}>
+                    {nomeDoPapel[p]}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </Formulario>
+        </Janela>
+      </CabecalhoDePagina>
+
+      <ul className={`mt-6 ${listaDeLinhas}`}>
+        {usuarios.map((u) => (
+          <li
+            key={u.id}
+            className="flex flex-col gap-x-4 gap-y-3 px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-5"
+          >
+            <div className="min-w-0">
+              <p className={`font-semibold ${u.situacao === "desativado" ? "text-apoio" : ""}`}>
+                {u.nome}
+              </p>
+              <p className="text-sm break-all text-apoio">
+                <span className="font-mono text-tinta">@{u.username}</span> · {u.email}
+              </p>
+              <p className="mt-2 flex flex-wrap gap-2">
+                <Selo>{nomeDoPapel[u.papel]}</Selo>
+                <Selo tom={situacao[u.situacao].tom}>{situacao[u.situacao].nome}</Selo>
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {u.situacao === "convidado" && (
+                <Formulario
+                  acao={acaoConvidar}
+                  enviar="Reenviar convite"
+                  descricaoDoBotao={`Reenviar convite para ${u.nome}`}
+                  classeDoBotao={botaoSecundario}
+                  className="flex flex-col items-start gap-2"
+                >
+                  <input type="hidden" name="email" value={u.email} />
+                  <input type="hidden" name="username" value={u.username} />
+                  <input type="hidden" name="nome" value={u.nome} />
+                  <input type="hidden" name="papel" value={u.papel} />
+                </Formulario>
+              )}
+              {u.situacao !== "desativado" && u.id !== ator.id && (
+                <Formulario
+                  acao={acaoDesativar}
+                  enviar="Desativar"
+                  descricaoDoBotao={`Desativar ${u.nome}`}
+                  classeDoBotao={botaoSecundario}
+                  confirmar={`${u.nome} não consegue mais entrar no Intervo.`}
+                  className="flex flex-col items-start gap-2"
+                >
+                  <input type="hidden" name="usuarioId" value={u.id} />
+                </Formulario>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

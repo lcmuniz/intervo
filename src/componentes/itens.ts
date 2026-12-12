@@ -12,3 +12,13 @@ export const nomeDoStatusDoItem: Record<StatusDoItem, string> = {
   em_revisao: "Em revisão",
   concluido: "Concluído",
 };
+
+/** Tom do selo de cada status de Item (ver Selo em status.tsx). */
+export const tomDoStatusDoItem = {
+  a_fazer: "neutro",
+  em_andamento: "andamento",
+  em_revisao: "info",
+  concluido: "sucesso",
+} as const;
+
+export const pontosPorExtenso = (pontos: number) => `${pontos} ${pontos === 1 ? "ponto" : "pontos"}`;

@@ -2,8 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { cancelarChamado } from "@/casos-de-uso/cancelamento";
+import { repassarChamado } from "@/casos-de-uso/chamado-externo";
 import { abrirChamado, editarChamado } from "@/casos-de-uso/chamados";
 import { comentar } from "@/casos-de-uso/comentarios";
+import { aceitarHomologacao, reprovarHomologacao } from "@/casos-de-uso/homologacao";
 import { reabrirChamado } from "@/casos-de-uso/reabertura";
 import { aceitarChamado, recusarChamado } from "@/casos-de-uso/triagem";
 import type { TipoDeChamado, TipoDeItem, Urgencia } from "@/db/esquema";
@@ -66,6 +69,46 @@ export async function acaoRecusarChamado(_: EstadoDaAcao, formulario: FormData) 
   return estado;
 }
 
+export async function acaoRepassarChamado(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  const estado = await executar(() =>
+    repassarChamado(contexto(), ator, texto(formulario, "chamadoId")),
+  );
+  revalidatePath("/", "layout");
+  return estado;
+}
+
+export async function acaoAceitarHomologacao(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  const estado = await executar(() =>
+    aceitarHomologacao(contexto(), ator, texto(formulario, "chamadoId")),
+  );
+  revalidatePath("/", "layout");
+  return estado;
+}
+
+export async function acaoReprovarHomologacao(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  const estado = await executar(() =>
+    reprovarHomologacao(contexto(), ator, texto(formulario, "chamadoId"), {
+      motivo: texto(formulario, "motivo"),
+    }),
+  );
+  revalidatePath("/", "layout");
+  return estado;
+}
+
+export async function acaoCancelarChamado(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  const estado = await executar(() =>
+    cancelarChamado(contexto(), ator, texto(formulario, "chamadoId"), {
+      motivo: texto(formulario, "motivo"),
+    }),
+  );
+  revalidatePath("/", "layout");
+  return estado;
+}
+
 export async function acaoComentar(_: EstadoDaAcao, formulario: FormData) {
   const ator = await exigirUsuario();
   const anexos = await arquivos(formulario, "anexos");
@@ -75,6 +118,7 @@ export async function acaoComentar(_: EstadoDaAcao, formulario: FormData) {
         texto: texto(formulario, "texto"),
         // caixa desmarcada não vem no formulário: o padrão é público
         interno: formulario.get("interno") === "sim",
+        paraOSolicitante: formulario.get("paraOSolicitante") === "sim",
         anexos,
       }),
     "Comentário publicado.",

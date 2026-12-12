@@ -1,11 +1,20 @@
 import type { Metadata } from "next";
+import { ehGestor } from "@/casos-de-uso/acesso";
 import Link from "next/link";
 import { listarBacklog } from "@/casos-de-uso/itens";
 import { listarSprints } from "@/casos-de-uso/sprints";
 import { nomeDaUrgencia } from "@/componentes/chamados";
-import { botaoPrimario, botaoSecundario, campo, cartao } from "@/componentes/estilos";
+import { botaoDeAcao, botaoSecundario, campo, link } from "@/componentes/estilos";
 import { Formulario } from "@/componentes/formulario";
-import { nomeDoStatusDoItem, nomeDoTipoDeItem } from "@/componentes/itens";
+import {
+  nomeDoStatusDoItem,
+  nomeDoTipoDeItem,
+  pontosPorExtenso,
+  tomDoStatusDoItem,
+} from "@/componentes/itens";
+import { listaDeLinhas } from "@/componentes/linha-de-chamado";
+import { CabecalhoDePagina, Vazio } from "@/componentes/pagina";
+import { Selo } from "@/componentes/status";
 import { contexto } from "@/servidor/contexto";
 import { carregarProjeto, ou404 } from "@/servidor/projeto";
 import { acaoMoverItem } from "../itens/acoes";
@@ -28,50 +37,53 @@ export default async function PaginaDoBacklog({ params }: { params: Promise<{ id
         (sprint) => sprint.situacao !== "encerrada",
       );
   const base = `/projetos/${projeto.id}`;
-  const podeOrdenar = usuario.papel === "administrador" && !projeto.arquivado;
+  const podeOrdenar = ehGestor(usuario.papel) && !projeto.arquivado;
 
   return (
-    <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-lg font-semibold">Backlog</h1>
+    <div className="mx-auto max-w-6xl">
+      <CabecalhoDePagina titulo="Backlog">
         {!projeto.arquivado && (
-          <Link href={`${base}/itens/novo`} className={botaoPrimario}>
+          <Link href={`${base}/itens/novo`} className={botaoDeAcao}>
             Novo Item
           </Link>
         )}
-      </div>
+      </CabecalhoDePagina>
 
       {itens.length === 0 ? (
-        <p className="mt-8 text-neutral-600">
-          O Backlog está vazio. Crie um Item aqui ou a partir de um Chamado Em análise.
-        </p>
+        <div className="mt-6">
+          <Vazio>O Backlog está vazio. Crie um Item aqui ou a partir de um Chamado Em análise.</Vazio>
+        </div>
       ) : (
-        <ol className={`mt-6 divide-y divide-neutral-200 p-0 ${cartao}`}>
+        <ol className={`mt-6 ${listaDeLinhas}`}>
           {itens.map((item, indice) => (
-            <li key={item.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
-              <span className="w-6 text-right text-sm text-neutral-500" aria-hidden="true">
+            <li key={item.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3 sm:px-5">
+              <span className="w-6 text-right text-sm font-semibold text-apoio tabular-nums" aria-hidden="true">
                 {indice + 1}
               </span>
-              <div className="min-w-0 flex-1">
-                <Link href={`${base}/itens/${item.id}`} className="font-medium underline">
+              <div className="min-w-48 flex-1">
+                <Link href={`${base}/itens/${item.id}`} className={link}>
                   {item.titulo}
                 </Link>
-                <p className="mt-0.5 text-sm text-neutral-600">
+                <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-apoio">
                   {/* Item devolvido por uma Sprint encerrada pode já ter sido começado */}
-                  {item.status !== "a_fazer" && `${nomeDoStatusDoItem[item.status]} · `}
-                  {nomeDoTipoDeItem[item.tipo]}
-                  {item.pontos !== null && ` · ${item.pontos} ${item.pontos === 1 ? "ponto" : "pontos"}`}
-                  {" · "}
-                  {item.responsavel ?? "Sem responsável"}
+                  {item.status !== "a_fazer" && (
+                    <Selo tom={tomDoStatusDoItem[item.status]}>{nomeDoStatusDoItem[item.status]}</Selo>
+                  )}
+                  <span className="tabular-nums">
+                    {nomeDoTipoDeItem[item.tipo]}
+                    {item.pontos !== null && `, ${pontosPorExtenso(item.pontos)}`},{" "}
+                    {item.responsavel ?? "sem responsável"}
+                  </span>
                 </p>
                 {item.chamado && (
-                  <p className="mt-0.5 text-sm">
+                  <p className="mt-1 text-sm">
                     Chamado:{" "}
-                    <Link href={`${base}/chamados/${item.chamado.id}`} className="underline">
+                    <Link href={`${base}/chamados/${item.chamado.id}`} className={link}>
+                      <span className="font-mono text-apoio tabular-nums">#{item.chamado.numero}</span>{" "}
                       {item.chamado.titulo}
                     </Link>{" "}
-                    <span className="text-neutral-600">
-                      (Urgência {nomeDaUrgencia[item.chamado.urgencia]})
+                    <span className="text-apoio">
+                      (urgência {nomeDaUrgencia[item.chamado.urgencia].toLowerCase()})
                     </span>
                   </p>
                 )}
@@ -82,7 +94,7 @@ export default async function PaginaDoBacklog({ params }: { params: Promise<{ id
                   enviar="Planejar"
                   descricaoDoBotao={`Planejar na Sprint escolhida: ${item.titulo}`}
                   classeDoBotao={botaoSecundario}
-                  className="flex items-center gap-1"
+                  className="flex items-center gap-2"
                 >
                   <input type="hidden" name="itemId" value={item.id} />
                   <select
@@ -90,7 +102,7 @@ export default async function PaginaDoBacklog({ params }: { params: Promise<{ id
                     required
                     defaultValue=""
                     aria-label={`Sprint para ${item.titulo}`}
-                    className={`${campo} w-auto py-1.5 text-sm`}
+                    className={`${campo} w-auto text-sm`}
                   >
                     <option value="" disabled>
                       Sprint…
@@ -104,7 +116,7 @@ export default async function PaginaDoBacklog({ params }: { params: Promise<{ id
                 </Formulario>
               )}
               {podeOrdenar && (
-                <div className="flex gap-1">
+                <div className="flex gap-2">
                   {movimentos.map(({ movimento, texto, descricao }) => (
                     <Formulario
                       key={movimento}
@@ -124,6 +136,6 @@ export default async function PaginaDoBacklog({ params }: { params: Promise<{ id
           ))}
         </ol>
       )}
-    </>
+    </div>
   );
 }

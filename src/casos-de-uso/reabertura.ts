@@ -1,13 +1,13 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { chamados, itens, sprints } from "@/db/esquema";
-import { exigirAdministrador, type Usuario } from "./acesso";
+import { exigirGestor, type Usuario } from "./acesso";
 import { exigirAcessoAoChamado } from "./chamados";
 import { type Contexto, ehId, ErroDeNegocio } from "./contexto";
 import { type DadosDoItem, inserirItem, validarItem } from "./itens";
 import { carregarStatus, comRecalculo } from "./status-do-chamado";
 
 /**
- * Reabertura, do Administrador. Um Chamado Recusado volta a Em análise. Um
+ * Reabertura, do Administrador ou do Gerente do Projeto. Um Chamado Recusado volta a Em análise. Um
  * Chamado Concluído só sai de Concluído se houver trabalho a fazer, porque o
  * status dele decorre dos Itens (ADR 0001): por isso exige um Item novo ou a
  * volta de um Item Concluído a A fazer, na mesma operação.
@@ -18,7 +18,7 @@ export async function reabrirChamado(
   chamadoId: string,
   trabalho: { itemId?: string; novoItem?: Omit<DadosDoItem, "chamadoId"> } = {},
 ) {
-  exigirAdministrador(ator);
+  exigirGestor(ator);
   const chamado = await exigirAcessoAoChamado(ctx, ator, chamadoId);
   if (chamado.projetoArquivado) throw new ErroDeNegocio("Este Projeto está arquivado.");
   // validado antes de abrir a transação; o vínculo com o Chamado é acrescentado depois, à parte da regra de Concluído

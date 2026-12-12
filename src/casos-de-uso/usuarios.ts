@@ -1,13 +1,21 @@
-import { and, asc, eq, gt } from "drizzle-orm";
+import { and, asc, eq, gt, ne } from "drizzle-orm";
 import { type Papel, sessoes, tokensDeSenha, usuarios } from "@/db/esquema";
 import { exigirAdministrador, type Usuario } from "./acesso";
 import { type Contexto, ehId, ErroDeNegocio, NaoEncontrado } from "./contexto";
-import { gerarHashDaSenha, gerarToken, hashDoToken, normalizarEmail } from "./segredos";
+import {
+  gerarHashDaSenha,
+  gerarToken,
+  hashDoToken,
+  normalizarEmail,
+  normalizarUsername,
+  usernameDoEmail,
+} from "./segredos";
 
 const HORA_MS = 60 * 60 * 1000;
 const VALIDADE_DO_CONVITE_MS = 7 * 24 * HORA_MS;
 const VALIDADE_DA_REDEFINICAO_MS = HORA_MS;
-const TAMANHO_MINIMO_DA_SENHA = 10;
+export const TAMANHO_MINIMO_DA_SENHA = 6;
+const PADRAO_DE_USERNAME = /^[a-z0-9._-]{2,50}$/;
 
 /** Troca qualquer link anterior do usuário por um novo e devolve o endereço para o e-mail. */
 async function gerarLinkDeSenha(ctx: Contexto, usuarioId: string, validadeMs: number) {
@@ -28,25 +36,40 @@ async function gerarLinkDeSenha(ctx: Contexto, usuarioId: string, validadeMs: nu
 export async function convidarUsuario(
   ctx: Contexto,
   ator: Usuario,
-  dados: { email: string; nome: string; papel: Papel },
+  dados: { email: string; username?: string; nome: string; papel: Papel },
 ) {
   exigirAdministrador(ator);
+  // Solicitante externo não é convidado: nasce do formulário público
+  if (dados.papel === "externo") throw new ErroDeNegocio("Escolha um papel.");
   const email = normalizarEmail(dados.email);
   const nome = dados.nome.trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     throw new ErroDeNegocio("Informe um e-mail válido.");
   }
   if (!nome) throw new ErroDeNegocio("Informe o nome.");
+  const username = normalizarUsername(dados.username?.trim() || usernameDoEmail(email));
+  if (!PADRAO_DE_USERNAME.test(username)) {
+    throw new ErroDeNegocio(
+      "Use apenas letras, números, ponto, hífen ou sublinhado no username (mínimo 2 caracteres).",
+    );
+  }
 
   let [usuario] = await ctx.db.select().from(usuarios).where(eq(usuarios.email, email));
   if (usuario?.senhaHash || usuario?.ativo === false) {
     throw new ErroDeNegocio("Já existe um usuário com este e-mail.");
   }
-  // convite pendente: o reenvio também corrige nome e papel
+  const [conflitoDeUsername] = await ctx.db
+    .select({ id: usuarios.id })
+    .from(usuarios)
+    .where(and(eq(usuarios.username, username), ne(usuarios.email, email)));
+  if (conflitoDeUsername) {
+    throw new ErroDeNegocio("Já existe um usuário com este username.");
+  }
+  // convite pendente (ou Solicitante externo que passa a ter conta): o envio também corrige nome, username e papel
   [usuario] = await ctx.db
     .insert(usuarios)
-    .values({ email, nome, papel: dados.papel })
-    .onConflictDoUpdate({ target: usuarios.email, set: { nome, papel: dados.papel } })
+    .values({ email, username, nome, papel: dados.papel })
+    .onConflictDoUpdate({ target: usuarios.email, set: { nome, username, papel: dados.papel } })
     .returning();
 
   const link = await gerarLinkDeSenha(ctx, usuario.id, VALIDADE_DO_CONVITE_MS);
@@ -70,10 +93,15 @@ export async function convidarUsuario(
  */
 // shortcut: sem limite de pedidos por e-mail ou por origem; adicionar antes de expor o sistema à internet.
 export async function pedirRedefinicaoDeSenha(ctx: Contexto, dados: { email: string }) {
+  const identificador = normalizarEmail(dados.email);
   const [usuario] = await ctx.db
     .select()
     .from(usuarios)
-    .where(eq(usuarios.email, normalizarEmail(dados.email)));
+    .where(
+      identificador.includes("@")
+        ? eq(usuarios.email, identificador)
+        : eq(usuarios.username, identificador),
+    );
   if (!usuario?.ativo || !usuario.senhaHash) return;
 
   const link = await gerarLinkDeSenha(ctx, usuario.id, VALIDADE_DA_REDEFINICAO_MS);
@@ -126,10 +154,16 @@ export type SituacaoDoUsuario = "ativo" | "convidado" | "desativado";
 
 export async function listarUsuarios(ctx: Contexto, ator: Usuario) {
   exigirAdministrador(ator);
-  const linhas = await ctx.db.select().from(usuarios).orderBy(asc(usuarios.nome));
+  // Solicitantes externos não são usuários do sistema: não entram, não aparecem aqui
+  const linhas = await ctx.db
+    .select()
+    .from(usuarios)
+    .where(ne(usuarios.papel, "externo"))
+    .orderBy(asc(usuarios.nome));
   return linhas.map((u) => ({
     id: u.id,
     email: u.email,
+    username: u.username,
     nome: u.nome,
     papel: u.papel,
     situacao: (!u.ativo

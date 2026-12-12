@@ -7,8 +7,8 @@ import {
   integer,
   pgEnum,
   pgTable,
-  serial,
   primaryKey,
+  serial,
   text,
   timestamp,
   uniqueIndex,
@@ -19,8 +19,11 @@ const instante = (nome: string) => timestamp(nome, { withTimezone: true });
 
 export const papel = pgEnum("papel", [
   "administrador",
+  "gerente",
   "desenvolvedor",
   "negocio",
+  // Solicitante externo: abre Chamados sem conta, pelo formulário público. Nunca tem senha nem sessão
+  "externo",
 ]);
 
 export type Papel = (typeof papel.enumValues)[number];
@@ -28,6 +31,7 @@ export type Papel = (typeof papel.enumValues)[number];
 export const usuarios = pgTable("usuarios", {
   id: uuid().primaryKey().defaultRandom(),
   email: text().notNull().unique(),
+  username: text().notNull().unique(),
   nome: text().notNull(),
   // nulo enquanto o convidado não definiu a senha
   senhaHash: text("senha_hash"),
@@ -58,6 +62,10 @@ export const projetos = pgTable("projetos", {
   id: uuid().primaryKey().defaultRandom(),
   nome: text().notNull(),
   descricao: text().notNull(),
+  /** Cadência padrão das Sprints deste Projeto, usada para sugerir datas ao criar a próxima. */
+  duracaoDaSprintEmSemanas: integer("duracao_da_sprint_em_semanas").notNull().default(2),
+  /** Dia da semana (0 = domingo … 6 = sábado) em que uma nova Sprint começa por padrão. */
+  diaDeInicioDaSprint: integer("dia_de_inicio_da_sprint").notNull().default(1),
   arquivadoEm: instante("arquivado_em"),
   criadoEm: instante("criado_em").notNull().defaultNow(),
 });
@@ -87,9 +95,12 @@ export type Urgencia = (typeof urgencia.enumValues)[number];
  * desenvolvimento e Concluído não são gravados: derivam dos Itens (ADR 0001).
  */
 export const situacaoDoChamado = pgEnum("situacao_do_chamado", [
+  // aberto por Solicitante externo: espera o Repasse da área de negócio antes de ir à Triagem
+  "recebido",
   "aberto",
   "em_analise",
   "recusado",
+  "cancelado",
 ]);
 
 export const chamados = pgTable(
@@ -99,6 +110,8 @@ export const chamados = pgTable(
     projetoId: uuid("projeto_id")
       .notNull()
       .references(() => projetos.id),
+    /** Numeração sequencial automática por Projeto, começando em 1 (#1, #2, …). */
+    numero: integer().notNull(),
     solicitanteId: uuid("solicitante_id")
       .notNull()
       .references(() => usuarios.id),
@@ -108,11 +121,26 @@ export const chamados = pgTable(
     urgencia: urgencia().notNull(),
     situacao: situacaoDoChamado().notNull().default("aberto"),
     abertoEm: instante("aberto_em").notNull(),
+    // quando e por quem a entrega foi aceita na Homologação; vazios enquanto houver trabalho por homologar
+    homologadoEm: instante("homologado_em"),
+    homologadoPorId: uuid("homologado_por_id").references(() => usuarios.id),
     // preenchidos só enquanto o Chamado está Recusado
     motivoDaRecusa: text("motivo_da_recusa"),
     duplicadoDeId: uuid("duplicado_de_id").references((): AnyPgColumn => chamados.id),
+    // preenchidos só enquanto o Chamado está Cancelado pela área de negócio
+    canceladoEm: instante("cancelado_em"),
+    canceladoPorId: uuid("cancelado_por_id").references(() => usuarios.id),
+    motivoDoCancelamento: text("motivo_do_cancelamento"),
+    /**
+     * Só nos Chamados de Solicitante externo: o código do link de acompanhamento.
+     * Guardado em claro, e não como hash, porque cada e-mail ao Solicitante reenvia o link.
+     */
+    codigoDeAcompanhamento: text("codigo_de_acompanhamento").unique(),
   },
-  (t) => [index("chamados_projeto_aberto_em").on(t.projetoId, t.abertoEm)],
+  (t) => [
+    index("chamados_projeto_aberto_em").on(t.projetoId, t.abertoEm),
+    uniqueIndex("chamados_projeto_numero").on(t.projetoId, t.numero),
+  ],
 );
 
 export const situacaoDaSprint = pgEnum("situacao_da_sprint", ["planejada", "ativa", "encerrada"]);
@@ -126,6 +154,8 @@ export const sprints = pgTable(
     projetoId: uuid("projeto_id")
       .notNull()
       .references(() => projetos.id),
+    /** Numeração sequencial automática por Projeto, começando em 1 (Sprint #1, Sprint #2, …). */
+    numero: integer().notNull(),
     nome: text().notNull(),
     inicio: date({ mode: "string" }).notNull(),
     fim: date({ mode: "string" }).notNull(),
@@ -134,6 +164,7 @@ export const sprints = pgTable(
   },
   (t) => [
     index("sprints_projeto").on(t.projetoId),
+    uniqueIndex("sprints_projeto_numero").on(t.projetoId, t.numero),
     // no máximo uma Sprint ativa por Projeto, garantido pelo banco
     uniqueIndex("sprints_uma_ativa_por_projeto")
       .on(t.projetoId)
@@ -229,6 +260,8 @@ export const comentarios = pgTable(
     texto: text().notNull(),
     /** Comentário interno: só o Time vê. */
     interno: boolean().notNull().default(false),
+    /** Dirigido ao Solicitante externo: ele vê no link de acompanhamento e recebe por e-mail. */
+    paraOSolicitante: boolean("para_o_solicitante").notNull().default(false),
     criadoEm: instante("criado_em").notNull(),
   },
   (t) => [index("comentarios_chamado_sequencia").on(t.chamadoId, t.sequencia)],
@@ -257,4 +290,60 @@ export const anexos = pgTable(
     criadoEm: instante("criado_em").notNull(),
   },
   (t) => [index("anexos_chamado").on(t.chamadoId), index("anexos_comentario").on(t.comentarioId)],
+);
+
+/** Anexos do Chamado que o Time escolheu levar para um Item. O arquivo não é copiado: o Item aponta para ele. */
+export const anexosDoItem = pgTable(
+  "anexos_do_item",
+  {
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => itens.id),
+    anexoId: uuid("anexo_id")
+      .notNull()
+      .references(() => anexos.id),
+  },
+  (t) => [primaryKey({ columns: [t.itemId, t.anexoId] })],
+);
+
+export const tipoDeNotificacao = pgEnum("tipo_de_notificacao", [
+  "chamado_aberto",
+  "status_alterado",
+  "comentario_publico",
+  "comentario_interno",
+  "item_atribuido",
+]);
+export type TipoDeNotificacao = (typeof tipoDeNotificacao.enumValues)[number];
+
+/** Central de notificações dentro do sistema: lidas e não lidas por usuário. */
+export const notificacoes = pgTable(
+  "notificacoes",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    // ordem de gravação: desempata notificações gravadas no mesmo instante
+    sequencia: serial().notNull(),
+    usuarioId: uuid("usuario_id")
+      .notNull()
+      .references(() => usuarios.id),
+    projetoId: uuid("projeto_id")
+      .notNull()
+      .references(() => projetos.id),
+    chamadoId: uuid("chamado_id").references(() => chamados.id),
+    itemId: uuid("item_id").references(() => itens.id),
+    autorId: uuid("autor_id")
+      .notNull()
+      .references(() => usuarios.id),
+    tipo: tipoDeNotificacao().notNull(),
+    titulo: text().notNull(),
+    detalhe: text(),
+    link: text().notNull(),
+    lidaEm: instante("lida_em"),
+    criadoEm: instante("criado_em").notNull(),
+  },
+  (t) => [
+    index("notificacoes_usuario_criado_em").on(t.usuarioId, t.criadoEm),
+    index("notificacoes_usuario_nao_lidas")
+      .on(t.usuarioId)
+      .where(sql`${t.lidaEm} IS NULL`),
+  ],
 );

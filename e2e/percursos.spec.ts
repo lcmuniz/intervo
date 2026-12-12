@@ -31,24 +31,28 @@ test("percurso do negócio: abrir um Chamado e acompanhá-lo até Concluído", a
   await admin.getByRole("button", { name: "Comentar" }).click();
   await expect(admin.getByText("Interno: só o Time vê")).toBeVisible();
   await criarItemNoChamado(admin, "Corrigir gerador de PDF");
-  await criarSprint(admin, "Sprint do negócio", "2027-01-04", "2027-01-15");
-  await planejar(admin, "Corrigir gerador de PDF", "Sprint do negócio");
+  await criarSprint(admin, "2027-01-04", "2027-01-15");
+  await planejar(admin, "Corrigir gerador de PDF", "Sprint #1");
 
   await nina.reload();
   await esperarStatus(nina, "Planejado");
   await expect(nina.getByRole("article")).toContainText("Previsão15/01/2027");
 
   await irParaAba(admin, "Sprints");
-  await admin.getByRole("button", { name: "Iniciar Sprint do negócio" }).click();
-  await expect(admin.getByRole("button", { name: "Encerrar Sprint do negócio" })).toBeVisible();
+  await admin.getByRole("button", { name: "Iniciar Sprint #1" }).click();
+  await expect(admin.getByRole("button", { name: "Encerrar Sprint #1" })).toBeVisible();
   await moverNoQuadro(admin, "Corrigir gerador de PDF", "Concluído");
 
   await nina.reload();
+  // o trabalho do Time terminou: quem encerra o Chamado é a Solicitante, ao aceitar a entrega
+  await esperarStatus(nina, "Em homologação");
+  await nina.getByRole("button", { name: "Aceitar entrega" }).click();
   await esperarStatus(nina, "Concluído");
   const linhaDoTempo = nina.getByRole("region", { name: "Linha do tempo" });
   await expect(linhaDoTempo).toContainText("Chamado aberto");
   await expect(linhaDoTempo).toContainText("De Aberto para Em análise");
-  await expect(linhaDoTempo).toContainText("De Planejado para Concluído");
+  await expect(linhaDoTempo).toContainText("De Planejado para Em homologação");
+  await expect(linhaDoTempo).toContainText("De Em homologação para Concluído");
 
   // o que o negócio não vê: a conversa interna do Time e o Quadro
   await expect(nina.getByText("Suspeita de dívida técnica")).toHaveCount(0);
@@ -79,25 +83,27 @@ test("percurso do Time: Triagem, Itens, Sprint, Quadro e encerramento", async ({
   await criarItemNoChamado(davi, "Consulta de arrecadação");
   await criarItemNoChamado(davi, "Tela do relatório");
 
-  await criarSprint(davi, "Sprint do Time", "2027-02-01", "2027-02-12");
-  await planejar(davi, "Consulta de arrecadação", "Sprint do Time");
-  await planejar(davi, "Tela do relatório", "Sprint do Time");
+  await criarSprint(davi, "2027-02-01", "2027-02-12");
+  await planejar(davi, "Consulta de arrecadação", "Sprint #1");
+  await planejar(davi, "Tela do relatório", "Sprint #1");
   await irParaAba(davi, "Sprints");
-  await davi.getByRole("button", { name: "Iniciar Sprint do Time" }).click();
-  await expect(davi.getByRole("button", { name: "Encerrar Sprint do Time" })).toBeVisible();
+  await davi.getByRole("button", { name: "Iniciar Sprint #1" }).click();
+  await expect(davi.getByRole("button", { name: "Encerrar Sprint #1" })).toBeVisible();
 
   await moverNoQuadro(davi, "Consulta de arrecadação", "Em andamento");
   await moverNoQuadro(davi, "Consulta de arrecadação", "Concluído");
   await moverNoQuadro(davi, "Tela do relatório", "Concluído");
 
   await irParaAba(davi, "Sprints");
-  await davi.getByRole("button", { name: "Encerrar Sprint do Time" }).click();
-  const sprint = davi.getByRole("region", { name: /Sprint do Time/ });
+  await davi.getByRole("button", { name: "Encerrar Sprint #1" }).click();
+  await davi.getByRole("button", { name: "Confirmar: Encerrar Sprint #1" }).click();
+  const sprint = davi.getByRole("region", { name: /Sprint #1/ });
   await expect(sprint).toContainText("Encerrada");
   await expect(sprint).toContainText("Consulta de arrecadação");
   await expect(sprint).toContainText("Tela do relatório");
 
-  // o Chamado acompanhou sozinho
+  // o Chamado acompanhou sozinho, até esperar o aceite do negócio
   await davi.goto(chamado);
-  await esperarStatus(davi, "Concluído");
+  await esperarStatus(davi, "Em homologação");
+  await expect(davi.getByRole("button", { name: "Aceitar entrega" })).toHaveCount(0);
 });

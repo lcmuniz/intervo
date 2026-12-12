@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, ne, notInArray } from "drizzle-orm";
+import { and, asc, eq, isNull, notInArray } from "drizzle-orm";
 import { projetos, usuarios, vinculos } from "@/db/esquema";
 import { exigirAdministrador, type Usuario } from "./acesso";
 import {
@@ -100,7 +100,7 @@ export async function listarVinculaveis(ctx: Contexto, ator: Usuario, projetoId:
     .from(usuarios)
     .where(
       and(
-        ne(usuarios.papel, "administrador"),
+        notInArray(usuarios.papel, ["administrador", "externo"]),
         eq(usuarios.ativo, true),
         notInArray(
           usuarios.id,
@@ -135,6 +135,7 @@ export async function vincularUsuario(ctx: Contexto, ator: Usuario, vinculo: Vin
   if (usuario.papel === "administrador") {
     throw new ErroDeNegocio("Administradores já têm acesso a todos os Projetos.");
   }
+  if (usuario.papel === "externo") throw new NaoEncontrado("Usuário");
   await ctx.db.insert(vinculos).values(vinculo).onConflictDoNothing();
 }
 

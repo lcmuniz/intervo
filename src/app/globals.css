@@ -1,5 +1,102 @@
 @import "tailwindcss";
 
-body {
-  font-family: system-ui, sans-serif;
+/* Tokens do design system: design-system/intervo/MASTER.md, com os ajustes de PLANO.md. */
+@theme {
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+
+  --color-tinta: #134e4a;
+  --color-apoio: #475569;
+  --color-fundo: #f0fdfa;
+  --color-papel: #ffffff;
+  --color-suave: #e8f1f4;
+  --color-linha: #c7e7e1;
+  /* contorno de campo: 3,6:1 sobre branco (WCAG 1.4.11) */
+  --color-contorno: #5b918a;
+  --color-selecao: #99f6e4;
+  --color-teal: #0d9488;
+  --color-teal-escuro: #0f766e;
+  --color-acao: #c2410c;
+  --color-acao-escura: #9a3412;
+  /* espera uma decisão do negócio: a cor de ação, em fundo claro */
+  --color-acao-fundo: #ffedd5;
+  --color-erro: #b91c1c;
+  --color-erro-fundo: #fee2e2;
+  --color-sucesso: #166534;
+  --color-sucesso-fundo: #dcfce7;
+  --color-aviso: #92400e;
+  --color-aviso-fundo: #fef3c7;
+  --color-info: #1d4ed8;
+  --color-info-fundo: #dbeafe;
+  --color-andamento-fundo: #ccfbf1;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+
+  /* O que o navegador desenha sozinho também segue a paleta. */
+  ::selection {
+    background: var(--color-selecao);
+    color: var(--color-tinta);
+  }
+  input,
+  textarea {
+    caret-color: var(--color-teal-escuro);
+  }
+
+  /* Foco visível e igual em tudo que recebe teclado. */
+  :focus-visible {
+    outline: 2px solid var(--color-teal-escuro);
+    outline-offset: 2px;
+  }
+
+  /* sem a espera do toque duplo para ampliar */
+  a,
+  button,
+  select,
+  summary,
+  input,
+  textarea,
+  label {
+    touch-action: manipulation;
+  }
+
+  a,
+  button,
+  select,
+  summary,
+  label:has(input[type="radio"]),
+  label:has(input[type="checkbox"]),
+  input[type="file"] {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: progress;
+  }
+
+  input[type="radio"],
+  input[type="checkbox"] {
+    accent-color: var(--color-teal-escuro);
+    width: 1.125rem;
+    height: 1.125rem;
+  }
+
+  progress {
+    appearance: none;
+    border: 0;
+    border-radius: 9999px;
+    background: var(--color-suave);
+    overflow: hidden;
+  }
+  progress::-webkit-progress-bar {
+    background: var(--color-suave);
+  }
+  progress::-webkit-progress-value {
+    background: var(--color-teal);
+  }
+  progress::-moz-progress-bar {
+    background: var(--color-teal);
+  }
 }

@@ -6,14 +6,24 @@ import { listarChamados, obterChamado } from "./chamados";
 import { AcessoNegado } from "./contexto";
 import { cancelarItem, criarItem, editarItem, listarBacklog, moverItemNoBacklog, obterItem } from "./itens";
 import { arquivarProjeto } from "./projetos";
-import { criarSprint, iniciarSprint, listarSprints, moverItemParaSprint } from "./sprints";
+import {
+  configurarSprints,
+  criarSprint,
+  editarDatasDaSprint,
+  encerrarSprint,
+  iniciarSprint,
+  listarSprints,
+  moverItemParaSprint,
+  obterConfiguracaoDeSprints,
+  sugerirProximaSprint,
+} from "./sprints";
 
-const { ctx, enviados } = contextoDeTeste();
-const { administrador, desenvolvedor, usuarioDeNegocio } = atores(ctx, enviados);
+const { ctx, enviados, avancarDias } = contextoDeTeste();
+const { administrador, gerente, desenvolvedor, usuarioDeNegocio } = atores(ctx, enviados);
 const { projetoCom, chamadoAceito, item } = cenario(ctx, administrador);
 
-const primeira = { nome: "Sprint 1", inicio: "2026-02-02", fim: "2026-02-13" };
-const segunda = { nome: "Sprint 2", inicio: "2026-02-16", fim: "2026-02-27" };
+const primeira = { inicio: "2026-02-02", fim: "2026-02-13" };
+const segunda = { inicio: "2026-02-16", fim: "2026-02-27" };
 const titulos = (itens: { titulo: string }[]) => itens.map((i) => i.titulo);
 
 /** Só as mudanças de status da Linha do tempo, como "de>para". */
@@ -22,7 +32,7 @@ const mudancas = async (ator: Parameters<typeof obterChamado>[1], chamadoId: str
     .filter((evento) => evento.tipo === "status" && evento.statusAnterior)
     .map((evento) => `${evento.statusAnterior}>${evento.statusNovo}`);
 
-test("o Time cria uma Sprint planejada, com nome e datas", async () => {
+test("o Time cria uma Sprint planejada, numerada automaticamente a partir de #1", async () => {
   const davi = await desenvolvedor("Davi");
   const projeto = await projetoCom("Portal", davi);
 
@@ -31,7 +41,8 @@ test("o Time cria uma Sprint planejada, com nome e datas", async () => {
   expect(await listarSprints(ctx, davi, projeto.id)).toEqual([
     {
       id: expect.any(String),
-      nome: "Sprint 1",
+      numero: 1,
+      nome: "Sprint #1",
       inicio: "2026-02-02",
       fim: "2026-02-13",
       situacao: "planejada",
@@ -41,7 +52,6 @@ test("o Time cria uma Sprint planejada, com nome e datas", async () => {
 });
 
 test.each([
-  [{ nome: " " }, "Informe o nome da Sprint."],
   [{ fim: "2026-02-01" }, "O fim da Sprint não pode ser antes do início."],
   [{ inicio: "02/02/2026" }, "Informe datas válidas de início e fim."],
   [{ fim: "2026-02-30" }, "Informe datas válidas de início e fim."],
@@ -77,7 +87,7 @@ test("o Time move Itens do Backlog para a Sprint e de volta", async () => {
 
   expect(titulos(await listarBacklog(ctx, davi, projeto.id))).toEqual(["B"]);
   expect(titulos((await listarSprints(ctx, davi, projeto.id))[0].itens)).toEqual(["A"]);
-  expect((await obterItem(ctx, davi, a)).sprint).toEqual({ id: sprint.id, nome: "Sprint 1" });
+  expect((await obterItem(ctx, davi, a)).sprint).toEqual({ id: sprint.id, nome: "Sprint #1" });
 
   await moverItemParaSprint(ctx, davi, a, null);
 
@@ -106,8 +116,8 @@ test("iniciar torna a Sprint ativa, e só há uma ativa por Projeto", async () =
   expect(
     (await listarSprints(ctx, admin, portal.id)).map((s) => [s.nome, s.situacao]),
   ).toEqual([
-    ["Sprint 1", "ativa"],
-    ["Sprint 2", "planejada"],
+    ["Sprint #1", "ativa"],
+    ["Sprint #2", "planejada"],
   ]);
 });
 
@@ -223,7 +233,7 @@ test("o Chamado mostra ao negócio a Sprint de cada Item vinculado", async () =>
   await moverItemParaSprint(ctx, admin, a, sprint.id);
 
   expect((await obterChamado(ctx, nina, chamadoId)).itens).toEqual([
-    expect.objectContaining({ titulo: "Na Sprint", sprint: "Sprint 1" }),
+    expect.objectContaining({ titulo: "Na Sprint", sprint: "Sprint #1" }),
     expect.objectContaining({ titulo: "No Backlog", sprint: null }),
   ]);
 });
@@ -357,4 +367,97 @@ test("o filtro por status encontra Chamados pelo status calculado", async () => 
   expect(await comStatus("planejado")).toEqual(["Planejado"]);
   expect(await comStatus("em_analise")).toEqual(["Só aceito"]);
   expect(await comStatus("concluido")).toEqual([]);
+});
+
+test("cada Projeto numera suas Sprints a partir de #1 independentemente", async () => {
+  const admin = await administrador();
+  const portal = await projetoCom("Portal");
+  const folha = await projetoCom("Folha");
+
+  const p1 = await criarSprint(ctx, admin, { projetoId: portal.id, ...primeira });
+  const p2 = await criarSprint(ctx, admin, { projetoId: portal.id, ...segunda });
+  const f1 = await criarSprint(ctx, admin, { projetoId: folha.id, ...primeira });
+
+  expect([p1.nome, p2.nome, f1.nome]).toEqual(["Sprint #1", "Sprint #2", "Sprint #1"]);
+});
+
+test("cadência configurável sugere início na próxima data da semana configurada e término pelas semanas", async () => {
+  avancarDias(4); // de segunda 2026-01-05 para sexta 2026-01-09
+  const admin = await administrador();
+  const gil = await gerente("Gil");
+  const davi = await desenvolvedor("Davi");
+  const nina = await usuarioDeNegocio("Nina");
+  const projeto = await projetoCom("ITCD", gil, davi, nina);
+
+  // padrão: 2 semanas, início na segunda-feira (1)
+  expect(await obterConfiguracaoDeSprints(ctx, davi, projeto.id)).toEqual({
+    duracaoEmSemanas: 2,
+    diaDeInicio: 1,
+  });
+  expect(await sugerirProximaSprint(ctx, davi, projeto.id)).toMatchObject({
+    numero: 1,
+    nome: "Sprint #1",
+    inicio: "2026-01-12", // próxima segunda
+    fim: "2026-01-23", // sexta da 2ª semana
+  });
+
+  // só Administrador e Gerente alteram a cadência
+  await expect(
+    configurarSprints(ctx, davi, projeto.id, { duracaoEmSemanas: 3, diaDeInicio: 3 }),
+  ).rejects.toThrow(AcessoNegado);
+  await expect(
+    configurarSprints(ctx, nina, projeto.id, { duracaoEmSemanas: 3, diaDeInicio: 3 }),
+  ).rejects.toThrow(AcessoNegado);
+  await configurarSprints(ctx, gil, projeto.id, { duracaoEmSemanas: 1, diaDeInicio: 1 });
+  expect(await sugerirProximaSprint(ctx, admin, projeto.id)).toMatchObject({
+    inicio: "2026-01-12",
+    fim: "2026-01-16",
+  });
+});
+
+test("ao alterar o fim da Sprint atual para quinta, a próxima pula a sexta e começa na segunda configurada", async () => {
+  const admin = await administrador();
+  const davi = await desenvolvedor("Davi");
+  const nina = await usuarioDeNegocio("Nina");
+  const projeto = await projetoCom("ITCD", davi, nina);
+  const chamadoId = await chamadoAceito(nina, projeto.id);
+  const a = await item(projeto.id, "Ajuste", chamadoId);
+
+  // Sprint #1: segunda 2026-11-30 a sexta 2026-12-11 (padrão: 2 semanas, segundas)
+  const s1 = await criarSprint(ctx, davi, {
+    projetoId: projeto.id,
+    inicio: "2026-11-30",
+    fim: "2026-12-11",
+  });
+  await moverItemParaSprint(ctx, davi, a, s1.id);
+  await iniciarSprint(ctx, davi, s1.id);
+
+  // Usuário altera o fim da Sprint #1 para quinta-feira (2026-12-10)
+  await editarDatasDaSprint(ctx, davi, s1.id, { inicio: "2026-11-30", fim: "2026-12-10" });
+
+  // A Previsão do Chamado acompanha o novo fim
+  expect((await obterChamado(ctx, nina, chamadoId)).previsao).toBe("2026-12-10");
+
+  // Próxima Sprint (#2): pula a sexta (11/12) e começa na segunda (14/12), terminando em 25/12
+  expect(await sugerirProximaSprint(ctx, davi, projeto.id)).toMatchObject({
+    numero: 2,
+    nome: "Sprint #2",
+    inicio: "2026-12-14",
+    fim: "2026-12-25",
+  });
+
+  // Se o usuário mudar a cadência para começar às quartas (3) com 3 semanas
+  await configurarSprints(ctx, admin, projeto.id, { duracaoEmSemanas: 3, diaDeInicio: 3 });
+  expect(await sugerirProximaSprint(ctx, davi, projeto.id)).toMatchObject({
+    numero: 2,
+    nome: "Sprint #2",
+    inicio: "2026-12-16", // próxima quarta após quinta 10/12
+    fim: "2027-01-05", // terça da 3ª semana
+  });
+
+  // Sprint encerrada não aceita alteração de datas
+  await encerrarSprint(ctx, davi, s1.id);
+  await expect(
+    editarDatasDaSprint(ctx, davi, s1.id, { inicio: "2026-11-30", fim: "2026-12-12" }),
+  ).rejects.toThrow("Uma Sprint encerrada não pode ter as datas alteradas.");
 });

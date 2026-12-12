@@ -1,6 +1,8 @@
-import { and, asc, desc, eq, exists, gt, isNull, lt, max, min, or } from "drizzle-orm";
+import { and, asc, desc, eq, exists, gt, inArray, isNull, lt, max, min, or } from "drizzle-orm";
 import type { Conexao } from "@/db";
 import {
+  anexos,
+  anexosDoItem,
   chamados,
   itens,
   projetos,
@@ -10,10 +12,12 @@ import {
   usuarios,
   vinculos,
 } from "@/db/esquema";
-import { ehDoTime, exigirAdministrador, type Usuario } from "./acesso";
+import { ehDoTime, exigirGestor, type Usuario } from "./acesso";
+import { listarAnexosDoItem, listarTodosOsAnexosDoChamado } from "./anexos-armazenados";
 import { TAMANHO_MAXIMO_DA_DESCRICAO, TAMANHO_MAXIMO_DO_TITULO } from "./chamados";
 import { AcessoNegado, type Contexto, ehId, ErroDeNegocio, NaoEncontrado } from "./contexto";
 import { registrarVinculoComItem } from "./linha-do-tempo";
+import { notificarItemAtribuido } from "./notificacoes";
 import { exigirAcessoAoProjeto } from "./projetos";
 import { carregarStatus, comRecalculo } from "./status-do-chamado";
 
@@ -180,16 +184,72 @@ async function recusarSeConcluido(conexao: Conexao, chamadoId: string) {
 export async function criarItem(
   ctx: Contexto,
   ator: Usuario,
-  dados: DadosDoItem & { projetoId: string },
+  /** `anexoIds`: anexos do Chamado de origem que o Item leva junto. */
+  dados: DadosDoItem & { projetoId: string; anexoIds?: string[] },
 ) {
   await exigirTimeEmProjetoAtivo(ctx, ator, dados.projetoId);
   const valores = await validarItem(ctx, dados.projetoId, dados);
+  const anexoIds = await validarAnexosDaOrigem(ctx, valores.chamadoId, dados.anexoIds ?? []);
 
-  return comRecalculo(ctx, ator, [valores.chamadoId], async (tx) => {
+  const criado = await comRecalculo(ctx, ator, [valores.chamadoId], async (tx) => {
     // de novo, agora com o Chamado travado: o último Item dele pode ter sido concluído neste instante
     if (valores.chamadoId) await recusarSeConcluido(tx, valores.chamadoId);
-    return inserirItem(tx, ctx, ator, dados.projetoId, valores);
+    const item = await inserirItem(tx, ctx, ator, dados.projetoId, valores);
+    if (anexoIds.length) {
+      await tx.insert(anexosDoItem).values(anexoIds.map((anexoId) => ({ itemId: item.id, anexoId })));
+    }
+    return item;
   });
+  if (valores.responsavelId) {
+    await notificarItemAtribuido(ctx, {
+      projetoId: dados.projetoId,
+      itemId: criado.id,
+      chamadoId: valores.chamadoId,
+      titulo: valores.titulo,
+      responsavelId: valores.responsavelId,
+      autorId: ator.id,
+      autor: ator.nome,
+    });
+  }
+  return criado;
+}
+
+/** Tipo de Item que corresponde ao tipo do Chamado, para quem copia o Chamado no Item. */
+const tipoDoItemPeloChamado = { problema: "defeito", funcionalidade: "historia" } as const;
+
+/** O que um Item novo pode copiar do Chamado de origem: texto, tipo e anexos (inclusive de comentários). */
+export async function origemDoNovoItem(ctx: Contexto, ator: Usuario, projetoId: string, chamadoId: string) {
+  await exigirTimeNoProjeto(ctx, ator, projetoId);
+  const [chamado] = ehId(chamadoId)
+    ? await ctx.db
+        .select({ titulo: chamados.titulo, descricao: chamados.descricao, tipo: chamados.tipo })
+        .from(chamados)
+        .where(and(eq(chamados.id, chamadoId), eq(chamados.projetoId, projetoId)))
+    : [];
+  if (!chamado) throw new NaoEncontrado("Chamado");
+  return {
+    titulo: chamado.titulo,
+    descricao: chamado.descricao,
+    tipo: tipoDoItemPeloChamado[chamado.tipo] satisfies TipoDeItem,
+    anexos: await listarTodosOsAnexosDoChamado(ctx.db, chamadoId),
+  };
+}
+
+/** Só anexos do próprio Chamado de origem vão para o Item. */
+async function validarAnexosDaOrigem(ctx: Contexto, chamadoId: string | null, anexoIds: string[]) {
+  const ids = [...new Set(anexoIds)];
+  if (!ids.length) return [];
+  if (!chamadoId) throw new ErroDeNegocio("Para levar anexos, escolha o Chamado de origem.");
+  const encontrados = ids.every(ehId)
+    ? await ctx.db
+        .select({ id: anexos.id })
+        .from(anexos)
+        .where(and(inArray(anexos.id, ids), eq(anexos.chamadoId, chamadoId)))
+    : [];
+  if (encontrados.length !== ids.length) {
+    throw new ErroDeNegocio("Os anexos escolhidos não são do Chamado de origem.");
+  }
+  return ids;
 }
 
 /** Grava um Item já validado no fim do Backlog e registra o vínculo com o Chamado, se houver. Chame dentro de uma transação. */
@@ -257,6 +317,17 @@ export async function editarItem(ctx: Contexto, ator: Usuario, itemId: string, d
       });
     }
   });
+  if (valores.responsavelId && valores.responsavelId !== item.responsavelId) {
+    await notificarItemAtribuido(ctx, {
+      projetoId: item.projetoId,
+      itemId,
+      chamadoId: valores.chamadoId,
+      titulo: valores.titulo,
+      responsavelId: valores.responsavelId,
+      autorId: ator.id,
+      autor: ator.nome,
+    });
+  }
 }
 
 /** O Item sai do Backlog e não muda mais. Nada é apagado: o Chamado continua a mostrá-lo como cancelado. */
@@ -279,7 +350,12 @@ export async function obterItem(ctx: Contexto, ator: Usuario, itemId: string) {
   const item = await exigirAcessoAoItem(ctx, ator, itemId);
   const [chamado] = item.chamadoId
     ? await ctx.db
-        .select({ id: chamados.id, titulo: chamados.titulo, urgencia: chamados.urgencia })
+        .select({
+          id: chamados.id,
+          numero: chamados.numero,
+          titulo: chamados.titulo,
+          urgencia: chamados.urgencia,
+        })
         .from(chamados)
         .where(eq(chamados.id, item.chamadoId))
     : [];
@@ -307,6 +383,7 @@ export async function obterItem(ctx: Contexto, ator: Usuario, itemId: string) {
     sprint: sprint ?? null,
     responsavel: responsavel ?? null,
     cancelado: item.canceladoEm !== null,
+    anexos: await listarAnexosDoItem(ctx.db, item.id),
   };
 }
 
@@ -326,6 +403,7 @@ export async function listarBacklog(ctx: Contexto, ator: Usuario, projetoId: str
       pontos: itens.pontos,
       responsavel: usuarios.nome,
       chamadoId: chamados.id,
+      chamadoNumero: chamados.numero,
       chamadoTitulo: chamados.titulo,
       chamadoUrgencia: chamados.urgencia,
     })
@@ -334,11 +412,11 @@ export async function listarBacklog(ctx: Contexto, ator: Usuario, projetoId: str
     .leftJoin(chamados, eq(chamados.id, itens.chamadoId))
     .where(noBacklogDo(projetoId))
     .orderBy(asc(itens.ordem), asc(itens.criadoEm));
-  return linhas.map(({ chamadoId, chamadoTitulo, chamadoUrgencia, ...item }) => ({
+  return linhas.map(({ chamadoId, chamadoNumero, chamadoTitulo, chamadoUrgencia, ...item }) => ({
     ...item,
     chamado:
-      chamadoId && chamadoTitulo && chamadoUrgencia
-        ? { id: chamadoId, titulo: chamadoTitulo, urgencia: chamadoUrgencia }
+      chamadoId && chamadoTitulo && chamadoUrgencia && chamadoNumero !== null
+        ? { id: chamadoId, numero: chamadoNumero, titulo: chamadoTitulo, urgencia: chamadoUrgencia }
         : null,
   }));
 }
@@ -350,7 +428,7 @@ export async function moverItemNoBacklog(
   itemId: string,
   movimento: Movimento,
 ) {
-  exigirAdministrador(ator);
+  exigirGestor(ator);
   if (!movimentos.includes(movimento)) throw new ErroDeNegocio("Movimento inválido.");
   const { projetoId } = await exigirAcessoAoItem(ctx, ator, itemId);
   await exigirTimeEmProjetoAtivo(ctx, ator, projetoId);

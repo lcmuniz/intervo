@@ -10,7 +10,7 @@ const COOKIE_DA_SESSAO = "intervo_sessao";
 export async function iniciarSessao(sessao: { token: string; expiraEm: Date }) {
   (await cookies()).set(COOKIE_DA_SESSAO, sessao.token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: process.env.NODE_ENV === "production" && (process.env.APP_URL?.startsWith("https://") ?? false),
     sameSite: "lax",
     path: "/",
     expires: sessao.expiraEm,

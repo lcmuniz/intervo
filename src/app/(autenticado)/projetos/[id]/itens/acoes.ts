@@ -32,7 +32,11 @@ export async function acaoCriarItem(_: EstadoDaAcao, formulario: FormData) {
   const ator = await exigirUsuario();
   const projetoId = texto(formulario, "projetoId");
   const estado = await executar(() =>
-    criarItem(contexto(), ator, { projetoId, ...dadosDo(formulario) }),
+    criarItem(contexto(), ator, {
+      projetoId,
+      ...dadosDo(formulario),
+      anexoIds: formulario.getAll("anexoIds").map(String),
+    }),
   );
   if (estado.erro) return estado;
   revalidatePath("/", "layout");

@@ -40,7 +40,7 @@ export async function abrirChamado(pagina: Page, titulo: string) {
 
 /** O cartão do Chamado mostra o status com este nome. */
 export const esperarStatus = (pagina: Page, status: string) =>
-  expect(pagina.getByRole("article")).toContainText(`Status${status}`);
+  expect(pagina.getByRole("article")).toContainText(`Status: ${status}`);
 
 export async function criarItemNoChamado(pagina: Page, titulo: string) {
   await pagina.getByRole("link", { name: "Criar Item" }).click();
@@ -50,13 +50,13 @@ export async function criarItemNoChamado(pagina: Page, titulo: string) {
   await expect(pagina.getByRole("region", { name: "Itens" })).toContainText(titulo);
 }
 
-export async function criarSprint(pagina: Page, nome: string, inicio: string, fim: string) {
+export async function criarSprint(pagina: Page, inicio: string, fim: string, nomeEsperado = "Sprint #1") {
   await irParaAba(pagina, "Sprints");
-  await pagina.getByLabel("Nome").fill(nome);
+  await pagina.getByRole("button", { name: "Nova Sprint" }).click();
   await pagina.getByLabel("Início").fill(inicio);
   await pagina.getByLabel("Fim").fill(fim);
-  await pagina.getByRole("button", { name: "Criar Sprint" }).click();
-  await expect(pagina.getByRole("region", { name: new RegExp(nome) })).toBeVisible();
+  await pagina.getByRole("button", { name: `Criar ${nomeEsperado}` }).click();
+  await expect(pagina.getByRole("region", { name: new RegExp(nomeEsperado) })).toBeVisible();
 }
 
 export async function planejar(pagina: Page, item: string, sprint: string) {
@@ -68,6 +68,11 @@ export async function planejar(pagina: Page, item: string, sprint: string) {
 
 export async function moverNoQuadro(pagina: Page, item: string, coluna: string) {
   await irParaAba(pagina, "Quadro");
+  await pagina
+    .getByRole("listitem")
+    .filter({ hasText: item })
+    .getByText("Outra coluna")
+    .click();
   await pagina.getByLabel(`Nova coluna para ${item}`).selectOption({ label: coluna });
   await pagina.getByRole("button", { name: `Mover ${item} para a coluna escolhida` }).click();
   await expect(pagina.getByRole("region", { name: new RegExp(`^${coluna}`) })).toContainText(item);

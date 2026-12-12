@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { obterItem } from "@/casos-de-uso/itens";
+import { ListaDeAnexos } from "@/componentes/anexos";
 import { CamposDoItem } from "@/componentes/campos-do-item";
 import { nomeDaUrgencia } from "@/componentes/chamados";
-import { botaoSecundario, cartao } from "@/componentes/estilos";
+import { botaoSecundario, cartao, link, tituloDePagina, tituloDeSecao } from "@/componentes/estilos";
 import { Formulario } from "@/componentes/formulario";
-import { nomeDoStatusDoItem, nomeDoTipoDeItem } from "@/componentes/itens";
+import { nomeDoStatusDoItem, nomeDoTipoDeItem, tomDoStatusDoItem } from "@/componentes/itens";
+import { Selo } from "@/componentes/status";
 import { contexto } from "@/servidor/contexto";
 import { carregarProjeto, ou404 } from "@/servidor/projeto";
 import { acaoCancelarItem, acaoEditarItem } from "../acoes";
@@ -28,30 +30,38 @@ export default async function PaginaDoItem({
   const origem = item.chamado && (
     <p className="mt-2 text-sm">
       Chamado de origem:{" "}
-      <Link href={`${base}/chamados/${item.chamado.id}`} className="font-medium underline">
+      <Link href={`${base}/chamados/${item.chamado.id}`} className={link}>
+        <span className="font-mono text-apoio tabular-nums">#{item.chamado.numero}</span>{" "}
         {item.chamado.titulo}
       </Link>{" "}
-      <span className="text-neutral-600">(Urgência {nomeDaUrgencia[item.chamado.urgencia]})</span>
+      <span className="text-apoio">
+        (urgência {nomeDaUrgencia[item.chamado.urgencia].toLowerCase()})
+      </span>
     </p>
+  );
+  const anexosDoItem = item.anexos.length > 0 && (
+    <div className="mt-3">
+      <p className="text-sm font-medium">Anexos do Chamado</p>
+      <ListaDeAnexos anexos={item.anexos} />
+    </div>
   );
 
   if (item.cancelado) {
     return (
       <article className={`max-w-2xl ${cartao}`}>
         <p className="text-sm">
-          <Link href={`${base}/backlog`} className="underline">
+          <Link href={`${base}/backlog`} className={link}>
             Backlog
           </Link>
         </p>
-        <h1 className="mt-2 text-xl font-semibold">
-          {item.titulo}
-          <span className="ml-3 rounded bg-neutral-200 px-2 py-0.5 align-middle text-sm font-normal">
-            Cancelado
-          </span>
-        </h1>
-        <p className="mt-1 text-sm text-neutral-600">{nomeDoTipoDeItem[item.tipo]}</p>
+        <h1 className={`mt-3 ${tituloDePagina}`}>{item.titulo}</h1>
+        <p className="mt-3 flex flex-wrap items-center gap-2 text-sm text-apoio">
+          <Selo>Cancelado</Selo>
+          {nomeDoTipoDeItem[item.tipo]}
+        </p>
         {origem}
-        {item.descricao && <p className="mt-4 whitespace-pre-wrap">{item.descricao}</p>}
+        {anexosDoItem}
+        {item.descricao && <p className="mt-4 max-w-prose whitespace-pre-wrap">{item.descricao}</p>}
       </article>
     );
   }
@@ -67,16 +77,19 @@ export default async function PaginaDoItem({
     <div className="flex max-w-2xl flex-col gap-6">
       <div className={cartao}>
         <p className="text-sm">
-          <Link href={`${base}/backlog`} className="underline">
+          <Link href={`${base}/backlog`} className={link}>
             Backlog
           </Link>
         </p>
-        <h1 className="mt-2 text-xl font-semibold">{item.titulo}</h1>
-        <p className="mt-1 text-sm text-neutral-600">
-          Status: {nomeDoStatusDoItem[item.status]} · {item.sprint?.nome ?? "No Backlog"}
+        <h1 className={`mt-3 ${tituloDePagina}`}>{item.titulo}</h1>
+        <p className="mt-3 flex flex-wrap items-center gap-2 text-sm text-apoio">
+          <span className="sr-only">Status: </span>
+          <Selo tom={tomDoStatusDoItem[item.status]}>{nomeDoStatusDoItem[item.status]}</Selo>
+          {item.sprint?.nome ?? "No Backlog"}
         </p>
         {origem}
-        <div className="mt-5 border-t border-neutral-200 pt-4">
+        {anexosDoItem}
+        <div className="mt-5 border-t border-linha pt-4">
           <Formulario acao={acaoEditarItem} enviar="Salvar">
             <input type="hidden" name="itemId" value={item.id} />
             <CamposDoItem
@@ -96,16 +109,17 @@ export default async function PaginaDoItem({
       </div>
 
       <section aria-labelledby="cancelar" className={cartao}>
-        <h2 id="cancelar" className="text-lg font-semibold">
+        <h2 id="cancelar" className={tituloDeSecao}>
           Cancelar Item
         </h2>
-        <p className="mt-1 mb-4 text-sm text-neutral-600">
+        <p className="mt-1 mb-4 text-sm text-apoio">
           O Item sai do Backlog e não pode mais ser alterado. Nada é apagado.
         </p>
         <Formulario
           acao={acaoCancelarItem}
           enviar="Cancelar este Item"
           classeDoBotao={botaoSecundario}
+          confirmar="O Item sai do Backlog e da Sprint e não pode mais ser alterado."
           className="flex flex-col items-start gap-2"
         >
           <input type="hidden" name="itemId" value={item.id} />

@@ -1,7 +1,13 @@
-import Link from "next/link";
 import { acaoSair } from "@/app/entrar/acoes";
-import { botaoSecundario } from "@/componentes/estilos";
+import { ehGestor } from "@/casos-de-uso/acesso";
+import { contarNotificacoesNaoLidas } from "@/casos-de-uso/notificacoes";
+import { listarChamadosAguardandoTriagem } from "@/casos-de-uso/triagem";
+import { Avatar } from "@/componentes/avatar";
+import { Icone } from "@/componentes/icones";
+import { Logo } from "@/componentes/logo";
+import { NavegacaoPrincipal } from "@/componentes/navegacao";
 import { nomeDoPapel } from "@/componentes/papeis";
+import { contexto } from "@/servidor/contexto";
 import { exigirUsuario } from "@/servidor/sessao";
 
 export default async function LayoutAutenticado({
@@ -10,43 +16,76 @@ export default async function LayoutAutenticado({
   children: React.ReactNode;
 }) {
   const usuario = await exigirUsuario();
+  const ehAdministrador = usuario.papel === "administrador";
+  const ctx = contexto();
+  // a fila da Triagem e o sininho de Notificações ficam à vista de qualquer tela
+  const [aguardando, naoLidas] = await Promise.all([
+    ehGestor(usuario.papel)
+      ? listarChamadosAguardandoTriagem(ctx, usuario).then((lista) => lista.length)
+      : Promise.resolve(0),
+    contarNotificacoesNaoLidas(ctx, usuario),
+  ]);
 
   return (
-    <>
-      <header className="border-b border-neutral-200 bg-white">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
-          <nav aria-label="Principal" className="flex items-center gap-5">
-            <span className="font-semibold">Intervo</span>
-            <Link href="/" className="text-sm hover:underline">
-              Projetos
-            </Link>
-            {usuario.papel === "administrador" && (
-              <>
-                <Link href="/triagem" className="text-sm hover:underline">
-                  Triagem
-                </Link>
-                <Link href="/usuarios" className="text-sm hover:underline">
-                  Usuários
-                </Link>
-              </>
-            )}
-          </nav>
-          <div className="flex items-center gap-4 text-sm">
-            <span>
-              {usuario.nome}{" "}
-              <span className="text-neutral-500">
-                ({nomeDoPapel[usuario.papel]})
-              </span>
-            </span>
-            <form action={acaoSair}>
-              <button type="submit" className={botaoSecundario}>
-                Sair
-              </button>
-            </form>
-          </div>
+    <div className="flex min-h-full flex-1 flex-col lg:flex-row">
+      <a
+        href="#conteudo"
+        className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-20 focus:rounded-lg focus:bg-papel focus:px-4 focus:py-2 focus:font-semibold"
+      >
+        Ir para o conteúdo
+      </a>
+      {/* barra lateral fixa a partir de 1024px; no celular, faixa no topo */}
+      <header className="flex flex-wrap items-center gap-x-4 gap-y-2 bg-tinta px-4 py-3 text-white lg:sticky lg:top-0 lg:h-dvh lg:w-60 lg:shrink-0 lg:flex-col lg:flex-nowrap lg:items-stretch lg:gap-6 lg:px-3 lg:py-5">
+        <span translate="no" className="flex items-center gap-2.5 px-3 text-xl font-bold tracking-tight">
+          <Logo claro />
+          Intervo
+        </span>
+        <div className="order-last w-full lg:order-none lg:flex-1">
+          <NavegacaoPrincipal
+            links={[
+              { titulo: "Projetos", href: "/", icone: "projetos" },
+              {
+                titulo: "Notificações",
+                href: "/notificacoes",
+                icone: "notificacoes",
+                contagem: naoLidas,
+              },
+              ...(ehGestor(usuario.papel)
+                ? [
+                    {
+                      titulo: "Triagem",
+                      href: "/triagem",
+                      icone: "triagem" as const,
+                      contagem: aguardando,
+                    },
+                  ]
+                : []),
+              ...(ehAdministrador
+                ? [{ titulo: "Usuários", href: "/usuarios", icone: "usuarios" as const }]
+                : []),
+            ]}
+          />
+        </div>
+        <div className="ml-auto flex items-center gap-2.5 lg:ml-0 lg:flex-wrap lg:border-t lg:border-white/15 lg:px-1 lg:pt-4">
+          <Avatar nome={usuario.nome} className="size-9 text-sm" />
+          <p className="min-w-0 flex-1 text-sm leading-tight">
+            <span className="block truncate font-semibold">{usuario.nome}</span>
+            <span className="block truncate text-white/75">{nomeDoPapel[usuario.papel]}</span>
+          </p>
+          <form action={acaoSair} className="lg:w-full">
+            <button
+              type="submit"
+              className="inline-flex min-h-11 items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium text-white/80 lg:w-full transition-colors duration-150 hover:bg-white/10 hover:text-white focus-visible:outline-white motion-reduce:transition-none"
+            >
+              <Icone nome="sair" />
+              <span className="sr-only sm:not-sr-only">Sair</span>
+            </button>
+          </form>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8">{children}</main>
-    </>
+      <main id="conteudo" className="mx-auto w-full max-w-[75rem] min-w-0 flex-1 px-4 py-6 sm:px-6 lg:py-8">
+        {children}
+      </main>
+    </div>
   );
 }

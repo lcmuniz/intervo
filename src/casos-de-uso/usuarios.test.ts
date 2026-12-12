@@ -59,12 +59,46 @@ test("o link do convite expira em 7 dias", async () => {
   ).rejects.toThrow("Este link é inválido ou expirou.");
 });
 
-test("senha com menos de 10 caracteres é recusada", async () => {
+test("senha com menos de 6 caracteres é recusada e com 6 é aceita", async () => {
   await convidarUsuario(ctx, await administrador(), convite);
 
   await expect(
-    definirSenhaComToken(ctx, { token: tokenDoEmail(enviados[0]), senha: "curta" }),
-  ).rejects.toThrow("A senha precisa ter pelo menos 10 caracteres.");
+    definirSenhaComToken(ctx, { token: tokenDoEmail(enviados[0]), senha: "12345" }),
+  ).rejects.toThrow("A senha precisa ter pelo menos 6 caracteres.");
+  await definirSenhaComToken(ctx, { token: tokenDoEmail(enviados[0]), senha: "123123" });
+  const sessao = await entrar(ctx, { email: "nina", senha: "123123" });
+  expect(await usuarioDaSessao(ctx, sessao.token)).toMatchObject({
+    username: "nina",
+    email: "nina@exemplo.com",
+  });
+});
+
+test("convite aceita username customizado e recusa username inválido ou duplicado", async () => {
+  const admin = await administrador();
+  await convidarUsuario(ctx, admin, {
+    email: "joao.silva@empresa.com",
+    username: "jsilva",
+    nome: "João Silva",
+    papel: "desenvolvedor",
+  });
+
+  await expect(
+    convidarUsuario(ctx, admin, {
+      email: "outro@empresa.com",
+      username: "jsilva",
+      nome: "Outro",
+      papel: "negocio",
+    }),
+  ).rejects.toThrow("Já existe um usuário com este username.");
+
+  await expect(
+    convidarUsuario(ctx, admin, {
+      email: "terceiro@empresa.com",
+      username: "inválido com espaço",
+      nome: "Terceiro",
+      papel: "negocio",
+    }),
+  ).rejects.toThrow("Use apenas letras, números, ponto, hífen ou sublinhado no username");
 });
 
 test("convidar de novo quem ainda não definiu a senha envia um link novo e anula o anterior", async () => {

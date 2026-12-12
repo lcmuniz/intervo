@@ -3,7 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { mudarStatusDoItem } from "@/casos-de-uso/quadro";
 import {
+  configurarSprints,
   criarSprint,
+  editarDatasDaSprint,
   encerrarSprint,
   iniciarSprint,
   moverItemParaSprint,
@@ -15,15 +17,46 @@ import { exigirUsuario } from "@/servidor/sessao";
 
 export async function acaoCriarSprint(_: EstadoDaAcao, formulario: FormData) {
   const ator = await exigirUsuario();
+  const inicio = texto(formulario, "inicio");
+  const fim = texto(formulario, "fim");
   const estado = await executar(
     () =>
       criarSprint(contexto(), ator, {
         projetoId: texto(formulario, "projetoId"),
-        nome: texto(formulario, "nome"),
+        inicio: inicio || undefined,
+        fim: fim || undefined,
+      }),
+    "Sprint criada.",
+  );
+  revalidatePath("/", "layout");
+  return estado;
+}
+
+export async function acaoEditarDatasDaSprint(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  const estado = await executar(
+    () =>
+      editarDatasDaSprint(contexto(), ator, texto(formulario, "sprintId"), {
         inicio: texto(formulario, "inicio"),
         fim: texto(formulario, "fim"),
       }),
-    "Sprint criada.",
+    "Datas da Sprint atualizadas.",
+  );
+  revalidatePath("/", "layout");
+  return estado;
+}
+
+export async function acaoConfigurarSprints(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  const duracaoEmSemanas = Number(texto(formulario, "duracaoEmSemanas"));
+  const diaDeInicio = Number(texto(formulario, "diaDeInicio"));
+  const estado = await executar(
+    () =>
+      configurarSprints(contexto(), ator, texto(formulario, "projetoId"), {
+        duracaoEmSemanas,
+        diaDeInicio,
+      }),
+    "Configurações de Sprint salvas.",
   );
   revalidatePath("/", "layout");
   return estado;

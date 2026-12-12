@@ -1,6 +1,6 @@
-import { and, asc, eq, isNull } from "drizzle-orm";
-import { chamados, projetos, usuarios } from "@/db/esquema";
-import { exigirAdministrador, type Usuario } from "./acesso";
+import { and, asc, eq, exists, isNull } from "drizzle-orm";
+import { chamados, projetos, usuarios, vinculos } from "@/db/esquema";
+import { exigirGestor, type Usuario } from "./acesso";
 import { exigirAcessoAoChamado } from "./chamados";
 import { type Contexto, ehId, ErroDeNegocio, NaoEncontrado } from "./contexto";
 import { registrarMudancaDeStatus } from "./linha-do-tempo";
@@ -8,12 +8,22 @@ import { notificarMudancaDeStatus } from "./notificacoes";
 
 export const TAMANHO_MAXIMO_DO_MOTIVO = 2000;
 
-/** Chamados Abertos de todos os Projetos ativos, do que espera há mais tempo ao mais recente. */
+/** Chamados Abertos dos Projetos ativos que o ator conduz (todos, para o Administrador; os vinculados, para o Gerente), do que espera há mais tempo ao mais recente. */
 export async function listarChamadosAguardandoTriagem(ctx: Contexto, ator: Usuario) {
-  exigirAdministrador(ator);
+  exigirGestor(ator);
+  const doAtor =
+    ator.papel === "administrador"
+      ? undefined
+      : exists(
+          ctx.db
+            .select({ um: vinculos.usuarioId })
+            .from(vinculos)
+            .where(and(eq(vinculos.usuarioId, ator.id), eq(vinculos.projetoId, chamados.projetoId))),
+        );
   return ctx.db
     .select({
       id: chamados.id,
+      numero: chamados.numero,
       projetoId: chamados.projetoId,
       projeto: projetos.nome,
       titulo: chamados.titulo,
@@ -25,7 +35,7 @@ export async function listarChamadosAguardandoTriagem(ctx: Contexto, ator: Usuar
     .from(chamados)
     .innerJoin(projetos, eq(projetos.id, chamados.projetoId))
     .innerJoin(usuarios, eq(usuarios.id, chamados.solicitanteId))
-    .where(and(eq(chamados.situacao, "aberto"), isNull(projetos.arquivadoEm)))
+    .where(and(eq(chamados.situacao, "aberto"), isNull(projetos.arquivadoEm), doAtor))
     .orderBy(asc(chamados.abertoEm));
 }
 
@@ -45,6 +55,7 @@ async function concluirTriagem(
     chamadoId,
     statusAnterior: "aberto",
     statusNovo: resultado.situacao,
+    autorId: ator.id,
     detalhe: resultado.situacao === "recusado" ? resultado.motivoDaRecusa : undefined,
   } as const;
   await ctx.db.transaction(async (tx) => {
@@ -63,7 +74,7 @@ async function concluirTriagem(
 
 /** O Chamado a triar, se o ator pode triá-lo. A fila não mostra Projetos arquivados; a Triagem também não os aceita. */
 async function chamadoParaTriagem(ctx: Contexto, ator: Usuario, chamadoId: string) {
-  exigirAdministrador(ator);
+  exigirGestor(ator);
   const chamado = await exigirAcessoAoChamado(ctx, ator, chamadoId);
   if (chamado.projetoArquivado) throw new ErroDeNegocio("Este Projeto está arquivado.");
   return chamado;

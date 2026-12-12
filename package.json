@@ -9,6 +9,7 @@
     "lint": "eslint",
     "db:gerar": "drizzle-kit generate",
     "db:preparar": "tsx --env-file=.env scripts/preparar-banco.mts",
+    "db:exemplo": "docker compose up -d --wait && tsx --env-file=.env scripts/semear-exemplo.mts",
     "test": "docker compose up -d --wait && vitest run",
     "typecheck": "tsc --noEmit",
     "e2e": "docker compose up -d --wait && playwright test"

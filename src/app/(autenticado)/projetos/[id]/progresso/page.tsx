@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { obterProgressoDasSprints } from "@/casos-de-uso/progresso";
 import type { StatusDoChamado } from "@/casos-de-uso/chamados";
-import { dia, nomeDoStatus } from "@/componentes/chamados";
-import { cartao } from "@/componentes/estilos";
+import { dia } from "@/componentes/chamados";
+import { cartao, link, tituloDeSecao } from "@/componentes/estilos";
+import { CabecalhoDePagina } from "@/componentes/pagina";
+import { SeloDeStatus } from "@/componentes/status";
 import { contexto } from "@/servidor/contexto";
 import { carregarProjeto } from "@/servidor/projeto";
 
@@ -15,18 +17,19 @@ function ChamadosDaSprint({
   vazio,
 }: {
   base: string;
-  chamados: { id: string; titulo: string; status: StatusDoChamado }[];
+  chamados: { id: string; numero: number; titulo: string; status: StatusDoChamado }[];
   vazio: string;
 }) {
-  if (chamados.length === 0) return <p className="mt-3 text-sm text-neutral-600">{vazio}</p>;
+  if (chamados.length === 0) return <p className="mt-3 text-sm text-apoio">{vazio}</p>;
   return (
-    <ul className="mt-3 divide-y divide-neutral-200">
+    <ul className="mt-3 divide-y divide-linha">
       {chamados.map((chamado) => (
-        <li key={chamado.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-          <Link href={`${base}/chamados/${chamado.id}`} className="underline">
+        <li key={chamado.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+          <Link href={`${base}/chamados/${chamado.id}`} className={link}>
+            <span className="mr-1.5 font-mono text-apoio tabular-nums">#{chamado.numero}</span>
             {chamado.titulo}
           </Link>
-          <span className="text-sm text-neutral-600">{nomeDoStatus[chamado.status]}</span>
+          <SeloDeStatus status={chamado.status} />
         </li>
       ))}
     </ul>
@@ -39,30 +42,31 @@ export default async function PaginaDeProgresso({ params }: { params: Promise<{ 
   const base = `/projetos/${projeto.id}`;
 
   return (
-    <>
-      <h1 className="text-lg font-semibold">Progresso</h1>
+    <div className="mx-auto max-w-6xl">
+      <CabecalhoDePagina titulo="Progresso" />
 
-      <section aria-labelledby="sprint-ativa" className={`mt-4 ${cartao}`}>
-        <h2 id="sprint-ativa" className="font-semibold">
+      <section aria-labelledby="sprint-ativa" className={`mt-6 ${cartao}`}>
+        <h2 id="sprint-ativa" className={tituloDeSecao}>
           Sprint ativa{ativa && `: ${ativa.nome}`}
         </h2>
         {ativa ? (
           <>
-            <p className="text-sm text-neutral-600">
+            <p className="text-sm text-apoio tabular-nums">
               {dia(ativa.inicio)} a {dia(ativa.fim)}
             </p>
             <div className="mt-4">
-              <label htmlFor="progresso" className="text-sm font-medium">
-                Progresso da Sprint: {ativa.progresso}% do trabalho concluído
+              <label htmlFor="progresso" className="flex items-baseline gap-2">
+                <span className="text-3xl font-bold tracking-tight tabular-nums">{ativa.progresso}%</span>
+                <span className="text-sm text-apoio">do trabalho da Sprint concluído</span>
               </label>
               <progress
                 id="progresso"
                 value={ativa.progresso}
                 max={100}
-                className="mt-1.5 block h-3 w-full"
+                className="mt-2 block h-3 w-full"
               />
             </div>
-            <h3 className="mt-5 text-sm font-medium text-neutral-600">Chamados nesta Sprint</h3>
+            <h3 className="mt-6 text-sm font-semibold">Chamados nesta Sprint</h3>
             <ChamadosDaSprint
               base={base}
               chamados={ativa.chamados}
@@ -70,7 +74,7 @@ export default async function PaginaDeProgresso({ params }: { params: Promise<{ 
             />
           </>
         ) : (
-          <p className="mt-2 text-neutral-600">
+          <p className="mt-2 text-apoio">
             Não há Sprint ativa neste Projeto no momento.
           </p>
         )}
@@ -78,12 +82,12 @@ export default async function PaginaDeProgresso({ params }: { params: Promise<{ 
 
       {encerradas.length > 0 && (
         <>
-          <h2 className="mt-8 font-semibold">Sprints encerradas</h2>
+          <h2 className={`mt-10 ${tituloDeSecao}`}>Sprints encerradas</h2>
           <div className="mt-3 flex flex-col gap-4">
             {encerradas.map((sprint) => (
               <section key={`${sprint.nome}-${sprint.inicio}`} className={cartao}>
                 <h3 className="font-semibold">{sprint.nome}</h3>
-                <p className="text-sm text-neutral-600">
+                <p className="text-sm text-apoio tabular-nums">
                   {dia(sprint.inicio)} a {dia(sprint.fim)}
                 </p>
                 <ChamadosDaSprint
@@ -96,6 +100,6 @@ export default async function PaginaDeProgresso({ params }: { params: Promise<{ 
           </div>
         </>
       )}
-    </>
+    </div>
   );
 }

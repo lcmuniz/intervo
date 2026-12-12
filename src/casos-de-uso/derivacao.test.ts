@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { derivarStatus, type ItemParaDerivacao } from "./derivacao";
+import { derivarStatus, type ItemParaDerivacao, previsaoAproximada } from "./derivacao";
 
 const item = (
   status: ItemParaDerivacao["status"],
@@ -45,7 +45,7 @@ test.each([
     "2026-02-13",
   ],
 
-  ["todos concluídos", "em_analise", [item("concluido", "2026-02-13"), item("concluido", "2026-02-27")], "concluido", null],
+  ["todos concluídos", "em_analise", [item("concluido", "2026-02-13"), item("concluido", "2026-02-27")], "em_homologacao", null],
 
   ["só Itens cancelados: como se não tivesse Itens", "em_analise", [cancelado("em_andamento", "2026-02-13")], "em_analise", null],
   [
@@ -59,7 +59,7 @@ test.each([
     "cancelado não impede a conclusão",
     "em_analise",
     [item("concluido", "2026-02-13"), cancelado("a_fazer")],
-    "concluido",
+    "em_homologacao",
     null,
   ],
   [
@@ -71,4 +71,24 @@ test.each([
   ],
 ] as const)("%s", (_caso, situacao, itens, status, previsao) => {
   expect(derivarStatus(situacao, [...itens])).toEqual({ status, previsao });
+});
+
+test("todos concluídos e a entrega aceita pelo negócio: Concluído", () => {
+  expect(derivarStatus("em_analise", [item("concluido", "2026-02-13")], true)).toEqual({
+    status: "concluido",
+    previsao: null,
+  });
+});
+
+test("o aceite não conclui um Chamado que voltou a ter trabalho", () => {
+  expect(
+    derivarStatus("em_analise", [item("concluido", "2026-02-13"), item("a_fazer")], true).status,
+  ).toBe("em_desenvolvimento");
+});
+
+test("a Previsão para o Solicitante externo soma uma semana de Homologação e mostra só a quinzena", () => {
+  expect(previsaoAproximada("2026-12-08", "2026-12-11")).toBe("primeira quinzena de dezembro");
+  expect(previsaoAproximada("2026-12-09", "2026-12-11")).toBe("segunda quinzena de dezembro");
+  // a semana a mais pode virar o ano
+  expect(previsaoAproximada("2026-12-28", "2026-12-11")).toBe("primeira quinzena de janeiro de 2027");
 });

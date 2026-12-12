@@ -1,0 +1,144 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { ehGestor } from "@/casos-de-uso/acesso";
+import {
+  diasDaSemana,
+  DURACAO_MAXIMA_DA_SPRINT_EM_SEMANAS,
+  DURACAO_MINIMA_DA_SPRINT_EM_SEMANAS,
+  nomeDoDiaDaSemana,
+} from "@/casos-de-uso/calendario-sprint";
+import { sugerirProximaSprint } from "@/casos-de-uso/sprints";
+import { Campo } from "@/componentes/campo";
+import { dia } from "@/componentes/chamados";
+import { botaoSecundario, campo, cartao, rotulo, tituloDeSecao } from "@/componentes/estilos";
+import { Formulario } from "@/componentes/formulario";
+import { CabecalhoDePagina } from "@/componentes/pagina";
+import { contexto } from "@/servidor/contexto";
+import { carregarProjeto, ou404 } from "@/servidor/projeto";
+import { acaoConfigurarSprints } from "../sprints/acoes";
+
+export const metadata: Metadata = { title: "Configurações" };
+
+export default async function PaginaDeConfiguracoes({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { usuario, projeto } = await carregarProjeto((await params).id);
+  const sugestao = await ou404(sugerirProximaSprint(contexto(), usuario, projeto.id));
+  const podeEditar = ehGestor(usuario.papel) && !projeto.arquivado;
+  const base = `/projetos/${projeto.id}`;
+  const semanasTexto =
+    sugestao.duracaoEmSemanas === 1 ? "1 semana" : `${sugestao.duracaoEmSemanas} semanas`;
+
+  return (
+    <div className="mx-auto max-w-6xl">
+      <CabecalhoDePagina
+        titulo="Configurações"
+        descricao="Cadência usada para numerar e sugerir as datas das próximas Sprints deste Projeto."
+      >
+        <Link href={`${base}/sprints`} className={botaoSecundario}>
+          Ver Sprints
+        </Link>
+      </CabecalhoDePagina>
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,32rem)_minmax(0,1fr)]">
+        <section aria-labelledby="cadencia" className={cartao}>
+          <h2 id="cadencia" className={`mb-4 ${tituloDeSecao}`}>
+            Cadência das Sprints
+          </h2>
+
+          {podeEditar ? (
+            <Formulario
+              acao={acaoConfigurarSprints}
+              enviar="Salvar configurações"
+              limparAoConcluir={false}
+            >
+              <input type="hidden" name="projetoId" value={projeto.id} />
+              <Campo
+                nome="duracaoEmSemanas"
+                titulo="Duração de cada Sprint (em semanas)"
+                type="number"
+                inputMode="numeric"
+                min={DURACAO_MINIMA_DA_SPRINT_EM_SEMANAS}
+                max={DURACAO_MAXIMA_DA_SPRINT_EM_SEMANAS}
+                step={1}
+                required
+                defaultValue={sugestao.duracaoEmSemanas}
+                dica="Usada para sugerir automaticamente a data de término ao criar uma nova Sprint."
+              />
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="diaDeInicio" className={rotulo}>
+                  Dia da semana de início
+                </label>
+                <select
+                  id="diaDeInicio"
+                  name="diaDeInicio"
+                  required
+                  defaultValue={sugestao.diaDeInicio}
+                  aria-describedby="dica-dia-inicio"
+                  className={campo}
+                >
+                  {diasDaSemana.map((item) => (
+                    <option key={item.valor} value={item.valor}>
+                      {item.nome}
+                    </option>
+                  ))}
+                </select>
+                <p id="dica-dia-inicio" className="text-sm text-apoio">
+                  Se a Sprint anterior terminar em outro dia, a próxima sugerida pula para a próxima
+                  ocorrência deste dia da semana.
+                </p>
+              </div>
+            </Formulario>
+          ) : (
+            <dl className="flex flex-col gap-4 text-sm">
+              <div>
+                <dt className="text-apoio">Duração de cada Sprint</dt>
+                <dd className="mt-0.5 font-semibold">{semanasTexto}</dd>
+              </div>
+              <div>
+                <dt className="text-apoio">Dia da semana de início</dt>
+                <dd className="mt-0.5 font-semibold">{nomeDoDiaDaSemana(sugestao.diaDeInicio)}</dd>
+              </div>
+              <p className="text-apoio">
+                {projeto.arquivado
+                  ? "Este Projeto está arquivado e não aceita alterações."
+                  : "Apenas Administradores e Gerentes podem alterar a cadência das Sprints."}
+              </p>
+            </dl>
+          )}
+        </section>
+
+        <section aria-labelledby="proxima-sugestao" className={cartao}>
+          <h2 id="proxima-sugestao" className={tituloDeSecao}>
+            Próxima Sprint sugerida
+          </h2>
+          <p className="mt-1 text-sm text-apoio">
+            Prévia das datas que serão preenchidas ao abrir Nova Sprint.
+          </p>
+          <dl className="mt-5 grid grid-cols-1 gap-4 border-t border-linha pt-4 text-sm sm:grid-cols-2">
+            <div>
+              <dt className="text-apoio">Sprint</dt>
+              <dd className="mt-0.5 font-semibold">{sugestao.nome}</dd>
+            </div>
+            <div>
+              <dt className="text-apoio">Período sugerido</dt>
+              <dd className="mt-0.5 font-semibold tabular-nums">
+                {dia(sugestao.inicio)} a {dia(sugestao.fim)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-apoio">Duração</dt>
+              <dd className="mt-0.5 font-medium">{semanasTexto}</dd>
+            </div>
+            <div>
+              <dt className="text-apoio">Dia de início configurado</dt>
+              <dd className="mt-0.5 font-medium">{nomeDoDiaDaSemana(sugestao.diaDeInicio)}</dd>
+            </div>
+          </dl>
+        </section>
+      </div>
+    </div>
+  );
+}

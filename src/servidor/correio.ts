@@ -6,8 +6,8 @@ import type { Correio } from "@/casos-de-uso/contexto";
 export function criarCorreio(): Correio {
   const url = process.env.SMTP_URL;
   if (!url) {
-    // o texto impresso contém links de senha: nunca em produção
-    if (process.env.NODE_ENV === "production") {
+    // o texto impresso contém links de senha: em produção só é permitido com opt-in explícito (rede interna sem SMTP)
+    if (process.env.NODE_ENV === "production" && process.env.EMAIL_OPCIONAL !== "true") {
       throw new Error("SMTP_URL não definida. Em produção o envio de e-mail é obrigatório.");
     }
     return {

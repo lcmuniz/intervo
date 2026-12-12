@@ -8,25 +8,32 @@ export type StatusDoChamado =
   | SituacaoManual
   | "planejado"
   | "em_desenvolvimento"
+  | "em_homologacao"
   | "concluido";
 
 export const statusDoChamado = [
+  "recebido",
   "aberto",
   "em_analise",
   "planejado",
   "em_desenvolvimento",
+  "em_homologacao",
   "concluido",
   "recusado",
+  "cancelado",
 ] as const satisfies readonly StatusDoChamado[];
 
 /** Como cada status aparece para as pessoas, na tela e nos e-mails. */
 export const nomeDoStatus: Record<StatusDoChamado, string> = {
+  recebido: "Recebido",
   aberto: "Aberto",
   em_analise: "Em análise",
   planejado: "Planejado",
   em_desenvolvimento: "Em desenvolvimento",
+  em_homologacao: "Em homologação",
   concluido: "Concluído",
   recusado: "Recusado",
+  cancelado: "Cancelado",
 };
 
 export type ItemParaDerivacao = {
@@ -42,13 +49,19 @@ export type ItemParaDerivacao = {
  */
 export type StatusEPrevisao = { status: StatusDoChamado; previsao: string | null };
 
-export function derivarStatus(situacao: SituacaoManual, itens: ItemParaDerivacao[]): StatusEPrevisao {
-  // Aberto e Recusado são resultado da Triagem e não dependem de Itens
+export function derivarStatus(
+  situacao: SituacaoManual,
+  itens: ItemParaDerivacao[],
+  /** O negócio já aceitou a entrega. Só conta enquanto todos os Itens seguem concluídos. */
+  homologado = false,
+): StatusEPrevisao {
+  // Recebido espera o Repasse, Aberto e Recusado são resultado da Triagem, Cancelado é decisão do negócio: nenhum depende de Itens
   if (situacao !== "em_analise") return { status: situacao, previsao: null };
 
   const validos = itens.filter((item) => !item.cancelado);
   if (validos.length > 0 && validos.every((item) => item.status === "concluido")) {
-    return { status: "concluido", previsao: null };
+    // o trabalho do Time acabou; quem encerra o Chamado é o negócio, ao aceitar a entrega
+    return { status: homologado ? "concluido" : "em_homologacao", previsao: null };
   }
 
   // fim da Sprint mais distante entre os Itens que ainda faltam. AAAA-MM-DD ordena como texto.
@@ -65,4 +78,26 @@ export function derivarStatus(situacao: SituacaoManual, itens: ItemParaDerivacao
   }
   if (validos.some((item) => item.fimDaSprint)) return { status: "planejado", previsao };
   return { status: "em_analise", previsao: null };
+}
+
+const MESES = [
+  "janeiro", "fevereiro", "março", "abril", "maio", "junho",
+  "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
+];
+
+/** Dias somados ao fim da Sprint, na Previsão do Solicitante externo, para a Homologação. */
+export const FOLGA_PARA_HOMOLOGACAO_EM_DIAS = 7;
+
+/**
+ * Previsão como o Solicitante externo a vê: o fim da Sprint mais uma semana para a Homologação,
+ * e só a quinzena, nunca o dia, porque a data muda quando Itens trocam de Sprint.
+ * `previsao` e `hoje` em AAAA-MM-DD; o ano só aparece quando não é o de hoje.
+ */
+export function previsaoAproximada(previsao: string, hoje: string) {
+  const data = new Date(`${previsao}T00:00:00Z`);
+  data.setUTCDate(data.getUTCDate() + FOLGA_PARA_HOMOLOGACAO_EM_DIAS);
+  const [ano, mes, dia] = [data.getUTCFullYear(), data.getUTCMonth() + 1, data.getUTCDate()];
+  const quinzena = dia <= 15 ? "primeira" : "segunda";
+  const doAno = ano === Number(hoje.slice(0, 4)) ? "" : ` de ${ano}`;
+  return `${quinzena} quinzena de ${MESES[mes - 1]}${doAno}`;
 }

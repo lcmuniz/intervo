@@ -57,10 +57,10 @@ export async function obterProgressoDasSprints(ctx: Contexto, ator: Usuario, pro
   const idsDosChamados = [...new Set(linhas.map((linha) => linha.chamadoId).filter((id) => id !== null))];
   const titulos = idsDosChamados.length
     ? await ctx.db
-        .select({ id: chamados.id, titulo: chamados.titulo, abertoEm: chamados.abertoEm })
+        .select({ id: chamados.id, numero: chamados.numero, titulo: chamados.titulo, abertoEm: chamados.abertoEm })
         .from(chamados)
         .where(inArray(chamados.id, idsDosChamados))
-        .orderBy(asc(chamados.abertoEm), asc(chamados.titulo))
+        .orderBy(asc(chamados.abertoEm), asc(chamados.numero))
     : [];
   const calculados = await carregarStatus(ctx.db, idsDosChamados);
 
@@ -78,7 +78,7 @@ export async function obterProgressoDasSprints(ctx: Contexto, ator: Usuario, pro
       progresso: percentual(concluidos.length, daSprint.length),
       chamados: titulos
         .filter((chamado) => contemplados.has(chamado.id))
-        .map(({ id, titulo }) => ({ id, titulo, status: calculados.get(id)!.status })),
+        .map(({ id, numero, titulo }) => ({ id, numero, titulo, status: calculados.get(id)!.status })),
     };
   };
 

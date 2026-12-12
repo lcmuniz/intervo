@@ -1,0 +1,37 @@
+services:
+  banco:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-intervo}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-intervo}
+      POSTGRES_DB: ${POSTGRES_DB:-intervo}
+    volumes:
+      - banco:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-intervo} -d ${POSTGRES_DB:-intervo}"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      banco:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-intervo}:${POSTGRES_PASSWORD:-intervo}@banco:5432/${POSTGRES_DB:-intervo}
+      ANEXOS_DIR: /app/dados/anexos
+    ports:
+      - "${PORTA:-3001}:3000"
+    volumes:
+      - anexos:/app/dados/anexos
+
+volumes:
+  banco:
+  anexos:

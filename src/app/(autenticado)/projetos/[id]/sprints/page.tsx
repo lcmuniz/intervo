@@ -1,97 +1,167 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { listarSprints } from "@/casos-de-uso/sprints";
+import { listarSprints, sugerirProximaSprint } from "@/casos-de-uso/sprints";
 import { Campo } from "@/componentes/campo";
 import { dia } from "@/componentes/chamados";
-import { botaoPrimario, botaoSecundario, cartao } from "@/componentes/estilos";
+import {
+  botaoDeAcao,
+  botaoPrimario,
+  botaoSecundario,
+  cartao,
+  link,
+  tituloDeSecao,
+} from "@/componentes/estilos";
 import { Formulario } from "@/componentes/formulario";
-import { nomeDoStatusDoItem, nomeDoTipoDeItem } from "@/componentes/itens";
+import { Janela } from "@/componentes/janela";
+import {
+  nomeDoStatusDoItem,
+  nomeDoTipoDeItem,
+  pontosPorExtenso,
+  tomDoStatusDoItem,
+} from "@/componentes/itens";
+import { CabecalhoDePagina, Vazio } from "@/componentes/pagina";
+import { Selo } from "@/componentes/status";
 import type { SituacaoDaSprint } from "@/db/esquema";
 import { contexto } from "@/servidor/contexto";
 import { carregarProjeto, ou404 } from "@/servidor/projeto";
 import {
-  acaoCriarSprint,
+  acaoEditarDatasDaSprint,
   acaoEncerrarSprint,
   acaoIniciarSprint,
   acaoMoverParaSprint,
 } from "./acoes";
+import { FormularioNovaSprint } from "./formulario-nova-sprint";
 
 export const metadata: Metadata = { title: "Sprints" };
 
-const nomeDaSituacao: Record<SituacaoDaSprint, string> = {
-  ativa: "Ativa",
-  planejada: "Planejada",
-  encerrada: "Encerrada",
+const situacoes: Record<SituacaoDaSprint, { nome: string; tom: "andamento" | "info" | "neutro" }> = {
+  ativa: { nome: "Ativa", tom: "andamento" },
+  planejada: { nome: "Planejada", tom: "info" },
+  encerrada: { nome: "Encerrada", tom: "neutro" },
 };
 
 export default async function PaginaDeSprints({ params }: { params: Promise<{ id: string }> }) {
   const { usuario, projeto } = await carregarProjeto((await params).id);
-  const sprints = await ou404(listarSprints(contexto(), usuario, projeto.id));
+  const ctx = contexto();
+  const [sprints, sugestao] = await Promise.all([
+    ou404(listarSprints(ctx, usuario, projeto.id)),
+    ou404(sugerirProximaSprint(ctx, usuario, projeto.id)),
+  ]);
   const base = `/projetos/${projeto.id}`;
   const haAtiva = sprints.some((sprint) => sprint.situacao === "ativa");
 
   return (
-    <>
-      <h1 className="text-lg font-semibold">Sprints</h1>
+    <div className="mx-auto max-w-6xl">
+      <CabecalhoDePagina titulo="Sprints">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href={`${base}/configuracoes`} className={botaoSecundario}>
+            Configurar cadência
+          </Link>
+          {!projeto.arquivado && (
+            <Janela abrir="Nova Sprint" titulo={`Nova Sprint (${sugestao.nome})`} classeDoBotao={botaoDeAcao}>
+              <FormularioNovaSprint
+                key={`${sugestao.numero}-${sugestao.inicio}-${sugestao.fim}`}
+                projetoId={projeto.id}
+                sugestao={sugestao}
+              />
+            </Janela>
+          )}
+        </div>
+      </CabecalhoDePagina>
 
       {sprints.length === 0 && (
-        <p className="mt-4 text-neutral-600">
-          Nenhuma Sprint ainda. Crie uma abaixo e depois planeje os Itens a partir do Backlog.
-        </p>
+        <div className="mt-6">
+          <Vazio>
+            Nenhuma Sprint ainda. Crie a primeira em Nova Sprint e depois planeje os Itens a partir do Backlog.
+          </Vazio>
+        </div>
       )}
 
-      <div className="mt-4 flex flex-col gap-4">
+      <div className="mt-6 flex flex-col gap-4">
         {sprints.map((sprint) => {
           const aberta = sprint.situacao !== "encerrada" && !projeto.arquivado;
           return (
             <section key={sprint.id} aria-labelledby={`sprint-${sprint.id}`} className={cartao}>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 id={`sprint-${sprint.id}`} className="font-semibold">
-                    {sprint.nome}
-                    <span className="ml-2 rounded bg-neutral-200 px-2 py-0.5 text-xs font-normal">
-                      {nomeDaSituacao[sprint.situacao]}
-                    </span>
-                  </h2>
-                  <p className="text-sm text-neutral-600">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 id={`sprint-${sprint.id}`} className={tituloDeSecao}>
+                      {sprint.nome}
+                    </h2>
+                    <Selo tom={situacoes[sprint.situacao].tom}>{situacoes[sprint.situacao].nome}</Selo>
+                  </div>
+                  <p className="text-sm text-apoio tabular-nums">
                     {dia(sprint.inicio)} a {dia(sprint.fim)}
                   </p>
                 </div>
-                {sprint.situacao === "planejada" && !projeto.arquivado && (
-                  <Formulario
-                    acao={acaoIniciarSprint}
-                    enviar="Iniciar Sprint"
-                    descricaoDoBotao={`Iniciar ${sprint.nome}`}
-                    classeDoBotao={haAtiva ? botaoSecundario : botaoPrimario}
-                    className="flex flex-col items-end gap-1"
-                  >
-                    <input type="hidden" name="sprintId" value={sprint.id} />
-                  </Formulario>
-                )}
-                {sprint.situacao === "ativa" && !projeto.arquivado && (
-                  <Formulario
-                    acao={acaoEncerrarSprint}
-                    enviar="Encerrar Sprint"
-                    descricaoDoBotao={`Encerrar ${sprint.nome}`}
-                    classeDoBotao={botaoSecundario}
-                    className="flex max-w-xs flex-col items-end gap-1"
-                  >
-                    <input type="hidden" name="sprintId" value={sprint.id} />
-                    <p className="text-right text-xs text-neutral-600">
-                      Os Itens não concluídos voltam ao Backlog. Não dá para desfazer.
-                    </p>
-                  </Formulario>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  {aberta && (
+                    <Janela
+                      abrir="Alterar datas"
+                      titulo={`Alterar datas: ${sprint.nome}`}
+                      classeDoBotao={botaoSecundario}
+                    >
+                      <Formulario
+                        acao={acaoEditarDatasDaSprint}
+                        enviar="Salvar datas"
+                        descricaoDoBotao={`Salvar datas de ${sprint.nome}`}
+                      >
+                        <input type="hidden" name="sprintId" value={sprint.id} />
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <Campo
+                            nome={`inicio-${sprint.id}`}
+                            name="inicio"
+                            titulo="Início"
+                            type="date"
+                            required
+                            defaultValue={sprint.inicio}
+                          />
+                          <Campo
+                            nome={`fim-${sprint.id}`}
+                            name="fim"
+                            titulo="Fim"
+                            type="date"
+                            required
+                            defaultValue={sprint.fim}
+                          />
+                        </div>
+                      </Formulario>
+                    </Janela>
+                  )}
+                  {sprint.situacao === "planejada" && !projeto.arquivado && (
+                    <Formulario
+                      acao={acaoIniciarSprint}
+                      enviar="Iniciar Sprint"
+                      descricaoDoBotao={`Iniciar ${sprint.nome}`}
+                      classeDoBotao={haAtiva ? botaoSecundario : botaoPrimario}
+                      className="flex flex-col items-end gap-1"
+                    >
+                      <input type="hidden" name="sprintId" value={sprint.id} />
+                    </Formulario>
+                  )}
+                  {sprint.situacao === "ativa" && !projeto.arquivado && (
+                    <Formulario
+                      acao={acaoEncerrarSprint}
+                      enviar="Encerrar Sprint"
+                      descricaoDoBotao={`Encerrar ${sprint.nome}`}
+                      classeDoBotao={botaoSecundario}
+                      confirmar="Os Itens não concluídos voltam ao Backlog e a Sprint não pode ser reaberta."
+                      className="flex flex-col gap-2"
+                    >
+                      <input type="hidden" name="sprintId" value={sprint.id} />
+                    </Formulario>
+                  )}
+                </div>
               </div>
 
               {sprint.itens.length === 0 ? (
-                <p className="mt-3 text-sm text-neutral-600">
+                <p className="mt-3 text-sm text-apoio">
                   {sprint.situacao === "encerrada" ? (
                     "Nenhum Item foi concluído nesta Sprint."
                   ) : (
                     <>
                       Sem Itens. Planeje a partir do{" "}
-                      <Link href={`${base}/backlog`} className="underline">
+                      <Link href={`${base}/backlog`} className={link}>
                         Backlog
                       </Link>
                       .
@@ -99,20 +169,37 @@ export default async function PaginaDeSprints({ params }: { params: Promise<{ id
                   )}
                 </p>
               ) : (
-                <ul className="mt-3 divide-y divide-neutral-200">
+                <ul className="mt-4 overflow-hidden rounded-lg border border-linha">
                   {sprint.itens.map((item) => (
-                    <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                    <li
+                      key={item.id}
+                      className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-linha px-4 py-3 first:border-t-0 odd:bg-papel even:bg-fundo"
+                    >
                       <div className="min-w-0">
-                        <Link href={`${base}/itens/${item.id}`} className="font-medium underline">
+                        <Link href={`${base}/itens/${item.id}`} className={link}>
                           {item.titulo}
                         </Link>
-                        <p className="text-sm text-neutral-600">
-                          {nomeDoStatusDoItem[item.status]} · {nomeDoTipoDeItem[item.tipo]}
-                          {item.pontos !== null && ` · ${item.pontos} ${item.pontos === 1 ? "ponto" : "pontos"}`}
-                          {" · "}
-                          {item.responsavel ?? "Sem responsável"}
-                          {item.chamado && ` · Chamado: ${item.chamado.titulo}`}
+                        <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-apoio">
+                          <Selo tom={tomDoStatusDoItem[item.status]}>
+                            {nomeDoStatusDoItem[item.status]}
+                          </Selo>
+                          <span className="tabular-nums">
+                            {nomeDoTipoDeItem[item.tipo]}
+                            {item.pontos !== null && `, ${pontosPorExtenso(item.pontos)}`},{" "}
+                            {item.responsavel ?? "sem responsável"}
+                          </span>
                         </p>
+                        {item.chamado && (
+                          <p className="mt-1 text-sm">
+                            Chamado:{" "}
+                            <Link href={`${base}/chamados/${item.chamado.id}`} className={link}>
+                              <span className="font-mono text-apoio tabular-nums">
+                                #{item.chamado.numero}
+                              </span>{" "}
+                              {item.chamado.titulo}
+                            </Link>
+                          </p>
+                        )}
                       </div>
                       {/* Item Concluído não muda de Sprint */}
                       {aberta && item.status !== "concluido" && (
@@ -135,22 +222,6 @@ export default async function PaginaDeSprints({ params }: { params: Promise<{ id
           );
         })}
       </div>
-
-      {!projeto.arquivado && (
-        <section aria-labelledby="nova-sprint" className={`mt-8 max-w-lg ${cartao}`}>
-          <h2 id="nova-sprint" className="mb-4 text-lg font-semibold">
-            Nova Sprint
-          </h2>
-          <Formulario acao={acaoCriarSprint} enviar="Criar Sprint">
-            <input type="hidden" name="projetoId" value={projeto.id} />
-            <Campo nome="nome" titulo="Nome" required maxLength={100} />
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Campo nome="inicio" titulo="Início" type="date" required />
-              <Campo nome="fim" titulo="Fim" type="date" required />
-            </div>
-          </Formulario>
-        </section>
-      )}
-    </>
+    </div>
   );
 }

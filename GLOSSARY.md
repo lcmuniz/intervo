@@ -8,7 +8,11 @@ Gestão do ciclo ágil de desenvolvimento dos projetos de uma organização, com
 
 **Administrador**:
 Pessoa do time com alcance sobre todos os **Projetos**, responsável pela **Triagem**, pela **Ordem** do **Backlog** e pelos usuários.
-_Avoid_: Gestor, gerente, product owner
+_Avoid_: Gestor, product owner
+
+**Gerente**:
+Pessoa do time vinculada a **Projetos** específicos, que conduz o trabalho neles: faz a **Triagem**, define a **Ordem** do **Backlog** e reabre **Chamados**, além do que faz um **Desenvolvedor**. Não cria Projetos nem usuários.
+_Avoid_: Gestor, líder técnico, coordenador
 
 **Desenvolvedor**:
 Pessoa do time vinculada a **Projetos** específicos, que trabalha nos **Itens** e nas **Sprints** desses projetos.
@@ -22,8 +26,12 @@ _Avoid_: Cliente, área de negócio (como pessoa), demandante
 O **Usuário de negócio** que abriu um determinado **Chamado**.
 _Avoid_: Autor, requerente, dono do chamado
 
+**Solicitante externo**:
+Pessoa de fora da organização, usuária final de um sistema, que abre um **Chamado** pelo formulário público sem entrar no Intervo, informando o **Projeto**, nome e e-mail. Acompanha o Chamado por um link enviado por e-mail, onde lê os comentários dirigidos a ela e responde. Recebe o desfecho (Concluído, Recusado ou Cancelado) por e-mail.
+_Avoid_: Cliente, usuário anônimo, visitante
+
 **Time**:
-O conjunto de **Administradores** e **Desenvolvedores**, em oposição aos **Usuários de negócio**.
+O conjunto de **Administradores**, **Gerentes** e **Desenvolvedores**, em oposição aos **Usuários de negócio**.
 _Avoid_: Equipe técnica, TI
 
 ### Estrutura
@@ -57,7 +65,7 @@ A lista ordenada dos **Itens** de um **Projeto** que não estão em nenhuma **Sp
 _Avoid_: Fila, pendências
 
 **Ordem**:
-A posição de um **Item** no **Backlog**, definida pelo **Administrador**. Distinta da **Urgência**.
+A posição de um **Item** no **Backlog**, definida pelo **Administrador** ou pelo **Gerente**. Distinta da **Urgência**.
 _Avoid_: Prioridade, ranking
 
 **Sprint**:
@@ -70,16 +78,24 @@ _Avoid_: Kanban, board
 
 ### Ciclo de vida
 
+**Repasse**:
+A decisão de um **Usuário de negócio** de levar à **Triagem** um **Chamado** de **Solicitante externo**: ele passa de Recebido a Aberto. Se o pedido não fizer sentido, o negócio usa o **Cancelamento** em vez do Repasse.
+_Avoid_: Encaminhamento, aprovação
+
 **Triagem**:
-A decisão do **Administrador** sobre um **Chamado** recém-aberto: aceitar, recusar ou pedir mais informações ao **Solicitante**.
+A decisão do **Administrador** ou do **Gerente** sobre um **Chamado** recém-aberto: aceitar, recusar ou pedir mais informações ao **Solicitante**.
 _Avoid_: Análise inicial, aprovação
 
 **Recusa**:
 O desfecho da **Triagem** em que o **Chamado** não será atendido, sempre acompanhado de um motivo visível ao negócio.
-_Avoid_: Rejeição, cancelamento
+_Avoid_: Rejeição
+
+**Cancelamento**:
+A desistência de um **Chamado** por qualquer **Usuário de negócio** vinculado ao **Projeto**, em qualquer status menos Concluído, sempre com um motivo e o registro de quem cancelou. Não é **Recusa**: quem decide é o negócio, não o **Time**.
+_Avoid_: Desistência, exclusão
 
 **Status do chamado**:
-A situação de um **Chamado**: Aberto, Em análise, Planejado, Em desenvolvimento, Concluído ou Recusado. De Planejado em diante decorre da situação dos **Itens** vinculados, e não de escolha manual.
+A situação de um **Chamado**: Recebido (só os de **Solicitante externo**, até o **Repasse**), Aberto, Em análise, Planejado, Em desenvolvimento, Em homologação, Concluído, Recusado ou Cancelado. De Planejado a Em homologação decorre da situação dos **Itens** vinculados, e não de escolha manual. Concluído depende do aceite na **Homologação**.
 _Avoid_: Estado, fase, etapa
 
 **Status do item**:
@@ -87,8 +103,12 @@ A situação de um **Item** dentro da **Sprint**: A fazer, Em andamento, Em revi
 _Avoid_: Estado, coluna
 
 **Reabertura**:
-O retorno de um **Chamado** Concluído ou Recusado para Em análise, feito pelo **Administrador**.
+O retorno de um **Chamado** Concluído ou Recusado para Em análise, feito pelo **Administrador** ou pelo **Gerente**.
 _Avoid_: Reativação
+
+**Homologação**:
+A conferência da entrega pelo negócio. Quando o **Time** conclui todos os **Itens** de um **Chamado**, ele fica Em homologação até qualquer **Usuário de negócio** vinculado ao **Projeto** (ou o **Administrador**) aceitar ou reprovar, com registro de quem decidiu. O aceite encerra o Chamado como Concluído. A reprovação exige um motivo, que vira um **Item** do tipo Defeito no **Backlog**, e devolve o Chamado ao desenvolvimento.
+_Avoid_: Validação, aprovação, teste de aceitação
 
 **Previsão**:
 A data esperada de conclusão de um **Chamado**: o fim da **Sprint** mais distante entre as de seus **Itens**. Um chamado sem **Item** em **Sprint** não tem previsão.
@@ -107,6 +127,10 @@ _Avoid_: Resposta, mensagem
 **Comentário interno**:
 Uma mensagem em um **Chamado** visível apenas ao **Time**.
 _Avoid_: Nota, observação privada
+
+**Comentário ao solicitante**:
+Um **Comentário público** dirigido ao **Solicitante externo**, feito pelo negócio ou pelo **Time**. Ele recebe por e-mail um link direto para o comentário e responde pelo link de acompanhamento. Os demais comentários do Chamado, mesmo os públicos, não aparecem para ele.
+_Avoid_: Pergunta ao cliente, mensagem externa
 
 **Linha do tempo**:
 O registro, visível ao negócio, das mudanças de **Status do chamado** e dos vínculos com **Itens**, com autor e data.

@@ -5,6 +5,7 @@ import { contextoDeTeste } from "../../testes/contexto";
 import type { Usuario } from "./acesso";
 import { obterChamado } from "./chamados";
 import { AcessoNegado } from "./contexto";
+import { aceitarHomologacao } from "./homologacao";
 import { cancelarItem, editarItem } from "./itens";
 import { arquivarProjeto } from "./projetos";
 import { mudarStatusDoItem, obterQuadro } from "./quadro";
@@ -19,7 +20,7 @@ const datas = { inicio: "2026-02-02", fim: "2026-02-13" };
 /** Uma Sprint ativa no Projeto, com os Itens dados dentro dela. */
 async function sprintAtivaCom(projetoId: string, ...itemIds: string[]) {
   const admin = await administrador();
-  const sprint = await criarSprint(ctx, admin, { projetoId, nome: "Sprint 1", ...datas });
+  const sprint = await criarSprint(ctx, admin, { projetoId, ...datas });
   for (const itemId of itemIds) await moverItemParaSprint(ctx, admin, itemId, sprint.id);
   await iniciarSprint(ctx, admin, sprint.id);
   return sprint;
@@ -51,7 +52,6 @@ test("o Quadro mostra só os Itens da Sprint ativa, nas quatro colunas", async (
   await cancelarItem(ctx, admin, cancelado);
   const outra = await criarSprint(ctx, admin, {
     projetoId: projeto.id,
-    nome: "Sprint 2",
     inicio: "2026-02-16",
     fim: "2026-02-27",
   });
@@ -59,7 +59,7 @@ test("o Quadro mostra só os Itens da Sprint ativa, nas quatro colunas", async (
 
   const quadro = await obterQuadro(ctx, davi, projeto.id);
 
-  expect(quadro.sprint).toEqual({ id: sprint.id, nome: "Sprint 1", ...datas });
+  expect(quadro.sprint).toEqual({ id: sprint.id, nome: "Sprint #1", ...datas });
   expect(await colunas(davi, projeto.id)).toEqual({
     a_fazer: ["A", "B"],
     em_andamento: [],
@@ -72,7 +72,7 @@ test("Projeto sem Sprint ativa tem Quadro vazio", async () => {
   const admin = await administrador();
   const projeto = await projetoCom("Portal");
   const a = await item(projeto.id, "A");
-  const sprint = await criarSprint(ctx, admin, { projetoId: projeto.id, nome: "Sprint 1", ...datas });
+  const sprint = await criarSprint(ctx, admin, { projetoId: projeto.id, ...datas });
   await moverItemParaSprint(ctx, admin, a, sprint.id);
 
   const quadro = await obterQuadro(ctx, admin, projeto.id);
@@ -140,7 +140,6 @@ test("só Itens da Sprint ativa mudam de status", async () => {
   await cancelarItem(ctx, admin, cancelado);
   const outra = await criarSprint(ctx, admin, {
     projetoId: projeto.id,
-    nome: "Sprint 2",
     inicio: "2026-02-16",
     fim: "2026-02-27",
   });
@@ -156,7 +155,7 @@ test("só Itens da Sprint ativa mudam de status", async () => {
   await expect(mudarStatusDoItem(ctx, admin, naAtiva, "pronto")).rejects.toThrow("Status inválido.");
 });
 
-test("o Chamado acompanha os Itens até Concluído, sem ação de ninguém", async () => {
+test("o Chamado acompanha os Itens até a homologação, sem ação de ninguém", async () => {
   const nina = await usuarioDeNegocio("Nina");
   const davi = await desenvolvedor("Davi");
   const projeto = await projetoCom("Portal", nina, davi);
@@ -175,7 +174,7 @@ test("o Chamado acompanha os Itens até Concluído, sem ação de ninguém", asy
 
   await mudarStatusDoItem(ctx, davi, b, "concluido");
   expect(await obterChamado(ctx, nina, chamadoId)).toMatchObject({
-    status: "concluido",
+    status: "em_homologacao",
     previsao: null,
     podeReceberItens: false,
   });
@@ -183,11 +182,11 @@ test("o Chamado acompanha os Itens até Concluído, sem ação de ninguém", asy
     "aberto>em_analise",
     "em_analise>planejado",
     "planejado>em_desenvolvimento",
-    "em_desenvolvimento>concluido",
+    "em_desenvolvimento>em_homologacao",
   ]);
   expect((await obterChamado(ctx, nina, chamadoId)).linhaDoTempo.at(-1)).toMatchObject({
     autor: "Davi",
-    statusNovo: "concluido",
+    statusNovo: "em_homologacao",
   });
 });
 
@@ -209,7 +208,7 @@ test("mover um Item de volta rebaixa o status do Chamado", async () => {
   await mudarStatusDoItem(ctx, davi, a, "a_fazer");
   expect((await obterChamado(ctx, nina, chamadoId)).status).toBe("planejado");
   expect((await mudancas(nina, chamadoId)).slice(-2)).toEqual([
-    "concluido>em_desenvolvimento",
+    "em_homologacao>em_desenvolvimento",
     "em_desenvolvimento>planejado",
   ]);
 });
@@ -237,6 +236,7 @@ test("um Chamado Concluído não recebe mais Itens", async () => {
   const a = await item(projeto.id, "A", chamadoId);
   await sprintAtivaCom(projeto.id, a);
   await mudarStatusDoItem(ctx, await administrador(), a, "concluido");
+  await aceitarHomologacao(ctx, nina, chamadoId);
 
   await expect(item(projeto.id, "Mais um", chamadoId)).rejects.toThrow(
     "Este Chamado está Concluído. Para receber Itens, ele precisa ser reaberto.",
@@ -291,9 +291,9 @@ test("um Item Concluído não é cancelado, não troca de Chamado e não muda de
   await expect(moverItemParaSprint(ctx, admin, a, null)).rejects.toThrow(
     "Um Item Concluído não pode mudar de Sprint.",
   );
-  expect((await obterChamado(ctx, nina, chamadoId)).status).toBe("concluido");
+  expect((await obterChamado(ctx, nina, chamadoId)).status).toBe("em_homologacao");
 
   // editar sem trocar de Chamado continua permitido
   await editarItem(ctx, admin, a, { ...dados, titulo: "A, revisado", chamadoId });
-  expect((await obterChamado(ctx, nina, chamadoId)).status).toBe("concluido");
+  expect((await obterChamado(ctx, nina, chamadoId)).status).toBe("em_homologacao");
 });

@@ -1,8 +1,9 @@
-import { and, asc, desc, eq, ilike, or } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, max, or } from "drizzle-orm";
 import {
   chamados,
   eventosDoChamado,
   itens,
+  projetos,
   sprints,
   tipoDeChamado,
   type TipoDeChamado,
@@ -10,7 +11,7 @@ import {
   type Urgencia,
   usuarios,
 } from "@/db/esquema";
-import { ehDoTime, type Usuario } from "./acesso";
+import { ehDoTime, ehGestor, type Usuario } from "./acesso";
 import {
   type ArquivoRecebido,
   guardarAnexos,
@@ -20,6 +21,7 @@ import {
 import { AcessoNegado, type Contexto, ehId, ErroDeNegocio } from "./contexto";
 import { statusDoChamado, type StatusDoChamado } from "./derivacao";
 import { registrarMudancaDeStatus } from "./linha-do-tempo";
+import { notificarChamadoAberto } from "./notificacoes";
 import { exigirAcessoAoProjeto } from "./projetos";
 import { carregarStatus } from "./status-do-chamado";
 
@@ -40,10 +42,10 @@ export type EventoDaLinhaDoTempo = {
   item: string | null;
 };
 
-type Conteudo = { titulo: string; descricao: string; urgencia: Urgencia };
+export type Conteudo = { titulo: string; descricao: string; urgencia: Urgencia };
 
 /** Valida e limpa o que o Solicitante escreve, na abertura e na edição. */
-function validarConteudo(dados: Conteudo): Conteudo {
+export function validarConteudo(dados: Conteudo): Conteudo {
   // título é uma linha só: quebras viram espaço (ele vai para listas e para o assunto de e-mails)
   const titulo = dados.titulo.replace(/\s+/g, " ").trim();
   const descricao = dados.descricao.trim();
@@ -65,6 +67,63 @@ function validarConteudo(dados: Conteudo): Conteudo {
   return { titulo, descricao, urgencia: dados.urgencia };
 }
 
+export function validarTipo(tipo: TipoDeChamado) {
+  if (!tipoDeChamado.enumValues.includes(tipo)) {
+    throw new ErroDeNegocio("Escolha o tipo do Chamado.");
+  }
+  return tipo;
+}
+
+/**
+ * Grava um Chamado já validado com o próximo número do Projeto e o primeiro evento da
+ * Linha do tempo. Recebido é a entrada do Chamado de Solicitante externo; Aberto, a dos demais.
+ */
+export async function gravarChamado(
+  ctx: Contexto,
+  solicitante: Usuario,
+  dados: Conteudo & {
+    projetoId: string;
+    tipo: TipoDeChamado;
+    anexos?: ReturnType<typeof validarAnexos>;
+    situacao?: "aberto" | "recebido";
+    codigoDeAcompanhamento?: string;
+  },
+) {
+  const situacao = dados.situacao ?? "aberto";
+  return ctx.db.transaction(async (tx) => {
+    // trava o Projeto para que dois Chamados simultâneos não recebam o mesmo número
+    await tx.select({ id: projetos.id }).from(projetos).where(eq(projetos.id, dados.projetoId)).for("update");
+    const [{ ultimo }] = await tx
+      .select({ ultimo: max(chamados.numero) })
+      .from(chamados)
+      .where(eq(chamados.projetoId, dados.projetoId));
+    const [chamado] = await tx
+      .insert(chamados)
+      .values({
+        titulo: dados.titulo,
+        descricao: dados.descricao,
+        urgencia: dados.urgencia,
+        tipo: dados.tipo,
+        projetoId: dados.projetoId,
+        numero: (ultimo ?? 0) + 1,
+        solicitanteId: solicitante.id,
+        situacao,
+        codigoDeAcompanhamento: dados.codigoDeAcompanhamento,
+        abertoEm: ctx.agora(),
+      })
+      .returning({ id: chamados.id, numero: chamados.numero });
+    await registrarMudancaDeStatus(tx, ctx, solicitante, {
+      chamadoId: chamado.id,
+      statusAnterior: null,
+      statusNovo: situacao,
+    });
+    if (dados.anexos?.length) {
+      await guardarAnexos(tx, ctx, solicitante, { chamadoId: chamado.id }, dados.anexos);
+    }
+    return chamado;
+  });
+}
+
 export async function abrirChamado(
   ctx: Contexto,
   ator: Usuario,
@@ -73,30 +132,24 @@ export async function abrirChamado(
   if (ator.papel !== "negocio") throw new AcessoNegado();
   await exigirAcessoAoProjeto(ctx, ator, dados.projetoId);
   const conteudo = validarConteudo(dados);
-  if (!tipoDeChamado.enumValues.includes(dados.tipo)) {
-    throw new ErroDeNegocio("Escolha o tipo do Chamado.");
-  }
+  const tipo = validarTipo(dados.tipo);
   const anexos = validarAnexos(ctx, dados.anexos);
 
-  return ctx.db.transaction(async (tx) => {
-    const [chamado] = await tx
-      .insert(chamados)
-      .values({
-        ...conteudo,
-        tipo: dados.tipo,
-        projetoId: dados.projetoId,
-        solicitanteId: ator.id,
-        abertoEm: ctx.agora(),
-      })
-      .returning({ id: chamados.id });
-    await registrarMudancaDeStatus(tx, ctx, ator, {
-      chamadoId: chamado.id,
-      statusAnterior: null,
-      statusNovo: "aberto",
-    });
-    await guardarAnexos(tx, ctx, ator, { chamadoId: chamado.id }, anexos);
-    return chamado;
+  const criado = await gravarChamado(ctx, ator, {
+    ...conteudo,
+    tipo,
+    projetoId: dados.projetoId,
+    anexos,
   });
+  await notificarChamadoAberto(ctx, {
+    projetoId: dados.projetoId,
+    chamadoId: criado.id,
+    numero: criado.numero,
+    titulo: conteudo.titulo,
+    autorId: ator.id,
+    autor: ator.nome,
+  });
+  return criado;
 }
 
 /** Devolve o Chamado se o ator alcança o Projeto dele; AcessoNegado caso contrário, exista ele ou não. */
@@ -111,21 +164,56 @@ export async function exigirAcessoAoChamado(ctx: Contexto, ator: Usuario, chamad
 const podeEditar = (ator: Usuario, chamado: { solicitanteId: string; situacao: string }) =>
   chamado.solicitanteId === ator.id && chamado.situacao === "aberto";
 
-/** Triagem é do Administrador, sobre Chamado Aberto de Projeto que não foi arquivado. */
+/** Aceitar ou reprovar a entrega é de qualquer Usuário de negócio vinculado ao Projeto (ou do Administrador). */
+export const podeHomologar = (
+  ator: Usuario,
+  chamado: { projetoArquivado: boolean },
+) => (ator.papel === "administrador" || ator.papel === "negocio") && !chamado.projetoArquivado;
+
+/** Cancelar é de qualquer Usuário de negócio vinculado ao Projeto, em qualquer status menos Concluído. */
+export const podeCancelar = (
+  ator: Usuario,
+  chamado: { projetoArquivado: boolean },
+  status: StatusDoChamado,
+) =>
+  ator.papel === "negocio" &&
+  status !== "concluido" &&
+  status !== "cancelado" &&
+  !chamado.projetoArquivado;
+
+/** O Repasse do Chamado externo à Triagem é de qualquer Usuário de negócio vinculado ao Projeto. */
+export const podeRepassar = (
+  ator: Usuario,
+  chamado: { situacao: string; projetoArquivado: boolean },
+) => ator.papel === "negocio" && chamado.situacao === "recebido" && !chamado.projetoArquivado;
+
+/** Triagem é do Administrador ou do Gerente do Projeto, sobre Chamado Aberto de Projeto que não foi arquivado. */
 export const podeTriar = (
   ator: Usuario,
   chamado: { situacao: string; projetoArquivado: boolean },
-) => ator.papel === "administrador" && chamado.situacao === "aberto" && !chamado.projetoArquivado;
+) => ehGestor(ator.papel) && chamado.situacao === "aberto" && !chamado.projetoArquivado;
 
 export async function obterChamado(ctx: Contexto, ator: Usuario, chamadoId: string) {
   const chamado = await exigirAcessoAoChamado(ctx, ator, chamadoId);
-  const [solicitante] = await ctx.db
-    .select({ id: usuarios.id, nome: usuarios.nome })
+  const [{ papel, email, ...solicitante }] = await ctx.db
+    .select({ id: usuarios.id, nome: usuarios.nome, papel: usuarios.papel, email: usuarios.email })
     .from(usuarios)
     .where(eq(usuarios.id, chamado.solicitanteId));
+  const [homologadoPor] = chamado.homologadoPorId
+    ? await ctx.db
+        .select({ id: usuarios.id, nome: usuarios.nome })
+        .from(usuarios)
+        .where(eq(usuarios.id, chamado.homologadoPorId))
+    : [];
+  const [canceladoPor] = chamado.canceladoPorId
+    ? await ctx.db
+        .select({ id: usuarios.id, nome: usuarios.nome })
+        .from(usuarios)
+        .where(eq(usuarios.id, chamado.canceladoPorId))
+    : [];
   const [original] = chamado.duplicadoDeId
     ? await ctx.db
-        .select({ id: chamados.id, titulo: chamados.titulo })
+        .select({ id: chamados.id, numero: chamados.numero, titulo: chamados.titulo })
         .from(chamados)
         .where(eq(chamados.id, chamado.duplicadoDeId))
     : [];
@@ -158,6 +246,7 @@ export async function obterChamado(ctx: Contexto, ator: Usuario, chamadoId: stri
   const { status, previsao } = (await carregarStatus(ctx.db, [chamado.id])).get(chamado.id)!;
   return {
     id: chamado.id,
+    numero: chamado.numero,
     projetoId: chamado.projetoId,
     titulo: chamado.titulo,
     descricao: chamado.descricao,
@@ -168,9 +257,23 @@ export async function obterChamado(ctx: Contexto, ator: Usuario, chamadoId: stri
     previsao,
     abertoEm: chamado.abertoEm,
     solicitante,
+    /** E-mail de quem abriu pelo formulário público; null nos Chamados abertos por Usuário de negócio. */
+    solicitanteExterno: papel === "externo" ? { email } : null,
+    homologacao:
+      chamado.homologadoEm && status === "concluido"
+        ? { em: chamado.homologadoEm, por: homologadoPor ?? null }
+        : null,
     recusa:
       chamado.situacao === "recusado"
         ? { motivo: chamado.motivoDaRecusa ?? "", duplicadoDe: original ?? null }
+        : null,
+    cancelamento:
+      chamado.situacao === "cancelado"
+        ? {
+            motivo: chamado.motivoDoCancelamento ?? "",
+            em: chamado.canceladoEm,
+            por: canceladoPor ?? null,
+          }
         : null,
     // as colunas de status são texto livre, mas só registrarMudancaDeStatus grava nelas.
     // Nos eventos de vínculo, `detalhe` guarda o título que o Item tinha naquele momento.
@@ -185,8 +288,11 @@ export async function obterChamado(ctx: Contexto, ator: Usuario, chamadoId: stri
     })),
     podeEditar: podeEditar(ator, chamado),
     podeTriar: podeTriar(ator, chamado),
+    podeRepassar: podeRepassar(ator, chamado),
+    podeHomologar: podeHomologar(ator, chamado) && status === "em_homologacao",
+    podeCancelar: podeCancelar(ator, chamado, status),
     podeReabrir:
-      ator.papel === "administrador" &&
+      ehGestor(ator.papel) &&
       (status === "concluido" || status === "recusado") &&
       !chamado.projetoArquivado,
     // Chamado Concluído só volta a receber Itens pela Reabertura
@@ -220,10 +326,31 @@ export async function editarChamado(
 }
 
 /** Vem do endereço da página: valores que não existem são ignorados, não recusados. */
-export type FiltroDeChamados = { status?: string; tipo?: string; busca?: string };
+export type FiltroDeChamados = { status?: string | readonly string[]; tipo?: string; busca?: string };
 
 const umDe = <T extends string>(validos: readonly T[], valor: string | undefined) =>
   validos.find((valido) => valido === valor);
+
+function normalizarFiltroDeStatus(valor: FiltroDeChamados["status"]) {
+  if (valor === undefined) return null;
+  if (Array.isArray(valor)) {
+    const validos = valor.filter((item): item is StatusDoChamado =>
+      (statusDoChamado as readonly string[]).includes(item),
+    );
+    // lista vazia explícita significa "nenhum status marcado"
+    if (valor.length === 0) return new Set<StatusDoChamado>();
+    return validos.length ? new Set<StatusDoChamado>(validos) : null;
+  }
+  if (typeof valor !== "string") return null;
+  const partes = valor
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const validos = partes.filter((item): item is StatusDoChamado =>
+    (statusDoChamado as readonly string[]).includes(item),
+  );
+  return validos.length ? new Set<StatusDoChamado>(validos) : null;
+}
 
 /** Todos os Chamados do Projeto, de qualquer Solicitante, do mais novo ao mais antigo. */
 export async function listarChamados(
@@ -233,15 +360,18 @@ export async function listarChamados(
   filtro: FiltroDeChamados = {},
 ) {
   await exigirAcessoAoProjeto(ctx, ator, projetoId);
-  const status = umDe(statusDoChamado, filtro.status);
+  const statusPermitidos = normalizarFiltroDeStatus(filtro.status);
   const tipo = umDe(tipoDeChamado.enumValues, filtro.tipo);
   const busca = filtro.busca?.trim().slice(0, TAMANHO_MAXIMO_DA_BUSCA);
   // % e _ digitados pelo usuário são texto, não curingas
   const padrao = busca && `%${busca.replace(/[\\%_]/g, "\\$&")}%`;
+  const numeroBuscado = busca?.match(/^#?(\d+)$/)?.[1];
+  const numeroInt = numeroBuscado ? Number(numeroBuscado) : null;
 
   const linhas = await ctx.db
     .select({
       id: chamados.id,
+      numero: chamados.numero,
       titulo: chamados.titulo,
       tipo: chamados.tipo,
       urgencia: chamados.urgencia,
@@ -254,10 +384,18 @@ export async function listarChamados(
       and(
         eq(chamados.projetoId, projetoId),
         tipo && eq(chamados.tipo, tipo),
-        padrao ? or(ilike(chamados.titulo, padrao), ilike(chamados.descricao, padrao)) : undefined,
+        padrao
+          ? or(
+              ilike(chamados.titulo, padrao),
+              ilike(chamados.descricao, padrao),
+              numeroInt !== null && Number.isSafeInteger(numeroInt) && numeroInt <= 2_147_483_647
+                ? eq(chamados.numero, numeroInt)
+                : undefined,
+            )
+          : undefined,
       ),
     )
-    .orderBy(desc(chamados.abertoEm));
+    .orderBy(desc(chamados.abertoEm), desc(chamados.numero));
 
   // shortcut: o status é calculado e por isso filtrado aqui, depois de carregar os Chamados do Projeto;
   // se um Projeto passar de alguns milhares de Chamados, guardar o status calculado em coluna e filtrar no banco.
@@ -267,5 +405,5 @@ export async function listarChamados(
   );
   return linhas
     .map((linha) => ({ ...linha, ...calculados.get(linha.id)! }))
-    .filter((chamado) => !status || chamado.status === status);
+    .filter((chamado) => !statusPermitidos || statusPermitidos.has(chamado.status));
 }

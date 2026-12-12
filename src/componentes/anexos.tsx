@@ -1,29 +1,71 @@
 import { type Anexo, MAXIMO_DE_ARQUIVOS, tamanhoLegivel } from "@/casos-de-uso/anexos-armazenados";
-import { rotulo } from "./estilos";
+import { PreviaDosAnexos } from "./previa-dos-anexos";
+import { link, rotulo } from "./estilos";
+import { ImagemAmpliavel } from "./imagem-ampliavel";
 
 /** Lista de anexos com nome original e tamanho. Imagens ganham uma miniatura. */
-export function ListaDeAnexos({ anexos }: { anexos: Anexo[] }) {
+export function ListaDeAnexos({
+  anexos,
+  base = "/anexos",
+}: {
+  anexos: Anexo[];
+  /** Rota que entrega o arquivo. A do link de acompanhamento confere o código em vez da sessão. */
+  base?: string;
+}) {
   if (anexos.length === 0) return null;
   return (
     <ul className="mt-2 flex flex-wrap gap-3">
       {anexos.map((anexo) => (
         <li key={anexo.id} className="text-sm">
-          <a href={`/anexos/${anexo.id}`} className="block underline" target={anexo.ehImagem ? "_blank" : undefined}>
-            {anexo.ehImagem && (
-              // eslint-disable-next-line @next/next/no-img-element -- o arquivo é servido pela rota que confere o acesso, não pelo otimizador de imagens
-              <img
-                src={`/anexos/${anexo.id}`}
-                alt=""
-                loading="lazy"
-                className="mb-1 h-24 max-w-48 rounded border border-neutral-200 object-cover"
-              />
-            )}
-            {anexo.nome}
-          </a>
-          <span className="text-neutral-600"> ({tamanhoLegivel(anexo.tamanho)})</span>
+          {anexo.ehImagem ? (
+            <ImagemAmpliavel endereco={`${base}/${anexo.id}`} nome={anexo.nome} />
+          ) : (
+            <a href={`${base}/${anexo.id}`} className={`block ${link}`}>
+              {anexo.nome}
+            </a>
+          )}
+          <span className="text-apoio"> ({tamanhoLegivel(anexo.tamanho)})</span>
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Caixas de marcar para escolher anexos já guardados (envia `anexoIds`). Começam todas marcadas. */
+export function EscolhaDeAnexos({ anexos, titulo }: { anexos: Anexo[]; titulo: string }) {
+  return (
+    <fieldset>
+      <legend className={rotulo}>{titulo}</legend>
+      <ul className="mt-2 flex flex-wrap gap-3">
+        {anexos.map((anexo) => (
+          <li key={anexo.id}>
+            <label className="flex w-36 cursor-pointer flex-col gap-1 text-sm">
+              {anexo.ehImagem ? (
+                // eslint-disable-next-line @next/next/no-img-element -- o arquivo é servido pela rota que confere o acesso
+                <img
+                  src={`/anexos/${anexo.id}`}
+                  alt=""
+                  width={144}
+                  height={96}
+                  loading="lazy"
+                  className="h-24 w-36 rounded-lg border border-linha bg-fundo object-cover"
+                />
+              ) : (
+                <span className="flex h-24 w-36 items-center justify-center rounded-lg border border-linha bg-fundo text-apoio">
+                  arquivo
+                </span>
+              )}
+              <span className="flex items-start gap-2">
+                <input type="checkbox" name="anexoIds" value={anexo.id} defaultChecked className="mt-1" />
+                <span className="min-w-0 truncate" title={anexo.nome}>
+                  {anexo.nome}
+                </span>
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+    </fieldset>
   );
 }
 
@@ -31,14 +73,19 @@ export function ListaDeAnexos({ anexos }: { anexos: Anexo[] }) {
 export function CampoDeAnexos({
   id = "anexos",
   limites,
+  titulo = "Anexos (opcional)",
+  tipos = "Imagens, PDF e documentos.",
 }: {
   id?: string;
   limites: { tamanhoMaximoEmBytes: number; tiposAceitos: string[] };
+  titulo?: string;
+  /** Frase que diz que tipos de arquivo cabem, ao fim da dica. */
+  tipos?: string;
 }) {
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={id} className={rotulo}>
-        Anexos (opcional)
+        {titulo}
       </label>
       <input
         id={id}
@@ -47,12 +94,13 @@ export function CampoDeAnexos({
         multiple
         accept={limites.tiposAceitos.join(",")}
         aria-describedby={`dica-${id}`}
-        className="text-sm file:mr-3 file:rounded-md file:border file:border-neutral-300 file:bg-white file:px-3 file:py-1.5 file:text-sm hover:file:bg-neutral-100"
+        className="text-sm file:mr-3 file:min-h-11 file:cursor-pointer file:rounded-lg file:border file:border-solid file:border-linha file:bg-papel file:px-3 file:py-2 file:text-sm file:font-medium file:text-tinta hover:file:border-teal sm:file:min-h-10"
       />
-      <p id={`dica-${id}`} className="text-sm text-neutral-600">
-        Até {MAXIMO_DE_ARQUIVOS} arquivos, de no máximo {tamanhoLegivel(limites.tamanhoMaximoEmBytes)} cada.
-        Imagens, PDF e documentos.
+      <p id={`dica-${id}`} className="text-sm text-apoio">
+        Até {MAXIMO_DE_ARQUIVOS} arquivos, de no máximo {tamanhoLegivel(limites.tamanhoMaximoEmBytes)} cada.{" "}
+        {tipos} Também dá para colar uma captura de tela (Ctrl+V).
       </p>
+      <PreviaDosAnexos campo={id} />
     </div>
   );
 }

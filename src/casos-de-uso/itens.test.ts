@@ -12,7 +12,9 @@ import {
   listarResponsaveisPossiveis,
   moverItemNoBacklog,
   obterItem,
+  origemDoNovoItem,
 } from "./itens";
+import { comentar } from "./comentarios";
 import { arquivarProjeto, criarProjeto, vincularUsuario } from "./projetos";
 import { aceitarChamado, recusarChamado } from "./triagem";
 
@@ -92,7 +94,7 @@ test("o Item mostra o Chamado de origem com sua Urgência, no detalhe e no Backl
   const projeto = await projetoCom("Portal", nina, davi);
   const chamadoId = await chamadoDe(nina, projeto.id, "Guia não emite");
   const { id } = await criarItem(ctx, davi, { projetoId: projeto.id, chamadoId, ...item });
-  const origem = { id: chamadoId, titulo: "Guia não emite", urgencia: "alta" };
+  const origem = { id: chamadoId, numero: 1, titulo: "Guia não emite", urgencia: "alta" };
 
   expect((await obterItem(ctx, davi, id)).chamado).toEqual(origem);
   expect((await listarBacklog(ctx, davi, projeto.id))[0].chamado).toEqual(origem);
@@ -391,4 +393,40 @@ test("movimento inválido é recusado", async () => {
 
   // @ts-expect-error valor inválido de propósito, como chegaria de um formulário adulterado
   await expect(moverItemNoBacklog(ctx, admin, id, "lado")).rejects.toThrow("Movimento inválido.");
+});
+
+test("o Item copia texto e tipo do Chamado e leva só os anexos escolhidos, que precisam ser do Chamado de origem", async () => {
+  const davi = await desenvolvedor("Davi");
+  const nina = await usuarioDeNegocio("Nina");
+  const projeto = await projetoCom("Portal", davi, nina);
+  const png = (nome: string) => ({ nome, tipo: "image/png", dados: new Uint8Array(10) });
+  const { id: chamadoId } = await abrirChamado(ctx, nina, {
+    projetoId: projeto.id,
+    titulo: "Erro ao emitir guia",
+    descricao: "Tela em branco.",
+    tipo: "problema",
+    urgencia: "alta",
+    anexos: [png("tela.png")],
+  });
+  await aceitarChamado(ctx, await administrador(), chamadoId);
+  await comentar(ctx, nina, chamadoId, { texto: "Outra tela.", anexos: [png("outra.png")] });
+  const outroChamado = await chamadoDe(nina, projeto.id, "Outro");
+
+  const origem = await origemDoNovoItem(ctx, davi, projeto.id, chamadoId);
+  expect(origem).toMatchObject({ titulo: "Erro ao emitir guia", descricao: "Tela em branco.", tipo: "defeito" });
+  expect(origem.anexos.map((a) => a.nome)).toEqual(["tela.png", "outra.png"]);
+  await expect(origemDoNovoItem(ctx, nina, projeto.id, chamadoId)).rejects.toThrow(AcessoNegado);
+
+  const segunda = origem.anexos[1].id;
+  await expect(
+    criarItem(ctx, davi, { projetoId: projeto.id, ...item, chamadoId: outroChamado, anexoIds: [segunda] }),
+  ).rejects.toThrow("Os anexos escolhidos não são do Chamado de origem.");
+  await expect(criarItem(ctx, davi, { projetoId: projeto.id, ...item, anexoIds: [segunda] })).rejects.toThrow(
+    "Para levar anexos, escolha o Chamado de origem.",
+  );
+
+  const { id } = await criarItem(ctx, davi, { projetoId: projeto.id, ...item, chamadoId, anexoIds: [segunda] });
+  expect((await obterItem(ctx, davi, id)).anexos.map((a) => a.nome)).toEqual(["outra.png"]);
+  // o arquivo não foi copiado: o Chamado segue com os seus
+  expect((await obterChamado(ctx, nina, chamadoId)).anexos).toHaveLength(1);
 });

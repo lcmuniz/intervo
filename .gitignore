@@ -50,3 +50,6 @@ temp/
 # playwright
 /test-results/
 /playwright-report/
+
+# skills do Claude, locais de cada máquina
+/.claude/skills/

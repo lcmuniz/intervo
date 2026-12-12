@@ -50,8 +50,20 @@ test("senha errada e e-mail desconhecido são recusados com o mesmo erro", async
 
   await expect(senhaErrada).rejects.toThrow(CredenciaisInvalidas);
   await expect(emailDesconhecido).rejects.toThrow(CredenciaisInvalidas);
-  await expect(senhaErrada).rejects.toThrow("E-mail ou senha incorretos.");
-  await expect(emailDesconhecido).rejects.toThrow("E-mail ou senha incorretos.");
+  await expect(senhaErrada).rejects.toThrow("E-mail, username ou senha incorretos.");
+  await expect(emailDesconhecido).rejects.toThrow("E-mail, username ou senha incorretos.");
+});
+
+test("o usuário pode entrar usando o username em vez do e-mail", async () => {
+  await garantirAdministradorInicial(ctx, admin);
+
+  const sessao = await entrar(ctx, { email: "  ADMIN ", senha: admin.senha });
+
+  expect(await usuarioDaSessao(ctx, sessao.token)).toMatchObject({
+    email: "admin@exemplo.com",
+    username: "admin",
+    nome: "Ana Admin",
+  });
 });
 
 test("um token que não corresponde a nenhuma sessão não identifica ninguém", async () => {

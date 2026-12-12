@@ -7,20 +7,37 @@ import {
   TAMANHO_MAXIMO_DO_TITULO,
 } from "@/casos-de-uso/chamados";
 import { listarComentarios, TAMANHO_MAXIMO_DO_COMENTARIO } from "@/casos-de-uso/comentarios";
+import type { StatusDoChamado } from "@/casos-de-uso/derivacao";
 import { TAMANHO_MAXIMO_DO_MOTIVO } from "@/casos-de-uso/triagem";
 import { dataEHora, dia, nomeDaUrgencia, nomeDoStatus, nomeDoTipo } from "@/componentes/chamados";
-import { botaoPrimario, botaoSecundario, campo, cartao, rotulo } from "@/componentes/estilos";
+import {
+  botaoDeAcao,
+  botaoPrimario,
+  botaoSecundario,
+  campo,
+  cartao,
+  link,
+  rotulo,
+  tituloDePagina,
+  tituloDeSecao,
+} from "@/componentes/estilos";
 import { Formulario } from "@/componentes/formulario";
+import { previsaoVencida } from "@/componentes/linha-de-chamado";
 import { CampoDeAnexos, ListaDeAnexos } from "@/componentes/anexos";
 import { Campo } from "@/componentes/campo";
-import { nomeDoStatusDoItem, nomeDoTipoDeItem } from "@/componentes/itens";
+import { nomeDoStatusDoItem, nomeDoTipoDeItem, tomDoStatusDoItem } from "@/componentes/itens";
+import { Percurso, Selo, SeloDeStatus } from "@/componentes/status";
 import { tipoDeItem } from "@/db/esquema";
 import { contexto } from "@/servidor/contexto";
 import {
   acaoAceitarChamado,
+  acaoAceitarHomologacao,
+  acaoCancelarChamado,
   acaoComentar,
   acaoReabrirChamado,
   acaoRecusarChamado,
+  acaoRepassarChamado,
+  acaoReprovarHomologacao,
 } from "../acoes";
 import { carregarChamado, type ParametrosDoChamado } from "./carregar";
 
@@ -34,46 +51,101 @@ function descricaoDoEvento(evento: EventoDaLinhaDoTempo) {
   if (!evento.statusNovo) return "";
   return evento.statusAnterior
     ? `De ${nomeDoStatus[evento.statusAnterior]} para ${nomeDoStatus[evento.statusNovo]}`
-    : "Chamado aberto";
+    : evento.statusNovo === "recebido"
+      ? "Chamado recebido pelo formulário externo"
+      : "Chamado aberto";
 }
 
 export default async function PaginaDoChamado(props: ParametrosDoChamado) {
   const { usuario, projeto, chamado } = await carregarChamado(props);
   const base = `/projetos/${projeto.id}`;
+  // quando o Chamado chegou a cada status, pela última vez
+  const datas: Partial<Record<StatusDoChamado, string>> = {};
+  for (const evento of chamado.linhaDoTempo) {
+    if (evento.statusNovo) datas[evento.statusNovo] = dataEHora(evento.em).split(",")[0];
+  }
+  // Concluído e Em homologação mostram quando o trabalho terminou; Recusado não tem prazo; os demais, a Previsão
+  const prazo: [string, string][] =
+    chamado.status === "concluido"
+      ? [["Concluído em", datas.concluido ?? ""]]
+      : chamado.status === "em_homologacao"
+        ? [["Entregue em", datas.em_homologacao ?? ""]]
+        : chamado.status === "recusado" || chamado.status === "cancelado" || chamado.status === "recebido"
+          ? []
+          : [["Previsão", chamado.previsao ? dia(chamado.previsao) : "Sem previsão"]];
+  const vencida = previsaoVencida(
+    chamado.status,
+    chamado.previsao,
+    contexto().agora().toISOString().slice(0, 10),
+  );
   const comentarios = await listarComentarios(contexto(), usuario, chamado.id);
   const outrosChamados = chamado.podeTriar
     ? (await listarChamados(contexto(), usuario, projeto.id)).filter((c) => c.id !== chamado.id)
     : [];
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="mx-auto flex max-w-6xl flex-col gap-6">
       <article className={cartao}>
         <p className="text-sm">
-          <Link href={base} className="underline">
+          <Link href={base} className={link}>
             Chamados
           </Link>
         </p>
-        <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
-          <h1 className="text-xl font-semibold">{chamado.titulo}</h1>
+        <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
+          <h1 className={`max-w-prose ${tituloDePagina}`}>
+            <span className="mr-2 font-mono text-apoio tabular-nums">#{chamado.numero}</span>
+            {chamado.titulo}
+          </h1>
           {chamado.podeEditar && (
             <Link href={`${base}/chamados/${chamado.id}/editar`} className={botaoSecundario}>
               Editar
             </Link>
           )}
         </div>
+        {/* o percurso já diz o status; o selo só aparece fora dele (Recebido, Recusado, Cancelado) */}
+        {chamado.status === "recusado" || chamado.status === "cancelado" || chamado.status === "recebido" ? (
+          <p className="mt-3">
+            <span className="sr-only">Status: </span>
+            <SeloDeStatus status={chamado.status} />
+          </p>
+        ) : (
+          <div className="mt-5">
+            <p className="sr-only">Status: {nomeDoStatus[chamado.status]}</p>
+            <Percurso status={chamado.status} datas={datas} />
+          </div>
+        )}
 
-        <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-3 lg:grid-cols-6">
+        <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-linha pt-5 text-sm sm:grid-cols-3 lg:grid-cols-5">
           {[
-            ["Status", nomeDoStatus[chamado.status]],
-            ["Previsão", chamado.previsao ? dia(chamado.previsao) : "Sem previsão"],
+            ...prazo,
             ["Tipo", nomeDoTipo[chamado.tipo]],
             ["Urgência", nomeDaUrgencia[chamado.urgencia]],
-            ["Solicitante", chamado.solicitante.nome],
+            [
+              "Solicitante",
+              chamado.solicitanteExterno
+                ? `${chamado.solicitante.nome} (externo, ${chamado.solicitanteExterno.email})`
+                : chamado.solicitante.nome,
+            ],
             ["Aberto em", dataEHora(chamado.abertoEm)],
+            ...(chamado.homologacao?.por
+              ? [["Homologado por", chamado.homologacao.por.nome] as [string, string]]
+              : []),
           ].map(([termo, valor]) => (
             <div key={termo}>
-              <dt className="text-neutral-600">{termo}</dt>
-              <dd className="font-medium">{valor}</dd>
+              <dt className="text-apoio">{termo}</dt>
+              <dd
+                className={`tabular-nums ${termo === prazo[0]?.[0] && valor !== "Sem previsão" ? "text-lg font-bold" : "font-medium"}`}
+              >
+                {valor}
+              </dd>
+              {termo === "Previsão" && vencida && (
+                <dd className="mt-1">
+                  <Selo tom="aviso">Previsão vencida</Selo>
+                </dd>
+              )}
+              {termo === "Previsão" && !chamado.previsao && (
+                <dd className="mt-0.5 text-apoio">Aparece quando o trabalho entra em uma Sprint.</dd>
+              )}
             </div>
           ))}
         </dl>
@@ -81,9 +153,9 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
         {chamado.recusa && (
           <section
             aria-labelledby="recusa"
-            className="mt-6 rounded-md border border-red-200 bg-red-50 p-4"
+            className="mt-6 rounded-lg border border-erro/30 bg-erro-fundo p-4"
           >
-            <h2 id="recusa" className="text-sm font-semibold text-red-900">
+            <h2 id="recusa" className="text-sm font-semibold text-erro">
               Motivo da Recusa
             </h2>
             <p className="mt-1 whitespace-pre-wrap">{chamado.recusa.motivo}</p>
@@ -92,49 +164,141 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
                 Duplicado de{" "}
                 <Link
                   href={`${base}/chamados/${chamado.recusa.duplicadoDe.id}`}
-                  className="font-medium underline"
+                  className={link}
                 >
-                  {chamado.recusa.duplicadoDe.titulo}
+                  #{chamado.recusa.duplicadoDe.numero} {chamado.recusa.duplicadoDe.titulo}
                 </Link>
               </p>
             )}
           </section>
         )}
 
-        <h2 className="mt-6 text-sm font-medium text-neutral-600">Descrição</h2>
-        <p className="mt-1 whitespace-pre-wrap">{chamado.descricao}</p>
+        {chamado.cancelamento && (
+          <section
+            aria-labelledby="cancelamento"
+            className="mt-6 rounded-lg border border-linha bg-suave p-4"
+          >
+            <h2 id="cancelamento" className="text-sm font-semibold">
+              Motivo do Cancelamento
+            </h2>
+            <p className="mt-1 whitespace-pre-wrap">{chamado.cancelamento.motivo}</p>
+            <p className="mt-2 text-sm text-apoio tabular-nums">
+              Cancelado
+              {chamado.cancelamento.por && ` por ${chamado.cancelamento.por.nome}`}
+              {chamado.cancelamento.em && ` em ${dataEHora(chamado.cancelamento.em)}`}
+            </p>
+          </section>
+        )}
+
+        <h2 className="mt-6 text-sm font-semibold">Descrição</h2>
+        <p className="mt-1 max-w-prose break-words whitespace-pre-wrap">{chamado.descricao}</p>
         {chamado.anexos.length > 0 && (
           <>
-            <h2 className="mt-6 text-sm font-medium text-neutral-600">Anexos</h2>
+            <h2 className="mt-6 text-sm font-semibold">Anexos</h2>
             <ListaDeAnexos anexos={chamado.anexos} />
           </>
         )}
       </article>
 
-      {chamado.podeTriar && (
-        <section aria-labelledby="triagem" className={cartao}>
-          <h2 id="triagem" className="text-lg font-semibold">
-            Triagem
+      {chamado.podeRepassar && (
+        <section aria-labelledby="repasse" className={`border-acao/50 ${cartao}`}>
+          <h2 id="repasse" className={tituloDeSecao}>
+            Repasse
           </h2>
-          <p className="mt-1 text-sm text-neutral-600">
-            Para pedir mais informações ao Solicitante, deixe o Chamado Aberto.
+          <p className="mt-1 mb-4 max-w-prose text-sm text-apoio">
+            Este Chamado veio do formulário externo. Confira o pedido e, se for o caso, pergunte ao
+            Solicitante pelos comentários. Repassado, ele vai à Triagem do Time. Se não fizer sentido,
+            cancele com um motivo: o Solicitante recebe a resposta por e-mail.
+          </p>
+          <Formulario
+            acao={acaoRepassarChamado}
+            enviar="Repassar ao Time"
+            classeDoBotao={botaoDeAcao}
+            className="flex flex-col items-start gap-2"
+          >
+            <input type="hidden" name="chamadoId" value={chamado.id} />
+          </Formulario>
+        </section>
+      )}
+
+      {chamado.podeHomologar && (
+        <section aria-labelledby="homologacao" className={`border-acao/50 ${cartao}`}>
+          <h2 id="homologacao" className={tituloDeSecao}>
+            Homologação
+          </h2>
+          <p className="mt-1 max-w-prose text-sm text-apoio">
+            O Time concluiu o trabalho deste Chamado. Confira o resultado e diga se ele atende ao que
+            foi pedido.
           </p>
           <div className="mt-4 grid gap-6 sm:grid-cols-2">
             <div>
-              <h3 className="font-medium">Aceitar</h3>
-              <p className="mt-1 mb-3 text-sm text-neutral-600">
-                O Chamado passa a Em análise e pode receber Itens.
-              </p>
+              <h3 className="font-semibold">Aceitar a entrega</h3>
+              <p className="mt-1 mb-3 text-sm text-apoio">O Chamado é encerrado como Concluído.</p>
               <Formulario
-                acao={acaoAceitarChamado}
-                enviar="Aceitar Chamado"
+                acao={acaoAceitarHomologacao}
+                enviar="Aceitar entrega"
+                classeDoBotao={botaoDeAcao}
                 className="flex flex-col items-start gap-2"
               >
                 <input type="hidden" name="chamadoId" value={chamado.id} />
               </Formulario>
             </div>
             <div>
-              <h3 className="mb-3 font-medium">Recusar</h3>
+              <h3 className="mb-3 font-semibold">Reprovar</h3>
+              <Formulario
+                acao={acaoReprovarHomologacao}
+                enviar="Reprovar entrega"
+                classeDoBotao={`${botaoSecundario} self-start`}
+              >
+                <input type="hidden" name="chamadoId" value={chamado.id} />
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="motivo-da-reprovacao" className={rotulo}>
+                    O que não ficou como esperado
+                  </label>
+                  <textarea
+                    id="motivo-da-reprovacao"
+                    name="motivo"
+                    rows={3}
+                    required
+                    maxLength={TAMANHO_MAXIMO_DO_MOTIVO}
+                    aria-describedby="dica-da-reprovacao"
+                    className={campo}
+                  />
+                  <p id="dica-da-reprovacao" className="text-sm text-apoio">
+                    O Chamado volta ao Time, com este texto em um Item novo no Backlog.
+                  </p>
+                </div>
+              </Formulario>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {chamado.podeTriar && (
+        <section aria-labelledby="triagem" className={cartao}>
+          <h2 id="triagem" className={tituloDeSecao}>
+            Triagem
+          </h2>
+          <p className="mt-1 text-sm text-apoio">
+            Para pedir mais informações ao Solicitante, deixe o Chamado Aberto.
+          </p>
+          <div className="mt-4 grid gap-6 sm:grid-cols-2">
+            <div>
+              <h3 className="font-semibold">Aceitar</h3>
+              <p className="mt-1 mb-3 text-sm text-apoio">
+                O Chamado passa a Em análise e pode receber Itens.
+              </p>
+              <Formulario
+                acao={acaoAceitarChamado}
+                enviar="Aceitar Chamado"
+                classeDoBotao={botaoDeAcao}
+                className="flex flex-col items-start gap-2"
+              >
+                <input type="hidden" name="chamadoId" value={chamado.id} />
+              </Formulario>
+            </div>
+            <div>
+              <h3 className="mb-3 font-semibold">Recusar</h3>
               <Formulario
                 acao={acaoRecusarChamado}
                 enviar="Recusar Chamado"
@@ -154,7 +318,7 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
                     aria-describedby="dica-do-motivo"
                     className={campo}
                   />
-                  <p id="dica-do-motivo" className="text-sm text-neutral-600">
+                  <p id="dica-do-motivo" className="text-sm text-apoio">
                     O Solicitante e os demais vinculados verão este texto.
                   </p>
                 </div>
@@ -167,7 +331,7 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
                       <option value="">Não é duplicado</option>
                       {outrosChamados.map((outro) => (
                         <option key={outro.id} value={outro.id}>
-                          {outro.titulo}
+                          #{outro.numero} — {outro.titulo}
                         </option>
                       ))}
                     </select>
@@ -181,12 +345,12 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
 
       {chamado.podeReabrir && (
         <section aria-labelledby="reabertura" className={cartao}>
-          <h2 id="reabertura" className="text-lg font-semibold">
+          <h2 id="reabertura" className={tituloDeSecao}>
             Reabertura
           </h2>
           {chamado.status === "recusado" ? (
             <>
-              <p className="mt-1 mb-4 text-sm text-neutral-600">
+              <p className="mt-1 mb-4 text-sm text-apoio">
                 O Chamado volta a Em análise. O motivo da Recusa continua na Linha do tempo.
               </p>
               <Formulario
@@ -200,13 +364,13 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
             </>
           ) : (
             <>
-              <p className="mt-1 text-sm text-neutral-600">
+              <p className="mt-1 text-sm text-apoio">
                 O status do Chamado decorre dos Itens. Para reabri-lo, diga qual trabalho falta:
                 reabra um Item Concluído ou crie um Item novo.
               </p>
               <div className="mt-4 grid gap-6 sm:grid-cols-2">
                 <div>
-                  <h3 className="mb-3 font-medium">Reabrir um Item</h3>
+                  <h3 className="mb-3 font-semibold">Reabrir um Item</h3>
                   <Formulario
                     acao={acaoReabrirChamado}
                     enviar="Reabrir com este Item"
@@ -231,7 +395,7 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
                   </Formulario>
                 </div>
                 <div>
-                  <h3 className="mb-3 font-medium">Criar um Item novo</h3>
+                  <h3 className="mb-3 font-semibold">Criar um Item novo</h3>
                   <Formulario
                     acao={acaoReabrirChamado}
                     enviar="Reabrir com Item novo"
@@ -249,7 +413,7 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
                       <legend className={rotulo}>Tipo</legend>
                       <div className="mt-1.5 flex flex-wrap gap-x-5 gap-y-2">
                         {tipoDeItem.enumValues.map((valor) => (
-                          <label key={valor} className="flex items-center gap-2">
+                          <label key={valor} className="flex min-h-11 items-center gap-2 sm:min-h-6">
                             <input type="radio" name="tipo" value={valor} required />
                             {nomeDoTipoDeItem[valor]}
                           </label>
@@ -266,7 +430,7 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
 
       <section aria-labelledby="itens" className={cartao}>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="itens" className="text-lg font-semibold">
+          <h2 id="itens" className={tituloDeSecao}>
             Itens
           </h2>
           {chamado.podeReceberItens && (
@@ -276,24 +440,29 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
           )}
         </div>
         {chamado.itens.length === 0 ? (
-          <p className="mt-2 text-neutral-600">
+          <p className="mt-2 text-apoio">
             Nenhum Item ainda. O Time cria os Itens depois de aceitar o Chamado.
           </p>
         ) : (
-          <ul className="mt-3 divide-y divide-neutral-200">
+          <ul className="mt-3 divide-y divide-linha">
             {chamado.itens.map((item) => (
               <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                 {ehDoTime(usuario.papel) ? (
-                  <Link href={`${base}/itens/${item.id}`} className="underline">
+                  <Link href={`${base}/itens/${item.id}`} className={`inline-block py-2.5 sm:py-0 ${link}`}>
                     {item.titulo}
                   </Link>
                 ) : (
                   <span>{item.titulo}</span>
                 )}
-                <span className="text-sm text-neutral-600">
-                  {item.cancelado
-                    ? "Cancelado"
-                    : `${nomeDoStatusDoItem[item.status]} · ${item.sprint ?? "Ainda sem Sprint"}`}
+                <span className="flex flex-wrap items-center gap-2 text-sm text-apoio">
+                  {item.cancelado ? (
+                    <Selo>Cancelado</Selo>
+                  ) : (
+                    <>
+                      {item.sprint ?? "Ainda sem Sprint"}
+                      <Selo tom={tomDoStatusDoItem[item.status]}>{nomeDoStatusDoItem[item.status]}</Selo>
+                    </>
+                  )}
                 </span>
               </li>
             ))}
@@ -302,40 +471,48 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
       </section>
 
       <section aria-labelledby="comentarios" className={cartao}>
-        <h2 id="comentarios" className="text-lg font-semibold">
+        <h2 id="comentarios" className={tituloDeSecao}>
           Comentários
         </h2>
         {comentarios.length === 0 ? (
-          <p className="mt-2 text-neutral-600">Nenhum comentário ainda.</p>
+          <p className="mt-2 text-apoio">Nenhum comentário ainda.</p>
         ) : (
           <ol className="mt-3 flex flex-col gap-3">
             {comentarios.map((comentario) => (
               <li
                 key={comentario.id}
-                className={`rounded-md border p-3 ${
+                className={`rounded-lg border p-3 ${
                   comentario.interno
-                    ? "border-amber-300 bg-amber-50"
-                    : "border-neutral-200 bg-neutral-50"
+                    ? "border-aviso/40 bg-aviso-fundo"
+                    : "border-linha bg-fundo"
                 }`}
               >
                 <p className="text-sm">
                   <span className="font-medium">{comentario.autor}</span>
-                  {comentario.doTime && <span className="text-neutral-600"> (Time)</span>}{" "}
-                  <span className="text-neutral-600">em {dataEHora(comentario.criadoEm)}</span>
+                  {comentario.doTime && <span className="text-apoio"> (Time)</span>}
+                  {comentario.doSolicitanteExterno && (
+                    <span className="text-apoio"> (Solicitante externo)</span>
+                  )}{" "}
+                  <span className="text-apoio tabular-nums">em {dataEHora(comentario.criadoEm)}</span>
+                  {comentario.paraOSolicitante && (
+                    <span className="ml-2 rounded-full bg-papel px-2 py-0.5 text-xs font-semibold text-teal-escuro">
+                      Enviado ao Solicitante
+                    </span>
+                  )}
                   {comentario.interno && (
-                    <span className="ml-2 rounded bg-amber-200 px-1.5 py-0.5 text-xs font-medium text-amber-950">
+                    <span className="ml-2 rounded-full bg-papel px-2 py-0.5 text-xs font-semibold text-aviso">
                       Interno: só o Time vê
                     </span>
                   )}
                 </p>
-                <p className="mt-1 whitespace-pre-wrap">{comentario.texto}</p>
+                <p className="mt-1 max-w-prose break-words whitespace-pre-wrap">{comentario.texto}</p>
                 <ListaDeAnexos anexos={comentario.anexos} />
               </li>
             ))}
           </ol>
         )}
 
-        <div className="mt-5 border-t border-neutral-200 pt-4">
+        <div className="mt-5 border-t border-linha pt-4">
           <Formulario acao={acaoComentar} enviar="Comentar" classeDoBotao={`${botaoPrimario} self-start`}>
             <input type="hidden" name="chamadoId" value={chamado.id} />
             <div className="flex flex-col gap-1.5">
@@ -352,8 +529,14 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
               />
             </div>
             <CampoDeAnexos id="anexos-do-comentario" limites={contexto().limitesDeAnexo} />
+            {chamado.solicitanteExterno && (
+              <label className="flex min-h-11 items-center gap-2 text-sm sm:min-h-6">
+                <input type="checkbox" name="paraOSolicitante" value="sim" />
+                Enviar ao Solicitante externo (ele recebe por e-mail e responde pelo link)
+              </label>
+            )}
             {ehDoTime(usuario.papel) && (
-              <label className="flex items-center gap-2 text-sm">
+              <label className="flex min-h-11 items-center gap-2 text-sm sm:min-h-6">
                 <input type="checkbox" name="interno" value="sim" />
                 Comentário interno (só o Time vê)
               </label>
@@ -362,24 +545,56 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
         </div>
       </section>
 
+      {chamado.podeCancelar && (
+        <section aria-labelledby="cancelar" className={cartao}>
+          <h2 id="cancelar" className={tituloDeSecao}>
+            Cancelar Chamado
+          </h2>
+          <p className="mt-1 mb-4 max-w-prose text-sm text-apoio">
+            Use quando o pedido deixou de fazer sentido. O Chamado sai do percurso e o cancelamento
+            fica registrado na Linha do tempo, com seu nome e o motivo.
+          </p>
+          <Formulario
+            acao={acaoCancelarChamado}
+            enviar="Cancelar este Chamado"
+            classeDoBotao={`${botaoSecundario} self-start`}
+          >
+            <input type="hidden" name="chamadoId" value={chamado.id} />
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="motivo-do-cancelamento" className={rotulo}>
+                Motivo
+              </label>
+              <textarea
+                id="motivo-do-cancelamento"
+                name="motivo"
+                rows={3}
+                required
+                maxLength={TAMANHO_MAXIMO_DO_MOTIVO}
+                className={campo}
+              />
+            </div>
+          </Formulario>
+        </section>
+      )}
+
       <section aria-labelledby="linha-do-tempo" className={cartao}>
-        <h2 id="linha-do-tempo" className="text-lg font-semibold">
+        <h2 id="linha-do-tempo" className={tituloDeSecao}>
           Linha do tempo
         </h2>
         {chamado.linhaDoTempo.length === 0 ? (
-          <p className="mt-2 text-neutral-600">Sem registros.</p>
+          <p className="mt-2 text-apoio">Sem registros.</p>
         ) : (
-          <ol className="mt-3 flex flex-col gap-3 border-l border-neutral-300 pl-4">
+          <ol className="mt-3 flex flex-col gap-3 border-l-2 border-linha pl-4">
             {chamado.linhaDoTempo.map((evento, indice) => (
               <li key={indice} className="text-sm">
                 <p>
                   <span className="font-medium">{descricaoDoEvento(evento)}</span>{" "}
-                  <span className="text-neutral-600">
+                  <span className="text-apoio tabular-nums">
                     por {evento.autor} em {dataEHora(evento.em)}
                   </span>
                 </p>
                 {evento.detalhe && (
-                  <p className="mt-0.5 whitespace-pre-wrap text-neutral-700">{evento.detalhe}</p>
+                  <p className="mt-0.5 whitespace-pre-wrap text-apoio">{evento.detalhe}</p>
                 )}
               </li>
             ))}

@@ -13,24 +13,27 @@ function Opcoes<T extends string>({
   valores,
   nomes,
   inicial,
+  dica,
 }: {
   nome: string;
   titulo: string;
   valores: readonly T[];
   nomes: Record<T, string>;
   inicial?: T;
+  dica?: string;
 }) {
   return (
     <fieldset>
       <legend className={rotulo}>{titulo}</legend>
       <div className="mt-1.5 flex flex-wrap gap-x-5 gap-y-2">
         {valores.map((valor) => (
-          <label key={valor} className="flex items-center gap-2">
+          <label key={valor} className="flex min-h-11 items-center gap-2 sm:min-h-6">
             <input type="radio" name={nome} value={valor} defaultChecked={valor === inicial} required />
             {nomes[valor]}
           </label>
         ))}
       </div>
+      {dica && <p className="text-sm text-apoio">{dica}</p>}
     </fieldset>
   );
 }
@@ -60,7 +63,7 @@ export function CamposDoChamado({
           aria-describedby="dica-da-descricao"
           className={campo}
         />
-        <p id="dica-da-descricao" className="text-sm text-neutral-600">
+        <p id="dica-da-descricao" className="text-sm text-apoio">
           Conte o que acontece hoje, o que você esperava e, se for um problema, como reproduzi-lo.
         </p>
       </div>
@@ -73,6 +76,7 @@ export function CamposDoChamado({
         valores={urgencia.enumValues}
         nomes={nomeDaUrgencia}
         inicial={inicial?.urgencia}
+        dica="Alta: impede o trabalho de hoje. Média: atrapalha, mas há como contornar. Baixa: pode esperar."
       />
     </>
   );

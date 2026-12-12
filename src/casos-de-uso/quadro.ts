@@ -47,6 +47,7 @@ export async function obterQuadro(
           pontos: itens.pontos,
           responsavel: usuarios.nome,
           chamadoId: chamados.id,
+          chamadoNumero: chamados.numero,
           chamadoTitulo: chamados.titulo,
         })
         .from(itens)
@@ -74,8 +75,8 @@ export async function obterQuadro(
           pontos: linha.pontos,
           responsavel: linha.responsavel,
           chamado:
-            linha.chamadoId && linha.chamadoTitulo
-              ? { id: linha.chamadoId, titulo: linha.chamadoTitulo }
+            linha.chamadoId && linha.chamadoTitulo && linha.chamadoNumero !== null
+              ? { id: linha.chamadoId, numero: linha.chamadoNumero, titulo: linha.chamadoTitulo }
               : null,
         })),
     ]),
@@ -90,7 +91,7 @@ export type ItemDoQuadro = {
   tipo: (typeof itens.tipo.enumValues)[number];
   pontos: number | null;
   responsavel: string | null;
-  chamado: { id: string; titulo: string } | null;
+  chamado: { id: string; numero: number; titulo: string } | null;
 };
 
 /** Move o Item para qualquer coluna do Quadro. O status do Chamado de origem é recalculado junto (ADR 0001). */

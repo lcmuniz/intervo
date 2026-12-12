@@ -1,6 +1,14 @@
-import { and, asc, eq, inArray, isNotNull, isNull, ne } from "drizzle-orm";
-import { chamados, itens, sprints, usuarios } from "@/db/esquema";
-import type { Usuario } from "./acesso";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, ne } from "drizzle-orm";
+import { chamados, itens, projetos, sprints, usuarios } from "@/db/esquema";
+import { exigirGestor, type Usuario } from "./acesso";
+import {
+  calcularFimDaSprint,
+  DURACAO_MAXIMA_DA_SPRINT_EM_SEMANAS,
+  DURACAO_MINIMA_DA_SPRINT_EM_SEMANAS,
+  ehDia,
+  nomeDaSprint,
+  sugerirDatasDaProximaSprint,
+} from "./calendario-sprint";
 import { AcessoNegado, type Contexto, ehId, ErroDeNegocio, NaoEncontrado } from "./contexto";
 import {
   exigirAcessoAoItem,
@@ -12,15 +20,10 @@ import {
 } from "./itens";
 import { comRecalculo, travarSprints } from "./status-do-chamado";
 
-const TAMANHO_MAXIMO_DO_NOME = 100;
-
-/** AAAA-MM-DD que existe no calendário, em um ano plausível: 2026-02-30 e 0000-01-01 não passam. */
-function ehDia(texto: string) {
-  if (!/^(19|2\d)\d{2}-\d{2}-\d{2}$/.test(texto)) return false;
-  const data = new Date(`${texto}T00:00:00Z`);
-  // mês 13 dá data inválida; dia 30 de fevereiro "transborda" para março
-  return !Number.isNaN(data.getTime()) && data.toISOString().slice(0, 10) === texto;
-}
+export type ConfiguracaoDeSprints = {
+  duracaoEmSemanas: number;
+  diaDeInicio: number;
+};
 
 async function exigirAcessoASprint(ctx: Contexto, ator: Usuario, sprintId: string) {
   if (!ehId(sprintId)) throw new AcessoNegado();
@@ -30,39 +33,184 @@ async function exigirAcessoASprint(ctx: Contexto, ator: Usuario, sprintId: strin
   return sprint;
 }
 
-/** A Sprint nasce planejada. Início e fim são dias de calendário, como AAAA-MM-DD. */
-export async function criarSprint(
-  ctx: Contexto,
-  ator: Usuario,
-  dados: { projetoId: string; nome: string; inicio: string; fim: string },
-) {
-  await exigirTimeEmProjetoAtivo(ctx, ator, dados.projetoId);
-  const nome = dados.nome.trim();
-  if (!nome) throw new ErroDeNegocio("Informe o nome da Sprint.");
-  if (nome.length > TAMANHO_MAXIMO_DO_NOME) {
-    throw new ErroDeNegocio(
-      `O nome da Sprint pode ter no máximo ${TAMANHO_MAXIMO_DO_NOME} caracteres.`,
-    );
-  }
-  if (!ehDia(dados.inicio) || !ehDia(dados.fim)) {
+function validarDatas(inicio: string, fim: string) {
+  if (!ehDia(inicio) || !ehDia(fim)) {
     throw new ErroDeNegocio("Informe datas válidas de início e fim.");
   }
   // AAAA-MM-DD compara como texto
-  if (dados.fim < dados.inicio) {
+  if (fim < inicio) {
     throw new ErroDeNegocio("O fim da Sprint não pode ser antes do início.");
   }
+}
 
-  const [sprint] = await ctx.db
-    .insert(sprints)
-    .values({
-      projetoId: dados.projetoId,
-      nome,
-      inicio: dados.inicio,
-      fim: dados.fim,
-      criadoEm: ctx.agora(),
+export async function obterConfiguracaoDeSprints(
+  ctx: Contexto,
+  ator: Usuario,
+  projetoId: string,
+): Promise<ConfiguracaoDeSprints> {
+  const projeto = await exigirTimeNoProjeto(ctx, ator, projetoId);
+  return {
+    duracaoEmSemanas: projeto.duracaoDaSprintEmSemanas,
+    diaDeInicio: projeto.diaDeInicioDaSprint,
+  };
+}
+
+/** Configura a cadência padrão das Sprints do Projeto: duração em semanas e dia da semana de início. */
+export async function configurarSprints(
+  ctx: Contexto,
+  ator: Usuario,
+  projetoId: string,
+  dados: ConfiguracaoDeSprints,
+) {
+  exigirGestor(ator);
+  await exigirTimeEmProjetoAtivo(ctx, ator, projetoId);
+
+  if (
+    !Number.isInteger(dados.duracaoEmSemanas) ||
+    dados.duracaoEmSemanas < DURACAO_MINIMA_DA_SPRINT_EM_SEMANAS ||
+    dados.duracaoEmSemanas > DURACAO_MAXIMA_DA_SPRINT_EM_SEMANAS
+  ) {
+    throw new ErroDeNegocio(
+      `A duração da Sprint deve ser um número inteiro de ${DURACAO_MINIMA_DA_SPRINT_EM_SEMANAS} a ${DURACAO_MAXIMA_DA_SPRINT_EM_SEMANAS} semanas.`,
+    );
+  }
+  if (!Number.isInteger(dados.diaDeInicio) || dados.diaDeInicio < 0 || dados.diaDeInicio > 6) {
+    throw new ErroDeNegocio("Escolha um dia da semana válido para o início das Sprints.");
+  }
+
+  await ctx.db
+    .update(projetos)
+    .set({
+      duracaoDaSprintEmSemanas: dados.duracaoEmSemanas,
+      diaDeInicioDaSprint: dados.diaDeInicio,
     })
+    .where(eq(projetos.id, projetoId));
+}
+
+/** Próximo número, nome e datas sugeridas para uma nova Sprint do Projeto. */
+export async function sugerirProximaSprint(ctx: Contexto, ator: Usuario, projetoId: string) {
+  const projeto = await exigirTimeNoProjeto(ctx, ator, projetoId);
+  const [ultima] = await ctx.db
+    .select({ numero: sprints.numero, fim: sprints.fim })
+    .from(sprints)
+    .where(eq(sprints.projetoId, projetoId))
+    .orderBy(desc(sprints.numero))
+    .limit(1);
+
+  const numero = (ultima?.numero ?? 0) + 1;
+  const { inicio, fim } = sugerirDatasDaProximaSprint({
+    ultimaSprintFim: ultima?.fim ?? null,
+    hoje: ctx.agora().toISOString().slice(0, 10),
+    duracaoEmSemanas: projeto.duracaoDaSprintEmSemanas,
+    diaDeInicio: projeto.diaDeInicioDaSprint,
+  });
+
+  return {
+    numero,
+    nome: nomeDaSprint(numero),
+    inicio,
+    fim,
+    duracaoEmSemanas: projeto.duracaoDaSprintEmSemanas,
+    diaDeInicio: projeto.diaDeInicioDaSprint,
+  };
+}
+
+/**
+ * A Sprint nasce planejada e numerada automaticamente a partir de #1 por Projeto.
+ * Início e fim são dias de calendário, como AAAA-MM-DD; quando omitidos, seguem a cadência do Projeto.
+ */
+export async function criarSprint(
+  ctx: Contexto,
+  ator: Usuario,
+  dados: { projetoId: string; inicio?: string; fim?: string },
+) {
+  await exigirTimeEmProjetoAtivo(ctx, ator, dados.projetoId);
+
+  return ctx.db.transaction(async (tx) => {
+    const [projeto] = await tx
+      .select({
+        duracaoDaSprintEmSemanas: projetos.duracaoDaSprintEmSemanas,
+        diaDeInicioDaSprint: projetos.diaDeInicioDaSprint,
+      })
+      .from(projetos)
+      .where(eq(projetos.id, dados.projetoId))
+      .for("update");
+
+    const [ultima] = await tx
+      .select({ numero: sprints.numero, fim: sprints.fim })
+      .from(sprints)
+      .where(eq(sprints.projetoId, dados.projetoId))
+      .orderBy(desc(sprints.numero))
+      .limit(1);
+
+    const numero = (ultima?.numero ?? 0) + 1;
+    const nome = nomeDaSprint(numero);
+
+    let inicio: string;
+    let fim: string;
+    if (dados.inicio !== undefined && dados.fim !== undefined) {
+      inicio = dados.inicio;
+      fim = dados.fim;
+    } else if (dados.inicio !== undefined) {
+      if (!ehDia(dados.inicio)) throw new ErroDeNegocio("Informe datas válidas de início e fim.");
+      inicio = dados.inicio;
+      fim = calcularFimDaSprint(inicio, projeto.duracaoDaSprintEmSemanas);
+    } else {
+      const sugerido = sugerirDatasDaProximaSprint({
+        ultimaSprintFim: ultima?.fim ?? null,
+        hoje: ctx.agora().toISOString().slice(0, 10),
+        duracaoEmSemanas: projeto.duracaoDaSprintEmSemanas,
+        diaDeInicio: projeto.diaDeInicioDaSprint,
+      });
+      inicio = sugerido.inicio;
+      fim = dados.fim ?? sugerido.fim;
+    }
+
+    validarDatas(inicio, fim);
+
+    const [sprint] = await tx
+      .insert(sprints)
+      .values({
+        projetoId: dados.projetoId,
+        numero,
+        nome,
+        inicio,
+        fim,
+        criadoEm: ctx.agora(),
+      })
+      .returning({
+        id: sprints.id,
+        numero: sprints.numero,
+        nome: sprints.nome,
+        inicio: sprints.inicio,
+        fim: sprints.fim,
+      });
+    return sprint;
+  });
+}
+
+/** Altera as datas de início e fim de uma Sprint planejada ou ativa. A Previsão dos Chamados acompanha o novo fim. */
+export async function editarDatasDaSprint(
+  ctx: Contexto,
+  ator: Usuario,
+  sprintId: string,
+  dados: { inicio: string; fim: string },
+) {
+  const sprint = await exigirAcessoASprint(ctx, ator, sprintId);
+  await exigirTimeEmProjetoAtivo(ctx, ator, sprint.projetoId);
+  if (sprint.situacao === "encerrada") {
+    throw new ErroDeNegocio("Uma Sprint encerrada não pode ter as datas alteradas.");
+  }
+  validarDatas(dados.inicio, dados.fim);
+
+  const alteradas = await ctx.db
+    .update(sprints)
+    .set({ inicio: dados.inicio, fim: dados.fim })
+    .where(and(eq(sprints.id, sprintId), ne(sprints.situacao, "encerrada")))
     .returning({ id: sprints.id });
-  return sprint;
+  if (!alteradas.length) {
+    throw new ErroDeNegocio("Uma Sprint encerrada não pode ter as datas alteradas.");
+  }
 }
 
 /** Só uma Sprint ativa por Projeto: quem garante é um índice único do banco, e aqui o erro dele vira mensagem. */
@@ -184,12 +332,13 @@ export async function moverItemParaSprint(
 
 const ordemDaSituacao = { ativa: 0, planejada: 1, encerrada: 2 };
 
-/** Sprints do Projeto com seus Itens: a ativa primeiro, depois as planejadas e as encerradas, cada grupo por data de início. */
+/** Sprints do Projeto com seus Itens: a ativa primeiro, depois as planejadas e as encerradas, cada grupo por número. */
 export async function listarSprints(ctx: Contexto, ator: Usuario, projetoId: string) {
   await exigirTimeNoProjeto(ctx, ator, projetoId);
   const lista = await ctx.db
     .select({
       id: sprints.id,
+      numero: sprints.numero,
       nome: sprints.nome,
       inicio: sprints.inicio,
       fim: sprints.fim,
@@ -197,7 +346,7 @@ export async function listarSprints(ctx: Contexto, ator: Usuario, projetoId: str
     })
     .from(sprints)
     .where(eq(sprints.projetoId, projetoId))
-    .orderBy(asc(sprints.inicio), asc(sprints.criadoEm));
+    .orderBy(asc(sprints.inicio), asc(sprints.numero));
   lista.sort((a, b) => ordemDaSituacao[a.situacao] - ordemDaSituacao[b.situacao]);
 
   const linhas = lista.length
@@ -211,6 +360,7 @@ export async function listarSprints(ctx: Contexto, ator: Usuario, projetoId: str
           pontos: itens.pontos,
           responsavel: usuarios.nome,
           chamadoId: chamados.id,
+          chamadoNumero: chamados.numero,
           chamadoTitulo: chamados.titulo,
         })
         .from(itens)
@@ -240,8 +390,8 @@ export async function listarSprints(ctx: Contexto, ator: Usuario, projetoId: str
         pontos: linha.pontos,
         responsavel: linha.responsavel,
         chamado:
-          linha.chamadoId && linha.chamadoTitulo
-            ? { id: linha.chamadoId, titulo: linha.chamadoTitulo }
+          linha.chamadoId && linha.chamadoTitulo && linha.chamadoNumero !== null
+            ? { id: linha.chamadoId, numero: linha.chamadoNumero, titulo: linha.chamadoTitulo }
             : null,
       })),
   }));

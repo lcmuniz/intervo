@@ -14,7 +14,7 @@ export async function acaoEntrar(
   const email = formulario.get("email");
   const senha = formulario.get("senha");
   if (typeof email !== "string" || typeof senha !== "string" || !email || !senha) {
-    return { erro: "Informe e-mail e senha.", email: "" };
+    return { erro: "Informe e-mail ou username e a senha.", email: "" };
   }
 
   let sessao;

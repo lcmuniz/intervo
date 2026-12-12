@@ -1,4 +1,4 @@
-import { asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
 import type { Conexao } from "@/db";
 import { chamados, itens, sprints } from "@/db/esquema";
 import type { Usuario } from "./acesso";
@@ -13,7 +13,7 @@ export async function carregarStatus(conexao: Conexao, chamadoIds: string[]) {
   if (!chamadoIds.length) return resultado;
 
   const manuais = await conexao
-    .select({ id: chamados.id, situacao: chamados.situacao })
+    .select({ id: chamados.id, situacao: chamados.situacao, homologadoEm: chamados.homologadoEm })
     .from(chamados)
     .where(inArray(chamados.id, chamadoIds));
   const linhas = await conexao
@@ -33,8 +33,8 @@ export async function carregarStatus(conexao: Conexao, chamadoIds: string[]) {
     lista.push({ ...item, cancelado: canceladoEm !== null });
     itensPorChamado.set(chamadoId!, lista);
   }
-  for (const { id, situacao } of manuais) {
-    resultado.set(id, derivarStatus(situacao, itensPorChamado.get(id) ?? []));
+  for (const { id, situacao, homologadoEm } of manuais) {
+    resultado.set(id, derivarStatus(situacao, itensPorChamado.get(id) ?? [], homologadoEm !== null));
   }
   return resultado;
 }
@@ -97,6 +97,14 @@ export async function comRecalculo<T>(
     const antes = await carregarStatus(tx, ids);
     const resultado = await operacao(tx);
     const depois = await carregarStatus(tx, ids);
+    // o aceite vale para o trabalho que foi homologado: se o Chamado voltou a ter trabalho, ele caduca
+    const comTrabalho = ids.filter((id) => depois.get(id) && depois.get(id)!.status !== "concluido");
+    if (comTrabalho.length) {
+      await tx
+        .update(chamados)
+        .set({ homologadoEm: null, homologadoPorId: null })
+        .where(and(inArray(chamados.id, comTrabalho), isNotNull(chamados.homologadoEm)));
+    }
 
     for (const id of ids) {
       const anterior = antes.get(id);
@@ -106,6 +114,7 @@ export async function comRecalculo<T>(
           chamadoId: id,
           statusAnterior: anterior.status,
           statusNovo: novo.status,
+          autorId: ator.id,
           detalhe,
         };
         await registrarMudancaDeStatus(tx, ctx, ator, mudanca);

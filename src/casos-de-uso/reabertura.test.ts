@@ -5,6 +5,7 @@ import { contextoDeTeste } from "../../testes/contexto";
 import type { Usuario } from "./acesso";
 import { abrirChamado, obterChamado } from "./chamados";
 import { AcessoNegado } from "./contexto";
+import { aceitarHomologacao } from "./homologacao";
 import { listarBacklog, obterItem } from "./itens";
 import { arquivarProjeto } from "./projetos";
 import { mudarStatusDoItem } from "./quadro";
@@ -25,13 +26,13 @@ async function chamadoConcluido(solicitante: Usuario, projetoId: string) {
   const itemId = await item(projetoId, "Corrigir tela", chamadoId);
   const sprint = await criarSprint(ctx, admin, {
     projetoId,
-    nome: "Sprint 1",
     inicio: "2026-02-02",
     fim: "2026-02-13",
   });
   await moverItemParaSprint(ctx, admin, itemId, sprint.id);
   await iniciarSprint(ctx, admin, sprint.id);
   await mudarStatusDoItem(ctx, admin, itemId, "concluido");
+  await aceitarHomologacao(ctx, admin, chamadoId);
   return { chamadoId, itemId, sprintId: sprint.id };
 }
 
@@ -122,7 +123,7 @@ test("reabrir um Chamado Concluído devolvendo um Item existente a A fazer", asy
   // a Sprint do Item ainda está ativa: ele fica nela, de volta a A fazer
   expect(await obterItem(ctx, admin, itemId)).toMatchObject({
     status: "a_fazer",
-    sprint: { nome: "Sprint 1" },
+    sprint: { nome: "Sprint #1" },
   });
   expect(await obterChamado(ctx, nina, chamadoId)).toMatchObject({
     status: "planejado",

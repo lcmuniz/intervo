@@ -19,8 +19,8 @@ const { ctx, enviados } = contextoDeTeste();
 const { administrador, desenvolvedor, usuarioDeNegocio } = atores(ctx, enviados);
 const { projetoCom, chamadoAceito, item } = cenario(ctx, administrador);
 
-const primeira = { nome: "Sprint 1", inicio: "2026-02-02", fim: "2026-02-13" };
-const segunda = { nome: "Sprint 2", inicio: "2026-02-16", fim: "2026-02-27" };
+const primeira = { inicio: "2026-02-02", fim: "2026-02-13" };
+const segunda = { inicio: "2026-02-16", fim: "2026-02-27" };
 const titulos = (itens: { titulo: string }[]) => itens.map((i) => i.titulo);
 
 async function sprintAtivaCom(projetoId: string, ...itemIds: string[]) {
@@ -46,7 +46,7 @@ test("encerrar devolve ao Backlog os Itens não concluídos e mantém os conclu�
   expect(titulos(await listarBacklog(ctx, davi, projeto.id))).toEqual(["Andando", "Parado"]);
   expect(await listarSprints(ctx, davi, projeto.id)).toEqual([
     expect.objectContaining({
-      nome: "Sprint 1",
+      nome: "Sprint #1",
       situacao: "encerrada",
       itens: [expect.objectContaining({ titulo: "Pronto", status: "concluido" })],
     }),
@@ -89,7 +89,7 @@ test("depois do encerramento, outra Sprint do Projeto pode ser iniciada", async 
   await encerrarSprint(ctx, admin, ativa.id);
   await iniciarSprint(ctx, admin, proxima.id);
 
-  expect((await obterQuadro(ctx, admin, projeto.id)).sprint).toMatchObject({ nome: "Sprint 2" });
+  expect((await obterQuadro(ctx, admin, projeto.id)).sprint).toMatchObject({ nome: "Sprint #2" });
 });
 
 test("Chamado com um Item concluído e outro devolvido fica Em desenvolvimento, sem Previsão", async () => {
@@ -112,7 +112,7 @@ test("Chamado com um Item concluído e outro devolvido fica Em desenvolvimento, 
     status: "em_desenvolvimento",
     previsao: null,
     itens: [
-      expect.objectContaining({ titulo: "Pronto", status: "concluido", sprint: "Sprint 1" }),
+      expect.objectContaining({ titulo: "Pronto", status: "concluido", sprint: "Sprint #1" }),
       expect.objectContaining({ titulo: "Parado", status: "a_fazer", sprint: null }),
     ],
   });
@@ -137,7 +137,7 @@ test("Chamado só planejado volta a Em análise quando a Sprint encerra sem ele 
   });
 });
 
-test("Chamado concluído continua Concluído depois do encerramento, sem novo registro", async () => {
+test("Chamado com tudo concluído continua Em homologação depois do encerramento, sem novo registro", async () => {
   const admin = await administrador();
   const nina = await usuarioDeNegocio("Nina");
   const projeto = await projetoCom("Portal", nina);
@@ -150,7 +150,7 @@ test("Chamado concluído continua Concluído depois do encerramento, sem novo re
   await encerrarSprint(ctx, admin, sprint.id);
 
   const chamado = await obterChamado(ctx, nina, chamadoId);
-  expect(chamado.status).toBe("concluido");
+  expect(chamado.status).toBe("em_homologacao");
   expect(chamado.linhaDoTempo).toHaveLength(antes);
 });
 

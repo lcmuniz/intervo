@@ -72,7 +72,7 @@ test("a Recusa de um duplicado aponta para o Chamado original", async () => {
 
   expect((await obterChamado(ctx, nina, duplicado.id)).recusa).toEqual({
     motivo: "Mesmo problema já relatado.",
-    duplicadoDe: { id: original.id, titulo: "Guia não emite" },
+    duplicadoDe: { id: original.id, numero: 1, titulo: "Guia não emite" },
   });
 });
 

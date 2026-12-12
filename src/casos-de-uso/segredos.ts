@@ -31,3 +31,7 @@ export const hashDoToken = (token: string) =>
   createHash("sha256").update(token).digest("hex");
 
 export const normalizarEmail = (email: string) => email.trim().toLowerCase();
+
+export const normalizarUsername = (username: string) => username.trim().toLowerCase();
+
+export const usernameDoEmail = (email: string) => normalizarEmail(email).split("@")[0] ?? "";

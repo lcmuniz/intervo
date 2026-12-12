@@ -1,0 +1,1 @@
+ALTER TABLE "notificacoes" ADD COLUMN "sequencia" serial NOT NULL;

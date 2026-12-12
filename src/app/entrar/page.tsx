@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { cartao } from "@/componentes/estilos";
+import { link } from "@/componentes/estilos";
+import { TelaDeAcesso } from "@/componentes/tela-de-acesso";
 import { usuarioAtual } from "@/servidor/sessao";
 import { FormularioDeLogin } from "./formulario";
 
@@ -16,21 +17,24 @@ export default async function PaginaDeLogin({
   const { senha } = await searchParams;
 
   return (
-    <main className="flex flex-1 items-center justify-center p-4">
-      <div className={`w-full max-w-sm ${cartao}`}>
-        <h1 className="mb-6 text-xl font-semibold">Entrar no Intervo</h1>
-        {senha === "definida" && (
-          <p role="status" className="mb-4 text-sm text-green-800">
-            Senha salva. Entre com ela.
-          </p>
-        )}
-        <FormularioDeLogin />
-        <p className="mt-4 text-sm">
-          <Link href="/esqueci-senha" className="underline">
-            Esqueci minha senha
-          </Link>
+    <TelaDeAcesso titulo="Entrar" descricao="Chamados, Sprints e o andamento dos seus Projetos.">
+      {senha === "definida" && (
+        <p role="status" className="mb-4 rounded-lg bg-sucesso-fundo px-3 py-2 text-sm text-sucesso">
+          Senha salva. Entre com ela.
         </p>
-      </div>
-    </main>
+      )}
+      <FormularioDeLogin />
+      <p className="mt-5 text-sm">
+        <Link href="/esqueci-senha" className={link}>
+          Esqueci minha senha
+        </Link>
+      </p>
+      <p className="mt-2 text-sm">
+        Não tem conta?{" "}
+        <Link href="/abrir-chamado" className={link}>
+          Abra um Chamado sem entrar
+        </Link>
+      </p>
+    </TelaDeAcesso>
   );
 }
