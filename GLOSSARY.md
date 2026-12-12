@@ -121,6 +121,10 @@ _Avoid_: Chamado atrasado, SLA
 A data esperada de conclusão de um **Chamado**: o fim da **Sprint** mais distante entre as de seus **Itens**. Um chamado sem **Item** em **Sprint** não tem previsão.
 _Avoid_: Prazo, data de entrega, estimativa
 
+**Notas da Sprint**:
+O resumo gravado no encerramento de uma **Sprint** com os **Chamados** que chegaram a Em homologação ou Concluído durante ela, só com número e título. Aparece no Progresso e vai por e-mail aos **Usuários de negócio** do **Projeto** quando há algo entregue.
+_Avoid_: Release notes, changelog
+
 **Progresso da sprint**:
 O percentual de **Itens** concluídos de uma **Sprint**, visível ao **Usuário de negócio** junto dos **Chamados** contemplados.
 _Avoid_: Burndown, andamento

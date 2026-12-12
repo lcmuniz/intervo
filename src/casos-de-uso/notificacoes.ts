@@ -1,5 +1,6 @@
 import { and, desc, eq, exists, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import {
+  type ChamadoEntregue,
   chamados,
   comentarios,
   itens,
@@ -682,4 +683,42 @@ export async function abrirNotificacao(ctx: Contexto, ator: Usuario, notificacao
       .where(eq(notificacoes.id, linha.id));
   }
   return linha.link;
+}
+
+/**
+ * Notas da Sprint por e-mail aos Usuários de negócio ativos vinculados ao Projeto. Sprint sem
+ * Chamado entregue não envia nada. Cada envio que falha fica no log e não impede os outros.
+ */
+export async function notificarNotasDaSprint(
+  ctx: Contexto,
+  dados: { projetoId: string; sprint: string; entregues: ChamadoEntregue[] },
+) {
+  if (!dados.entregues.length) return;
+  try {
+    const [projeto] = await ctx.db
+      .select({ nome: projetos.nome })
+      .from(projetos)
+      .where(eq(projetos.id, dados.projetoId));
+    const pessoas = await ctx.db
+      .select({ nome: usuarios.nome, email: usuarios.email })
+      .from(usuarios)
+      .innerJoin(vinculos, and(eq(vinculos.usuarioId, usuarios.id), eq(vinculos.projetoId, dados.projetoId)))
+      .where(and(eq(usuarios.ativo, true), eq(usuarios.papel, "negocio")));
+    const lista = dados.entregues
+      .map((chamado) => `- #${chamado.numero} ${chamado.titulo}: ${ctx.urlBase}/projetos/${dados.projetoId}/chamados/${chamado.id}`)
+      .join("\n");
+    for (const pessoa of pessoas) {
+      try {
+        await ctx.correio.enviar({
+          para: pessoa.email,
+          assunto: `${projeto.nome}: o que ficou pronto na ${dados.sprint}`,
+          texto: `Olá, ${pessoa.nome}.\n\nA ${dados.sprint} do Projeto ${projeto.nome} terminou. Estes Chamados ficaram prontos para a sua conferência ou já foram concluídos:\n\n${lista}\n\nO resumo também fica na aba Progresso do Projeto:\n${ctx.urlBase}/projetos/${dados.projetoId}/progresso`,
+        });
+      } catch (erro) {
+        console.error(`Falha ao enviar as Notas da ${dados.sprint} para ${pessoa.email}`, erro);
+      }
+    }
+  } catch (erro) {
+    console.error(`Falha ao preparar as Notas da ${dados.sprint} do Projeto ${dados.projetoId}`, erro);
+  }
 }

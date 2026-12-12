@@ -5,7 +5,9 @@ import { contextoDeTeste } from "../../testes/contexto";
 import { listarChamados, obterChamado } from "./chamados";
 import { AcessoNegado } from "./contexto";
 import { cancelarItem, criarItem, editarItem, listarBacklog, moverItemNoBacklog, obterItem } from "./itens";
+import { obterProgressoDasSprints } from "./progresso";
 import { arquivarProjeto } from "./projetos";
+import { mudarStatusDoItem } from "./quadro";
 import {
   cancelarSprint,
   configurarSprints,
@@ -564,4 +566,45 @@ test("a Sprint cancelada conta no número, mas não nas datas sugeridas", async 
   const datas = { inicio: semASegunda.inicio, fim: semASegunda.fim };
   expect(sugestao).toMatchObject({ numero: 3, nome: "Sprint #3", ...datas });
   expect(s3).toMatchObject({ numero: 3, ...datas });
+});
+
+test("encerrar grava as Notas da Sprint e as envia por e-mail ao negócio do Projeto", async () => {
+  const admin = await administrador();
+  const nina = await usuarioDeNegocio("Nina");
+  const davi = await desenvolvedor("Davi");
+  const projeto = await projetoCom("Portal", nina, davi);
+  const pronto = await chamadoAceito(nina, projeto.id, "Guia sem carimbo");
+  const pela_metade = await chamadoAceito(nina, projeto.id, "Relatório lento");
+  const a = await item(projeto.id, "A", pronto);
+  const b = await item(projeto.id, "B", pela_metade);
+  const c = await item(projeto.id, "C", pela_metade);
+  const semChamado = await item(projeto.id, "Sem Chamado");
+  const sprint = await criarSprint(ctx, admin, { projetoId: projeto.id, ...primeira });
+  for (const id of [a, b, c, semChamado]) await moverItemParaSprint(ctx, admin, id, sprint.id);
+  await iniciarSprint(ctx, admin, sprint.id);
+  for (const id of [a, b, semChamado]) await mudarStatusDoItem(ctx, davi, id, "concluido");
+  enviados.length = 0;
+
+  await encerrarSprint(ctx, admin, sprint.id);
+
+  const [encerrada] = (await obterProgressoDasSprints(ctx, nina, projeto.id)).encerradas;
+  expect(encerrada.entregues).toEqual([{ id: pronto, numero: 1, titulo: "Guia sem carimbo" }]);
+  const notas = enviados.filter((mensagem) => mensagem.assunto.includes("o que ficou pronto"));
+  expect(notas.map((mensagem) => mensagem.para)).toEqual(["nina@exemplo.com"]);
+  expect(notas[0].texto).toContain("#1 Guia sem carimbo");
+  expect(notas[0].texto).not.toContain("Relatório lento");
+});
+
+test("Sprint sem Chamado entregue grava Notas vazias e não envia e-mail", async () => {
+  const admin = await administrador();
+  const nina = await usuarioDeNegocio("Nina");
+  const projeto = await projetoCom("Portal", nina);
+  const sprint = await criarSprint(ctx, admin, { projetoId: projeto.id, ...primeira });
+  await iniciarSprint(ctx, admin, sprint.id);
+  enviados.length = 0;
+
+  await encerrarSprint(ctx, admin, sprint.id);
+
+  expect((await obterProgressoDasSprints(ctx, nina, projeto.id)).encerradas[0].entregues).toEqual([]);
+  expect(enviados).toEqual([]);
 });

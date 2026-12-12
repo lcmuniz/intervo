@@ -129,12 +129,14 @@ test("as Sprints encerradas mostram os Chamados que tiveram Itens concluídos ne
         inicio: "2026-02-16",
         fim: "2026-02-27",
         chamados: [{ id: naoEntregue, numero: 2, titulo: "Não entregue", status: "em_homologacao" }],
+        entregues: [{ id: naoEntregue, numero: 2, titulo: "Não entregue" }],
       },
       {
         nome: "Sprint #1",
         inicio: "2026-02-02",
         fim: "2026-02-13",
         chamados: [{ id: entregue, numero: 1, titulo: "Entregue", status: "em_homologacao" }],
+        entregues: [{ id: entregue, numero: 1, titulo: "Entregue" }],
       },
     ],
   });

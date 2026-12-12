@@ -1,5 +1,14 @@
-import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, notInArray } from "drizzle-orm";
-import { chamados, itens, projetos, type SituacaoDaSprint, sprints, usuarios } from "@/db/esquema";
+import { and, asc, desc, eq, exists, gte, inArray, isNotNull, isNull, ne, notInArray } from "drizzle-orm";
+import {
+  chamados,
+  eventosDoChamado,
+  itens,
+  projetos,
+  type ChamadoEntregue,
+  type SituacaoDaSprint,
+  sprints,
+  usuarios,
+} from "@/db/esquema";
 import type { Conexao } from "@/db";
 import { exigirGestor, type Usuario } from "./acesso";
 import {
@@ -19,6 +28,7 @@ import {
   recusarSeItemConcluido,
   recusarSeItemConcluidoAgora,
 } from "./itens";
+import { notificarNotasDaSprint } from "./notificacoes";
 import { comRecalculo, travarSprints } from "./status-do-chamado";
 
 export type ConfiguracaoDeSprints = {
@@ -291,7 +301,7 @@ export async function iniciarSprint(ctx: Contexto, ator: Usuario, sprintId: stri
   try {
     iniciadas = await ctx.db
       .update(sprints)
-      .set({ situacao: "ativa" })
+      .set({ situacao: "ativa", iniciadaEm: ctx.agora() })
       .where(and(eq(sprints.id, sprintId), eq(sprints.situacao, "planejada")))
       .returning({ id: sprints.id });
   } catch (erro) {
@@ -311,6 +321,7 @@ export async function iniciarSprint(ctx: Contexto, ator: Usuario, sprintId: stri
 export async function encerrarSprint(ctx: Contexto, ator: Usuario, sprintId: string) {
   const sprint = await exigirAcessoASprint(ctx, ator, sprintId);
   await exigirTimeEmProjetoAtivo(ctx, ator, sprint.projetoId);
+  let entregues: ChamadoEntregue[] = [];
 
   await comRecalculo(
     ctx,
@@ -333,6 +344,36 @@ export async function encerrarSprint(ctx: Contexto, ator: Usuario, sprintId: str
         .returning({ id: sprints.id });
       if (!encerradas.length) throw new ErroDeNegocio("Só a Sprint ativa pode ser encerrada.");
 
+      // Notas da Sprint: Chamados com Item nela que chegaram a Em homologação ou Concluído desde o início,
+      // lidos dos eventos já gravados e guardados agora, antes de os Itens pendentes voltarem ao Backlog
+      entregues = await tx
+        .select({ id: chamados.id, numero: chamados.numero, titulo: chamados.titulo })
+        .from(chamados)
+        .where(
+          and(
+            exists(
+              tx
+                .select({ um: itens.id })
+                .from(itens)
+                .where(and(eq(itens.chamadoId, chamados.id), eq(itens.sprintId, sprintId), isNull(itens.canceladoEm))),
+            ),
+            exists(
+              tx
+                .select({ um: eventosDoChamado.id })
+                .from(eventosDoChamado)
+                .where(
+                  and(
+                    eq(eventosDoChamado.chamadoId, chamados.id),
+                    inArray(eventosDoChamado.statusNovo, ["em_homologacao", "concluido"]),
+                    gte(eventosDoChamado.em, sprint.iniciadaEm ?? sprint.criadoEm),
+                  ),
+                ),
+            ),
+          ),
+        )
+        .orderBy(asc(chamados.numero));
+      await tx.update(sprints).set({ entregues }).where(eq(sprints.id, sprintId));
+
       // Itens cancelados ficam onde estão: não são trabalho a retomar
       await tx
         .update(itens)
@@ -342,6 +383,8 @@ export async function encerrarSprint(ctx: Contexto, ator: Usuario, sprintId: str
         );
     },
   );
+  // depois de gravado: uma falha de envio fica no log e não desfaz o encerramento
+  await notificarNotasDaSprint(ctx, { projetoId: sprint.projetoId, sprint: sprint.nome, entregues });
 }
 
 function recusarSeFechada(situacao: SituacaoDaSprint) {

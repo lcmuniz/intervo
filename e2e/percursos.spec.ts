@@ -106,4 +106,10 @@ test("percurso do Time: Triagem, Itens, Sprint, Quadro e encerramento", async ({
   await davi.goto(chamado);
   await esperarStatus(davi, "Em homologação");
   await expect(davi.getByRole("button", { name: "Aceitar entrega" })).toHaveCount(0);
+
+  // o negócio lê as Notas da Sprint no Progresso
+  await nina.goto(chamado);
+  await irParaAba(nina, "Progresso");
+  const notas = nina.getByText("Notas da Sprint").locator("..");
+  await expect(notas).toContainText("Relatório de arrecadação");
 });

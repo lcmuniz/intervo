@@ -5,6 +5,7 @@ import {
   date,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
@@ -156,6 +157,8 @@ export const situacaoDaSprint = pgEnum("situacao_da_sprint", [
 ]);
 export type SituacaoDaSprint = (typeof situacaoDaSprint.enumValues)[number];
 
+export type ChamadoEntregue = { id: string; numero: number; titulo: string };
+
 /** Período de trabalho de um Projeto. As datas são dias de calendário, sem hora nem fuso. */
 export const sprints = pgTable(
   "sprints",
@@ -171,6 +174,12 @@ export const sprints = pgTable(
     fim: date({ mode: "string" }).notNull(),
     situacao: situacaoDaSprint().notNull().default("planejada"),
     criadoEm: instante("criado_em").notNull(),
+    iniciadaEm: instante("iniciada_em"),
+    /**
+     * Notas da Sprint: os Chamados que chegaram a Em homologação ou Concluído durante ela,
+     * gravados no encerramento. Nulo nas Sprints não encerradas e nas encerradas antes desta coluna.
+     */
+    entregues: jsonb().$type<ChamadoEntregue[]>(),
   },
   (t) => [
     index("sprints_projeto").on(t.projetoId),
