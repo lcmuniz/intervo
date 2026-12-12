@@ -15,6 +15,14 @@ test("a busca global acha Chamados pelo texto e pelo número, com o atalho /", a
   await busca.fill("barras ilegível");
   await busca.press("Enter");
   const resultados = nina.getByRole("region", { name: projetos.doNegocio });
+  await expect(resultados).toBeVisible();
+
+  // com uma busca já na caixa, "/" e o que se digita em seguida substituem a anterior
+  await nina.locator("body").click();
+  await nina.locator("body").press("/");
+  await nina.keyboard.type("boleto");
+  await expect(busca).toHaveValue("boleto");
+  await busca.fill("barras ilegível");
   await resultados.getByRole("link", { name: /Boleto com código de barras ilegível/ }).click();
   await expect(nina).toHaveURL(endereco);
 

@@ -24,6 +24,8 @@ export function BuscaGlobal() {
       if (estaEscrevendo(evento.target)) return;
       evento.preventDefault();
       campo.current?.focus();
+      // o que vier digitado substitui a busca anterior, em vez de entrar antes dela
+      campo.current?.select();
     }
     document.addEventListener("keydown", aoTeclar);
     return () => document.removeEventListener("keydown", aoTeclar);
