@@ -3,7 +3,9 @@ import { acaoSair } from "@/app/entrar/acoes";
 import { ehGestor } from "@/casos-de-uso/acesso";
 import { contarNotificacoesNaoLidas } from "@/casos-de-uso/notificacoes";
 import { listarChamadosAguardandoTriagem } from "@/casos-de-uso/triagem";
+import { Suspense } from "react";
 import { Avatar } from "@/componentes/avatar";
+import { BuscaGlobal } from "@/componentes/busca-global";
 import { Icone } from "@/componentes/icones";
 import { Logo } from "@/componentes/logo";
 import { NavegacaoPrincipal } from "@/componentes/navegacao";
@@ -41,6 +43,12 @@ export default async function LayoutAutenticado({
           <Logo claro />
           Intervo
         </span>
+        <div className="order-last w-full lg:order-none">
+          {/* useSearchParams pede Suspense para não tirar a página da renderização estática */}
+          <Suspense>
+            <BuscaGlobal />
+          </Suspense>
+        </div>
         <div className="order-last w-full lg:order-none lg:flex-1">
           <NavegacaoPrincipal
             links={[

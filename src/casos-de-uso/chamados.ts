@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, ilike, max, or } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, max, or } from "drizzle-orm";
 import {
   chamados,
   eventosDoChamado,
@@ -22,7 +22,7 @@ import { AcessoNegado, type Contexto, ehId, ErroDeNegocio } from "./contexto";
 import { statusDoChamado, type StatusDoChamado } from "./derivacao";
 import { registrarMudancaDeStatus } from "./linha-do-tempo";
 import { notificarChamadoAberto } from "./notificacoes";
-import { exigirAcessoAoProjeto } from "./projetos";
+import { exigirAcessoAoProjeto, listarProjetos } from "./projetos";
 import { carregarStatus } from "./status-do-chamado";
 
 export type { StatusDoChamado };
@@ -352,6 +352,66 @@ function normalizarFiltroDeStatus(valor: FiltroDeChamados["status"]) {
   return validos.length ? new Set<StatusDoChamado>(validos) : null;
 }
 
+// % e _ digitados pelo usuário são texto, não curingas
+const padraoDeBusca = (busca: string) => `%${busca.replace(/[\\%_]/g, "\\$&")}%`;
+
+/** O número em "123" ou "#123", se couber na coluna; senão, null. */
+function numeroBuscado(busca: string | undefined) {
+  const digitos = busca?.match(/^#?(\d+)$/)?.[1];
+  const numero = digitos ? Number(digitos) : null;
+  return numero !== null && Number.isSafeInteger(numero) && numero <= 2_147_483_647 ? numero : null;
+}
+
+export const LIMITE_DA_BUSCA_GLOBAL = 50;
+
+/**
+ * Busca Chamados em todos os Projetos ativos que o ator alcança. "#123" procura só pelo
+ * número, em qualquer desses Projetos; outro texto procura no título e na descrição (e no
+ * número, se for só dígitos). Comentários não entram, então nada interno aparece para o
+ * Usuário de negócio. Volta no máximo LIMITE_DA_BUSCA_GLOBAL resultados, por Projeto e do
+ * mais novo ao mais antigo.
+ */
+export async function buscarChamados(ctx: Contexto, ator: Usuario, termo: string) {
+  const busca = termo.trim().slice(0, TAMANHO_MAXIMO_DA_BUSCA);
+  if (!busca) return [];
+  const projetosAlcancados = await listarProjetos(ctx, ator);
+  if (!projetosAlcancados.length) return [];
+  const numero = numeroBuscado(busca);
+  const padrao = padraoDeBusca(busca);
+  const criterio = busca.startsWith("#")
+    ? numero !== null
+      ? eq(chamados.numero, numero)
+      : undefined
+    : or(
+        ilike(chamados.titulo, padrao),
+        ilike(chamados.descricao, padrao),
+        numero !== null ? eq(chamados.numero, numero) : undefined,
+      );
+  if (!criterio) return [];
+
+  return ctx.db
+    .select({
+      id: chamados.id,
+      numero: chamados.numero,
+      titulo: chamados.titulo,
+      projetoId: projetos.id,
+      projeto: projetos.nome,
+    })
+    .from(chamados)
+    .innerJoin(projetos, eq(projetos.id, chamados.projetoId))
+    .where(
+      and(
+        inArray(
+          chamados.projetoId,
+          projetosAlcancados.map((projeto) => projeto.id),
+        ),
+        criterio,
+      ),
+    )
+    .orderBy(asc(projetos.nome), desc(chamados.abertoEm), desc(chamados.numero))
+    .limit(LIMITE_DA_BUSCA_GLOBAL);
+}
+
 /** Todos os Chamados do Projeto, de qualquer Solicitante, do mais novo ao mais antigo. */
 export async function listarChamados(
   ctx: Contexto,
@@ -363,10 +423,8 @@ export async function listarChamados(
   const statusPermitidos = normalizarFiltroDeStatus(filtro.status);
   const tipo = umDe(tipoDeChamado.enumValues, filtro.tipo);
   const busca = filtro.busca?.trim().slice(0, TAMANHO_MAXIMO_DA_BUSCA);
-  // % e _ digitados pelo usuário são texto, não curingas
-  const padrao = busca && `%${busca.replace(/[\\%_]/g, "\\$&")}%`;
-  const numeroBuscado = busca?.match(/^#?(\d+)$/)?.[1];
-  const numeroInt = numeroBuscado ? Number(numeroBuscado) : null;
+  const padrao = busca && padraoDeBusca(busca);
+  const numeroInt = numeroBuscado(busca);
 
   const linhas = await ctx.db
     .select({
@@ -388,9 +446,7 @@ export async function listarChamados(
           ? or(
               ilike(chamados.titulo, padrao),
               ilike(chamados.descricao, padrao),
-              numeroInt !== null && Number.isSafeInteger(numeroInt) && numeroInt <= 2_147_483_647
-                ? eq(chamados.numero, numeroInt)
-                : undefined,
+              numeroInt !== null ? eq(chamados.numero, numeroInt) : undefined,
             )
           : undefined,
       ),
