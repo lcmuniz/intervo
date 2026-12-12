@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, ne } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { chamados, itens, sprints } from "@/db/esquema";
 import type { Usuario } from "./acesso";
 import type { Contexto } from "./contexto";
@@ -32,7 +32,7 @@ export async function obterProgressoDasSprints(ctx: Contexto, ator: Usuario, pro
       situacao: sprints.situacao,
     })
     .from(sprints)
-    .where(and(eq(sprints.projetoId, projetoId), ne(sprints.situacao, "planejada")))
+    .where(and(eq(sprints.projetoId, projetoId), inArray(sprints.situacao, ["ativa", "encerrada"])))
     .orderBy(asc(sprints.fim));
   if (!lista.length) return { ativa: null, encerradas: [] };
 

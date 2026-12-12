@@ -143,7 +143,13 @@ export const chamados = pgTable(
   ],
 );
 
-export const situacaoDaSprint = pgEnum("situacao_da_sprint", ["planejada", "ativa", "encerrada"]);
+// cancelada: Sprint planejada que não vai acontecer; os Itens voltam ao Backlog e ela não é apagada
+export const situacaoDaSprint = pgEnum("situacao_da_sprint", [
+  "planejada",
+  "ativa",
+  "encerrada",
+  "cancelada",
+]);
 export type SituacaoDaSprint = (typeof situacaoDaSprint.enumValues)[number];
 
 /** Período de trabalho de um Projeto. As datas são dias de calendário, sem hora nem fuso. */

@@ -34,7 +34,7 @@ export default async function PaginaDoBacklog({ params }: { params: Promise<{ id
   const sprintsAbertas = projeto.arquivado
     ? []
     : (await listarSprints(contexto(), usuario, projeto.id)).filter(
-        (sprint) => sprint.situacao !== "encerrada",
+        (sprint) => sprint.situacao === "planejada" || sprint.situacao === "ativa",
       );
   const base = `/projetos/${projeto.id}`;
   const podeOrdenar = ehGestor(usuario.papel) && !projeto.arquivado;

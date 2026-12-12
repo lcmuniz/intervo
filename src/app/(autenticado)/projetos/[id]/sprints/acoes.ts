@@ -3,12 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { mudarStatusDoItem } from "@/casos-de-uso/quadro";
 import {
+  cancelarSprint,
   configurarSprints,
   criarSprint,
   editarDatasDaSprint,
   encerrarSprint,
   iniciarSprint,
   moverItemParaSprint,
+  renomearSprint,
 } from "@/casos-de-uso/sprints";
 import type { StatusDoItem } from "@/db/esquema";
 import { type EstadoDaAcao, executar, texto } from "@/servidor/acao";
@@ -75,6 +77,29 @@ export async function acaoEncerrarSprint(_: EstadoDaAcao, formulario: FormData) 
   const ator = await exigirUsuario();
   const estado = await executar(() =>
     encerrarSprint(contexto(), ator, texto(formulario, "sprintId")),
+  );
+  revalidatePath("/", "layout");
+  return estado;
+}
+
+export async function acaoCancelarSprint(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  const estado = await executar(
+    () => cancelarSprint(contexto(), ator, texto(formulario, "sprintId")),
+    "Sprint cancelada. Os Itens voltaram ao Backlog.",
+  );
+  revalidatePath("/", "layout");
+  return estado;
+}
+
+export async function acaoRenomearSprint(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  const estado = await executar(
+    () =>
+      renomearSprint(contexto(), ator, texto(formulario, "sprintId"), {
+        nome: texto(formulario, "nome"),
+      }),
+    "Sprint renomeada.",
   );
   revalidatePath("/", "layout");
   return estado;

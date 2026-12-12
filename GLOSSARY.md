@@ -72,6 +72,9 @@ _Avoid_: Prioridade, ranking
 Um período de trabalho de um **Projeto**, com datas de início e fim, ao qual **Itens** são atribuídos. Cada **Projeto** tem no máximo uma sprint ativa.
 _Avoid_: Iteração, ciclo
 
+**Sprint cancelada**:
+Uma **Sprint** planejada que o **Time** desistiu de fazer. Os **Itens** dela voltam ao **Backlog**, ela não é apagada e o número dela não é reaproveitado. Só uma sprint planejada pode ser cancelada.
+
 **Quadro**:
 A visão dos **Itens** da **Sprint** ativa organizados por **Status do item**, restrita ao **Time**.
 _Avoid_: Kanban, board
