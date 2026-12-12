@@ -347,3 +347,17 @@ export const notificacoes = pgTable(
       .where(sql`${t.lidaEm} IS NULL`),
   ],
 );
+
+/**
+ * Tentativas contadas para limitar abusos (login, redefinição de senha), por chave
+ * como "login:usuario:<id>" ou "login:origem:<ip>". Ficam no banco para sobreviver a reinícios.
+ */
+export const tentativas = pgTable(
+  "tentativas",
+  {
+    id: serial().primaryKey(),
+    chave: text().notNull(),
+    em: instante("em").notNull(),
+  },
+  (t) => [index("tentativas_chave_em").on(t.chave, t.em), index("tentativas_em").on(t.em)],
+);

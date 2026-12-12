@@ -18,6 +18,18 @@ export type LimitesDeAnexo = {
   tiposAceitos: string[];
 };
 
+/** No máximo `maximo` tentativas dentro de `janelaMs`. */
+export type Limite = { maximo: number; janelaMs: number };
+
+export type LimitesDeTentativas = {
+  loginPorUsuario: Limite;
+  loginPorOrigem: Limite;
+  redefinicaoPorUsuario: Limite;
+  redefinicaoPorOrigem: Limite;
+  chamadoExternoPorEmail: Limite;
+  chamadoExternoPorOrigem: Limite;
+};
+
 /** Dependências que todo caso de uso recebe. Nos testes, `agora` é controlado. */
 export type Contexto = {
   db: Db;
@@ -27,6 +39,8 @@ export type Contexto = {
   urlBase: string;
   armazenamento: Armazenamento;
   limitesDeAnexo: LimitesDeAnexo;
+  /** Ausente: valem os limites padrão de `tentativas.ts`. */
+  limitesDeTentativas?: LimitesDeTentativas;
 };
 
 /** Erro esperado, com mensagem que pode ser mostrada ao usuário. */

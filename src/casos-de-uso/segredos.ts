@@ -1,4 +1,4 @@
-import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 
 const scryptAsync = promisify(scrypt);
@@ -34,4 +34,29 @@ export const normalizarEmail = (email: string) => email.trim().toLowerCase();
 
 export const normalizarUsername = (username: string) => username.trim().toLowerCase();
 
-export const usernameDoEmail = (email: string) => normalizarEmail(email).split("@")[0] ?? "";
+/** Sugere o username pela parte local do e-mail, sem acentos nem caracteres fora do padrão. */
+export const usernameDoEmail = (email: string) =>
+  normalizarEmail(email)
+    .split("@")[0]
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9._-]/g, "");
+
+const assinatura = (segredo: string, valor: string) =>
+  createHmac("sha256", segredo).update(valor).digest("base64url");
+
+/** Carimbo de quando um formulário foi entregue, assinado para que o cliente não o forje. */
+export const carimbarInstante = (segredo: string, instante: Date) => {
+  const valor = String(instante.getTime());
+  return `${valor}.${assinatura(segredo, valor)}`;
+};
+
+/** O instante de um carimbo, ou null se ele for malformado ou a assinatura não conferir. */
+export function lerCarimbo(segredo: string, carimbo: string): Date | null {
+  const [valor, recebida] = carimbo.split(".");
+  if (!/^\d{1,15}$/.test(valor ?? "") || !recebida) return null;
+  const esperada = Buffer.from(assinatura(segredo, valor));
+  const dada = Buffer.from(recebida);
+  if (esperada.length !== dada.length || !timingSafeEqual(esperada, dada)) return null;
+  return new Date(Number(valor));
+}

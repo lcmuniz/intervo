@@ -265,3 +265,52 @@ test("desativar com um id malformado é recusado sem quebrar", async () => {
     "Usuário não encontrado.",
   );
 });
+
+test("a partir do 4º pedido de redefinição na mesma hora, nada é enviado", async () => {
+  const nina = await usuarioDeNegocio("Nina");
+  enviados.length = 0;
+
+  for (let i = 0; i < 4; i++) await pedirRedefinicaoDeSenha(ctx, { email: nina.email });
+  expect(enviados).toHaveLength(3);
+
+  avancarHoras(1.1);
+  await pedirRedefinicaoDeSenha(ctx, { email: nina.email });
+  expect(enviados).toHaveLength(4);
+});
+
+test("pedidos de redefinição pelo username contam junto com os pelo e-mail", async () => {
+  const nina = await usuarioDeNegocio("Nina");
+  enviados.length = 0;
+
+  await pedirRedefinicaoDeSenha(ctx, { email: nina.email });
+  await pedirRedefinicaoDeSenha(ctx, { email: nina.username });
+  await pedirRedefinicaoDeSenha(ctx, { email: nina.email });
+  await pedirRedefinicaoDeSenha(ctx, { email: nina.username });
+
+  expect(enviados).toHaveLength(3);
+});
+
+test("muitos pedidos de redefinição da mesma origem bloqueiam essa origem, e só ela", async () => {
+  const nina = await usuarioDeNegocio("Nina");
+  for (let i = 0; i < 10; i++) {
+    await pedirRedefinicaoDeSenha(ctx, { email: `x${i}@exemplo.com`, origem: "203.0.113.9" });
+  }
+  enviados.length = 0;
+
+  await pedirRedefinicaoDeSenha(ctx, { email: nina.email, origem: "203.0.113.9" });
+  expect(enviados).toHaveLength(0);
+
+  await pedirRedefinicaoDeSenha(ctx, { email: nina.email, origem: "198.51.100.7" });
+  expect(enviados).toHaveLength(1);
+});
+
+test("o username sugerido pelo e-mail perde acentos e caracteres fora do padrão", async () => {
+  await convidarUsuario(ctx, await administrador(), {
+    email: "Otávio+Silva@exemplo.com",
+    nome: "Otávio",
+    papel: "negocio",
+  });
+
+  const usuarios = await listarUsuarios(ctx, await administrador());
+  expect(usuarios.find((u) => u.nome === "Otávio")).toMatchObject({ username: "otaviosilva" });
+});

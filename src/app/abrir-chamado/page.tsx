@@ -9,6 +9,7 @@ import { botaoDeAcao, campo, link, rotulo } from "@/componentes/estilos";
 import { Formulario } from "@/componentes/formulario";
 import { TelaDeAcesso } from "@/componentes/tela-de-acesso";
 import { contexto } from "@/servidor/contexto";
+import { CAMPO_CARIMBO, CAMPO_ISCA, carimboDeAgora } from "@/servidor/prova-de-pessoa";
 import { acaoAbrirChamadoExterno } from "./acoes";
 
 export const metadata: Metadata = { title: "Abrir Chamado" };
@@ -37,6 +38,12 @@ export default async function PaginaAbrirChamadoExterno({
         enviar="Enviar Chamado"
         classeDoBotao={`${botaoDeAcao} self-start`}
       >
+        <input type="hidden" name={CAMPO_CARIMBO} value={carimboDeAgora()} />
+        {/* isca para robôs: fora da tela, da leitura e do Tab; pessoas nunca a preenchem */}
+        <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
+          <label htmlFor={CAMPO_ISCA}>Deixe em branco</label>
+          <input id={CAMPO_ISCA} name={CAMPO_ISCA} type="text" tabIndex={-1} autoComplete="off" />
+        </div>
         <div className="flex flex-col gap-1.5">
           <label htmlFor="projetoId" className={rotulo}>
             Projeto

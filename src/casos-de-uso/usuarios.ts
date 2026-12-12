@@ -10,6 +10,7 @@ import {
   normalizarUsername,
   usernameDoEmail,
 } from "./segredos";
+import { excedeu, limites, registrarTentativa } from "./tentativas";
 
 const HORA_MS = 60 * 60 * 1000;
 const VALIDADE_DO_CONVITE_MS = 7 * 24 * HORA_MS;
@@ -90,9 +91,12 @@ export async function convidarUsuario(
 /**
  * Não revela se o e-mail tem conta: sempre termina sem erro, e o envio não é
  * aguardado, para que nem a demora nem uma falha do SMTP denunciem a conta.
+ * Pedidos acima do limite, por e-mail ou por origem, também terminam sem erro e sem envio.
  */
-// shortcut: sem limite de pedidos por e-mail ou por origem; adicionar antes de expor o sistema à internet.
-export async function pedirRedefinicaoDeSenha(ctx: Contexto, dados: { email: string }) {
+export async function pedirRedefinicaoDeSenha(
+  ctx: Contexto,
+  dados: { email: string; origem?: string },
+) {
   const identificador = normalizarEmail(dados.email);
   const [usuario] = await ctx.db
     .select()
@@ -102,6 +106,20 @@ export async function pedirRedefinicaoDeSenha(ctx: Contexto, dados: { email: str
         ? eq(usuarios.email, identificador)
         : eq(usuarios.username, identificador),
     );
+
+  // e-mail e username da mesma pessoa contam juntos
+  const chaveDaPessoa = usuario
+    ? `redefinicao:usuario:${usuario.id}`
+    : `redefinicao:identificador:${identificador}`;
+  const chaveDaOrigem = dados.origem ? `redefinicao:origem:${dados.origem}` : null;
+  const limite = limites(ctx);
+  if (
+    (await excedeu(ctx, chaveDaPessoa, limite.redefinicaoPorUsuario)) ||
+    (chaveDaOrigem && (await excedeu(ctx, chaveDaOrigem, limite.redefinicaoPorOrigem)))
+  ) {
+    return;
+  }
+  await registrarTentativa(ctx, chaveDaPessoa, ...(chaveDaOrigem ? [chaveDaOrigem] : []));
   if (!usuario?.ativo || !usuario.senhaHash) return;
 
   const link = await gerarLinkDeSenha(ctx, usuario.id, VALIDADE_DA_REDEFINICAO_MS);

@@ -32,6 +32,14 @@ Convites, redefinições de senha e avisos ao Solicitante (mudança de status do
 
 Os arquivos anexados a Chamados e comentários ficam em `./dados/anexos` (configurável por `ANEXOS_DIR`), fora da pasta pública, e só são entregues pela rota `/anexos/[id]`, que confere o acesso. Tamanho máximo e tipos aceitos vêm de `ANEXOS_TAMANHO_MAXIMO_MB` e `ANEXOS_TIPOS`. Essa pasta precisa entrar no backup junto com o banco.
 
+### Limite de tentativas
+
+O login bloqueia por 15 minutos uma pessoa depois de 5 senhas erradas, e uma origem depois de 20. A redefinição de senha aceita 3 pedidos por hora por pessoa e 10 por origem. Acima do limite, o login responde com o mesmo erro de senha errada e a redefinição termina sem enviar nada. Os números são ajustáveis pelas variáveis `LIMITE_*` do `.env.example`.
+
+O formulário público de Chamado aceita 3 envios por hora por e-mail e 5 por origem, e acima disso recusa com uma mensagem clara. Ele também descarta, sem gravar nada e com aparência de sucesso, o envio que preenche o campo isca escondido ou que chega menos de 3 segundos depois de o formulário ser entregue. Esse tempo vem de um carimbo assinado com `SEGREDO_DA_APLICACAO`, obrigatória em produção (gere com `openssl rand -base64 32`). Trocar o segredo invalida os formulários abertos naquele momento.
+
+O Next.js não expõe o endereço da conexão. O limite por origem só funciona atrás de um proxy reverso que acrescenta o endereço do cliente ao `X-Forwarded-For`, com `CONFIAR_NO_PROXY=true`. Sem proxy, não ative essa variável: o cabeçalho viria do próprio cliente e poderia ser forjado. Nesse caso vale apenas o limite por pessoa.
+
 ## Testes
 
 ```bash

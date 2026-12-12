@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { CredenciaisInvalidas, entrar } from "@/casos-de-uso/acesso";
 import { contexto } from "@/servidor/contexto";
+import { origemDaRequisicao } from "@/servidor/origem";
 import { encerrarSessao, iniciarSessao } from "@/servidor/sessao";
 
 export type EstadoDoLogin = { erro: string; email: string };
@@ -19,7 +20,7 @@ export async function acaoEntrar(
 
   let sessao;
   try {
-    sessao = await entrar(contexto(), { email, senha });
+    sessao = await entrar(contexto(), { email, senha, origem: await origemDaRequisicao() });
   } catch (erro) {
     if (erro instanceof CredenciaisInvalidas) return { erro: erro.message, email };
     throw erro;
