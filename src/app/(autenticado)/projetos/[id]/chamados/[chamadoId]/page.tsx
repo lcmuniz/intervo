@@ -14,7 +14,9 @@ import {
   TAMANHO_MAXIMO_DO_COMENTARIO,
 } from "@/casos-de-uso/comentarios";
 import type { StatusDoChamado } from "@/casos-de-uso/derivacao";
+import { codigoDoEpico } from "@/casos-de-uso/epicos";
 import { TAMANHO_MAXIMO_DO_COMENTARIO_DA_AVALIACAO } from "@/casos-de-uso/homologacao";
+import { ProgressoDoEpico } from "@/componentes/epicos";
 import type { EstadoDaMeta } from "@/casos-de-uso/metas";
 import { TAMANHO_MAXIMO_DO_MOTIVO } from "@/casos-de-uso/triagem";
 import { dataEHora, dia, nomeDaUrgencia, nomeDoStatus, nomeDoTipo } from "@/componentes/chamados";
@@ -43,7 +45,7 @@ import {
   acaoAceitarChamado,
   acaoAceitarHomologacao,
   acaoCancelarChamado,
-  acaoComentar, acaoEditarComentario,
+  acaoComentar, acaoMesclarChamado, acaoEditarComentario,
   acaoReabrirChamado,
   acaoRecusarChamado,
   acaoRepassarChamado,
@@ -66,6 +68,7 @@ function descricaoDoEvento(evento: EventoDaLinhaDoTempo) {
   const item = evento.item ? `: ${evento.item}` : "";
   if (evento.tipo === "item_vinculado") return `Item vinculado${item}`;
   if (evento.tipo === "item_desvinculado") return `Item desvinculado${item}`;
+  if (evento.tipo === "mesclado") return `Chamado ${evento.item ?? ""} mesclado neste`;
   if (!evento.statusNovo) return "";
   return evento.statusAnterior
     ? `De ${nomeDoStatus[evento.statusAnterior]} para ${nomeDoStatus[evento.statusNovo]}`
@@ -103,9 +106,13 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
     listarComentarios(contexto(), usuario, chamado.id),
     listarPessoasMencionaveis(contexto(), usuario, projeto.id),
   ]);
-  const outrosChamados = chamado.podeTriar
-    ? (await listarChamados(contexto(), usuario, projeto.id)).filter((c) => c.id !== chamado.id)
-    : [];
+  const outrosChamados =
+    chamado.podeTriar || chamado.podeMesclar
+      ? (await listarChamados(contexto(), usuario, projeto.id)).filter((c) => c.id !== chamado.id)
+      : [];
+  const destinosDaMesclagem = outrosChamados.filter(
+    (c) => c.status !== "recusado" && c.status !== "cancelado" && c.status !== "recebido",
+  );
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-6">
@@ -214,7 +221,7 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
             <p className="mt-1 whitespace-pre-wrap">{chamado.recusa.motivo}</p>
             {chamado.recusa.duplicadoDe && (
               <p className="mt-2 text-sm">
-                Duplicado de{" "}
+                {chamado.recusa.mesclado ? "Mesclado em" : "Duplicado de"}{" "}
                 <Link
                   href={`${base}/chamados/${chamado.recusa.duplicadoDe.id}`}
                   className={link}
@@ -504,6 +511,23 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
         </section>
       )}
 
+      {chamado.mesclados.length > 0 && (
+        <section aria-labelledby="mesclados" className={cartao}>
+          <h2 id="mesclados" className={tituloDeSecao}>
+            Duplicados mesclados
+          </h2>
+          <ul className="mt-2 flex flex-col gap-1 text-sm">
+            {chamado.mesclados.map((m) => (
+              <li key={m.id}>
+                <Link href={`${base}/chamados/${m.id}`} className={link}>
+                  #{m.numero} {m.titulo}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section aria-labelledby="itens" className={cartao}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="itens" className={tituloDeSecao}>
@@ -543,6 +567,29 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
               </li>
             ))}
           </ul>
+        )}
+        {chamado.epicos.length > 0 && (
+          <div className="mt-5 border-t border-linha pt-4">
+            <h3 className="text-sm font-semibold">Épicos</h3>
+            <ul className="mt-2 flex flex-col gap-2">
+              {chamado.epicos.map((epico) => (
+                <li key={epico.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm">
+                  <span>
+                    <span className="mr-1.5 text-apoio tabular-nums">{codigoDoEpico(epico.numero)}</span>
+                    {ehDoTime(usuario.papel) ? (
+                      <Link href={`${base}/epicos/${epico.id}`} className={link}>
+                        {epico.titulo}
+                      </Link>
+                    ) : (
+                      epico.titulo
+                    )}
+                    {epico.encerrado && <span className="text-apoio"> (encerrado)</span>}
+                  </span>
+                  <ProgressoDoEpico progresso={epico.progresso} rotulo={`Progresso de ${codigoDoEpico(epico.numero)}`} />
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
       </section>
 
@@ -660,6 +707,41 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
           </Formulario>
         </div>
       </section>
+
+      {chamado.podeMesclar && destinosDaMesclagem.length > 0 && (
+        <section aria-labelledby="mesclar" className={cartao}>
+          <h2 id="mesclar" className={tituloDeSecao}>
+            Mesclar em outro Chamado
+          </h2>
+          <p className="mt-1 mb-4 max-w-prose text-sm text-apoio">
+            Use quando este Chamado repete outro. Ele é recusado como duplicado, os Itens não
+            concluídos e os anexos da abertura vão para o original, e os comentários ficam aqui. O
+            Solicitante passa a ser avisado das mudanças de status do original.
+          </p>
+          <Formulario
+            acao={acaoMesclarChamado}
+            enviar="Mesclar"
+            classeDoBotao={`${botaoSecundario} self-start`}
+          >
+            <input type="hidden" name="chamadoId" value={chamado.id} />
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="originalId" className={rotulo}>
+                Chamado original
+              </label>
+              <select id="originalId" name="originalId" required defaultValue="" className={campo}>
+                <option value="" disabled>
+                  Escolha o Chamado
+                </option>
+                {destinosDaMesclagem.map((outro) => (
+                  <option key={outro.id} value={outro.id}>
+                    #{outro.numero} — {outro.titulo}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </Formulario>
+        </section>
+      )}
 
       {chamado.podeCancelar && (
         <section aria-labelledby="cancelar" className={cartao}>

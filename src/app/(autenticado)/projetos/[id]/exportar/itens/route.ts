@@ -1,5 +1,5 @@
 import { codigoDoItem } from "@/casos-de-uso/integracao-git";
-import { listarBacklog } from "@/casos-de-uso/itens";
+import { descricoesDosItens, listarBacklog } from "@/casos-de-uso/itens";
 import { listarSprints } from "@/casos-de-uso/sprints";
 import { nomeDoStatusDoItem, nomeDoTipoDeItem } from "@/componentes/itens";
 import { exportarCsv } from "@/servidor/exportacao";
@@ -16,8 +16,12 @@ export async function GET(_requisicao: Request, { params }: { params: Promise<{ 
       ...sprints.flatMap((sprint) => sprint.itens.map((item) => ({ onde: sprint.nome, item }))),
       ...backlog.map((item) => ({ onde: "Backlog", item })),
     ];
+    const descricoes = await descricoesDosItens(
+      ctx,
+      linhas.map(({ item }) => item.id),
+    );
     return {
-      cabecalho: ["Item", "Onde", "Título", "Tipo", "Status", "Pontos", "Responsável", "Chamado"],
+      cabecalho: ["Item", "Onde", "Título", "Tipo", "Status", "Pontos", "Responsável", "Chamado", "Descrição"],
       linhas: linhas.map(({ onde, item }) => [
         codigoDoItem(item.numero),
         onde,
@@ -27,6 +31,7 @@ export async function GET(_requisicao: Request, { params }: { params: Promise<{ 
         item.pontos,
         item.responsavel,
         item.chamado && `#${item.chamado.numero} ${item.chamado.titulo}`,
+        descricoes.get(item.id),
       ]),
     };
   });

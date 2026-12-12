@@ -21,6 +21,7 @@ const nomeDoCampo: Record<CampoAlterado, string> = {
   responsavel: "Responsável",
   chamado: "Chamado",
   sprint: "Sprint",
+  epico: "Épico",
   comentario: "Comentário",
 };
 

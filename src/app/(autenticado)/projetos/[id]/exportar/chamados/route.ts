@@ -1,4 +1,5 @@
-import { listarChamados } from "@/casos-de-uso/chamados";
+import { ehDoTime } from "@/casos-de-uso/acesso";
+import { complementoDaExportacao, listarChamados } from "@/casos-de-uso/chamados";
 import { nomeDoStatus } from "@/casos-de-uso/derivacao";
 import { nomeDaUrgencia, nomeDoTipo } from "@/componentes/chamados";
 import { exportarCsv } from "@/servidor/exportacao";
@@ -15,8 +16,17 @@ export async function GET(requisicao: Request, { params }: { params: Promise<{ i
       parados: consulta.get("parados") === "sim",
       prazo: consulta.get("prazo") ?? undefined,
     });
+    const complemento = await complementoDaExportacao(
+      ctx,
+      chamados.map((chamado) => chamado.id),
+    );
+    // o e-mail do Solicitante, que a importação usa, só sai para o Time
+    const comEmail = ehDoTime(usuario.papel);
     return {
-      cabecalho: ["Número", "Título", "Tipo", "Urgência", "Status", "Solicitante", "Aberto em", "Previsão", "Parado há (dias)", "Fora do prazo"],
+      cabecalho: [
+        "Número", "Título", "Tipo", "Urgência", "Status", "Solicitante", "Aberto em", "Previsão", "Parado há (dias)", "Fora do prazo", "Descrição",
+        ...(comEmail ? ["E-mail do Solicitante"] : []),
+      ],
       linhas: chamados.map((chamado) => [
         chamado.numero,
         chamado.titulo,
@@ -28,6 +38,8 @@ export async function GET(requisicao: Request, { params }: { params: Promise<{ i
         chamado.previsao,
         chamado.paradoHaDias,
         chamado.prazo === "fora" ? "Sim" : "",
+        complemento.get(chamado.id)!.descricao,
+        ...(comEmail ? [complemento.get(chamado.id)!.email] : []),
       ]),
     };
   });

@@ -29,6 +29,7 @@ export default async function LayoutDoProjeto({
             ...(ehDoTime(usuario.papel)
               ? [
                   { titulo: "Backlog", icone: "backlog" as const, href: `${base}/backlog`, tambem: [`${base}/itens`] },
+                  { titulo: "Épicos", icone: "epicos" as const, href: `${base}/epicos` },
                   { titulo: "Sprints", icone: "sprints" as const, href: `${base}/sprints` },
                   { titulo: "Quadro", icone: "quadro" as const, href: `${base}/quadro` },
                   { titulo: "Métricas", icone: "metricas" as const, href: `${base}/metricas` },

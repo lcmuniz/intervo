@@ -75,8 +75,8 @@ export async function comRecalculo<T>(
   ator: Usuario,
   chamadoIds: IdsDeChamados | ((tx: Conexao) => Promise<IdsDeChamados>),
   operacao: (tx: Conexao) => Promise<T>,
-  /** Texto que acompanha os eventos de mudança de status, como "Reabertura". */
-  detalhe?: string,
+  /** Texto que acompanha os eventos de mudança de status, como "Reabertura"; por Chamado, se for função. */
+  detalhe?: string | ((chamadoId: string) => string | undefined),
 ): Promise<T> {
   const mudancas: MudancaDeStatus[] = [];
   const resultado = await ctx.db.transaction(async (tx) => {
@@ -115,7 +115,7 @@ export async function comRecalculo<T>(
           statusAnterior: anterior.status,
           statusNovo: novo.status,
           autorId: ator.id,
-          detalhe,
+          detalhe: typeof detalhe === "function" ? detalhe(id) : detalhe,
         };
         await registrarMudancaDeStatus(tx, ctx, ator, mudanca);
         mudancas.push(mudanca);

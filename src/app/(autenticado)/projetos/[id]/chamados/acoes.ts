@@ -7,6 +7,7 @@ import { repassarChamado } from "@/casos-de-uso/chamado-externo";
 import { abrirChamado, editarChamado } from "@/casos-de-uso/chamados";
 import { comentar, editarComentario } from "@/casos-de-uso/comentarios";
 import { aceitarHomologacao, reprovarHomologacao } from "@/casos-de-uso/homologacao";
+import { mesclarChamado } from "@/casos-de-uso/mesclagem";
 import { reabrirChamado } from "@/casos-de-uso/reabertura";
 import { aceitarChamado, recusarChamado } from "@/casos-de-uso/triagem";
 import type { TipoDeChamado, TipoDeItem, Urgencia } from "@/db/esquema";
@@ -107,6 +108,16 @@ export async function acaoCancelarChamado(_: EstadoDaAcao, formulario: FormData)
     cancelarChamado(contexto(), ator, texto(formulario, "chamadoId"), {
       motivo: texto(formulario, "motivo"),
     }),
+  );
+  revalidatePath("/", "layout");
+  return estado;
+}
+
+export async function acaoMesclarChamado(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  const estado = await executar(
+    () => mesclarChamado(contexto(), ator, texto(formulario, "chamadoId"), texto(formulario, "originalId")),
+    "Chamado mesclado.",
   );
   revalidatePath("/", "layout");
   return estado;

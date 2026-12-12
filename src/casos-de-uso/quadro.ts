@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Conexao } from "@/db";
 import { chamados, itens, sprints, statusDoItem, type StatusDoItem, usuarios } from "@/db/esquema";
 import type { Usuario } from "./acesso";
+import { bloqueadoresPendentes } from "./bloqueios";
 import { type Contexto, ErroDeNegocio } from "./contexto";
 import {
   exigirAcessoAoItem,
@@ -64,6 +65,10 @@ export async function obterQuadro(
         .orderBy(asc(itens.ordem), asc(itens.criadoEm))
     : [];
 
+  const bloqueados = await bloqueadoresPendentes(
+    ctx.db,
+    linhas.map((linha) => linha.id),
+  );
   const colunas = Object.fromEntries(
     statusDoItem.enumValues.map((status) => [
       status,
@@ -76,6 +81,7 @@ export async function obterQuadro(
           tipo: linha.tipo,
           pontos: linha.pontos,
           responsavel: linha.responsavel,
+          bloqueadoPor: bloqueados.get(linha.id) ?? [],
           chamado:
             linha.chamadoId && linha.chamadoTitulo && linha.chamadoNumero !== null
               ? { id: linha.chamadoId, numero: linha.chamadoNumero, titulo: linha.chamadoTitulo }
@@ -94,10 +100,15 @@ export type ItemDoQuadro = {
   tipo: (typeof itens.tipo.enumValues)[number];
   pontos: number | null;
   responsavel: string | null;
+  /** Números dos Itens que ainda o bloqueiam. */
+  bloqueadoPor: number[];
   chamado: { id: string; numero: number; titulo: string } | null;
 };
 
-/** Move o Item para qualquer coluna do Quadro. O status do Chamado de origem é recalculado junto (ADR 0001). */
+/**
+ * Move o Item para qualquer coluna do Quadro. O status do Chamado de origem é recalculado junto (ADR 0001).
+ * Item bloqueado também se move; a resposta traz os bloqueadores pendentes para quem quiser avisar.
+ */
 export async function mudarStatusDoItem(
   ctx: Contexto,
   ator: Usuario,
@@ -108,6 +119,7 @@ export async function mudarStatusDoItem(
   await exigirTimeEmProjetoAtivo(ctx, ator, item.projetoId);
   if (!statusDoItem.enumValues.includes(status)) throw new ErroDeNegocio("Status inválido.");
   await aplicarStatusDoItem(ctx, ator, item, status);
+  return { bloqueadoPor: (await bloqueadoresPendentes(ctx.db, [itemId])).get(itemId) ?? [] };
 }
 
 /**

@@ -9,6 +9,12 @@ const desenhos = {
       <path d="m12.6 12.6 4.4 4.4" />
     </>
   ),
+  epicos: (
+    <>
+      <path d="m10 3 7 3.5-7 3.5-7-3.5z" />
+      <path d="m3 10 7 3.5 7-3.5M3 13.5l7 3.5 7-3.5" />
+    </>
+  ),
   painel: (
     <>
       <rect x="3" y="3" width="6" height="6" rx="1.5" />

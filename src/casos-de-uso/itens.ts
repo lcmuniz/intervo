@@ -4,6 +4,7 @@ import {
   anexos,
   anexosDoItem,
   chamados,
+  epicos,
   itens,
   projetos,
   sprints,
@@ -17,6 +18,8 @@ import { registrarAlteracoes } from "./alteracoes";
 import { listarAnexosDoItem, listarTodosOsAnexosDoChamado } from "./anexos-armazenados";
 import { TAMANHO_MAXIMO_DA_DESCRICAO, TAMANHO_MAXIMO_DO_TITULO } from "./chamados";
 import { AcessoNegado, type Contexto, ehId, ErroDeNegocio, NaoEncontrado } from "./contexto";
+import { bloqueadoresPendentes, listarBloqueadores } from "./bloqueios";
+import { codigoDoEpico } from "./epicos";
 import { registrarVinculoComItem } from "./linha-do-tempo";
 import { notificarItemAtribuido } from "./notificacoes";
 import { exigirAcessoAoProjeto } from "./projetos";
@@ -56,6 +59,7 @@ export type DadosDoItem = {
   responsavelId?: string | null;
   pontos?: number | null;
   chamadoId?: string | null;
+  epicoId?: string | null;
 };
 
 /** Itens e Backlog são do Time: o Usuário de negócio só vê os Itens dos Chamados, e pelo Chamado. */
@@ -114,12 +118,15 @@ export async function listarResponsaveisPossiveis(ctx: Contexto, ator: Usuario, 
   return consultaDeResponsaveis(ctx, projetoId);
 }
 
-/** Valida e limpa os dados do Item. `chamadoAtualId` é o vínculo que o Item já tem, que não precisa ser revalidado. */
+/**
+ * Valida e limpa os dados do Item. `atual` traz os vínculos que o Item já tem, que não
+ * precisam ser revalidados: um Épico encerrado depois continua no Item.
+ */
 export async function validarItem(
   ctx: Contexto,
   projetoId: string,
   dados: DadosDoItem,
-  chamadoAtualId: string | null = null,
+  atual: { chamadoId: string | null; epicoId: string | null } = { chamadoId: null, epicoId: null },
 ) {
   // título é uma linha só: quebras viram espaço (ele vai para listas e para o assunto de e-mails)
   const titulo = dados.titulo.replace(/\s+/g, " ").trim();
@@ -155,7 +162,7 @@ export async function validarItem(
   }
 
   const chamadoId = dados.chamadoId || null;
-  if (chamadoId && chamadoId !== chamadoAtualId) {
+  if (chamadoId && chamadoId !== atual.chamadoId) {
     const [chamado] = ehId(chamadoId)
       ? await ctx.db
           .select({ situacao: chamados.situacao })
@@ -169,7 +176,19 @@ export async function validarItem(
     await recusarSeConcluido(ctx.db, chamadoId);
   }
 
-  return { titulo, descricao, tipo: dados.tipo, pontos, responsavelId, chamadoId };
+  const epicoId = dados.epicoId || null;
+  if (epicoId && epicoId !== atual.epicoId) {
+    const [epico] = ehId(epicoId)
+      ? await ctx.db
+          .select({ encerradoEm: epicos.encerradoEm })
+          .from(epicos)
+          .where(and(eq(epicos.id, epicoId), eq(epicos.projetoId, projetoId)))
+      : [];
+    if (!epico) throw new NaoEncontrado("Épico");
+    if (epico.encerradoEm) throw new ErroDeNegocio("Este Épico está encerrado e não recebe Itens.");
+  }
+
+  return { titulo, descricao, tipo: dados.tipo, pontos, responsavelId, chamadoId, epicoId };
 }
 
 /** Um Item novo tiraria o Chamado de Concluído sem ninguém decidir: isso é a Reabertura, do Administrador. */
@@ -304,17 +323,21 @@ export async function comAlteracoesDoItem(
         numeroDoChamado: chamados.numero,
         tituloDoChamado: chamados.titulo,
         sprint: sprints.nome,
+        numeroDoEpico: epicos.numero,
+        tituloDoEpico: epicos.titulo,
       })
       .from(itens)
       .leftJoin(usuarios, eq(usuarios.id, itens.responsavelId))
       .leftJoin(chamados, eq(chamados.id, itens.chamadoId))
       .leftJoin(sprints, eq(sprints.id, itens.sprintId))
+      .leftJoin(epicos, eq(epicos.id, itens.epicoId))
       .where(eq(itens.id, itemId));
-    const { numeroDoChamado, tituloDoChamado, pontos, ...resto } = linha;
+    const { numeroDoChamado, tituloDoChamado, numeroDoEpico, tituloDoEpico, pontos, ...resto } = linha;
     return {
       ...resto,
       pontos: pontos === null ? null : String(pontos),
       chamado: numeroDoChamado === null ? null : `#${numeroDoChamado} ${tituloDoChamado}`,
+      epico: numeroDoEpico === null ? null : `${codigoDoEpico(numeroDoEpico)} ${tituloDoEpico}`,
     };
   };
   const antes = await ler();
@@ -327,7 +350,7 @@ export async function editarItem(ctx: Contexto, ator: Usuario, itemId: string, d
   const item = await exigirAcessoAoItem(ctx, ator, itemId);
   await exigirTimeEmProjetoAtivo(ctx, ator, item.projetoId);
   if (item.canceladoEm) throw new ErroDeNegocio(ITEM_CANCELADO);
-  const valores = await validarItem(ctx, item.projetoId, dados, item.chamadoId);
+  const valores = await validarItem(ctx, item.projetoId, dados, item);
   if (valores.chamadoId !== item.chamadoId) recusarSeItemConcluido(item, "trocar de Chamado");
 
   await comRecalculo(ctx, ator, [item.chamadoId, valores.chamadoId], async (tx) => {
@@ -409,6 +432,12 @@ export async function obterItem(ctx: Contexto, ator: Usuario, itemId: string) {
         .from(sprints)
         .where(eq(sprints.id, item.sprintId))
     : [];
+  const [epico] = item.epicoId
+    ? await ctx.db
+        .select({ id: epicos.id, numero: epicos.numero, titulo: epicos.titulo })
+        .from(epicos)
+        .where(eq(epicos.id, item.epicoId))
+    : [];
   const [responsavel] = item.responsavelId
     ? await ctx.db
         .select({ id: usuarios.id, nome: usuarios.nome })
@@ -426,9 +455,11 @@ export async function obterItem(ctx: Contexto, ator: Usuario, itemId: string) {
     pontos: item.pontos,
     chamado: chamado ?? null,
     sprint: sprint ?? null,
+    epico: epico ?? null,
     responsavel: responsavel ?? null,
     cancelado: item.canceladoEm !== null,
     anexos: await listarAnexosDoItem(ctx.db, item.id),
+    bloqueadores: await listarBloqueadores(ctx.db, item.id),
   };
 }
 
@@ -436,8 +467,8 @@ export async function obterItem(ctx: Contexto, ator: Usuario, itemId: string) {
 const noBacklogDo = (projetoId: string) =>
   and(eq(itens.projetoId, projetoId), isNull(itens.sprintId), isNull(itens.canceladoEm));
 
-/** Itens do Projeto que aguardam trabalho, na Ordem definida pelo Administrador. */
-export async function listarBacklog(ctx: Contexto, ator: Usuario, projetoId: string) {
+/** Itens do Projeto que aguardam trabalho, na Ordem definida pelo Administrador. `epicoId` filtra por Épico. */
+export async function listarBacklog(ctx: Contexto, ator: Usuario, projetoId: string, epicoId?: string) {
   await exigirTimeNoProjeto(ctx, ator, projetoId);
   const linhas = await ctx.db
     .select({
@@ -452,14 +483,23 @@ export async function listarBacklog(ctx: Contexto, ator: Usuario, projetoId: str
       chamadoNumero: chamados.numero,
       chamadoTitulo: chamados.titulo,
       chamadoUrgencia: chamados.urgencia,
+      epicoId: epicos.id,
+      epicoNumero: epicos.numero,
     })
     .from(itens)
     .leftJoin(usuarios, eq(usuarios.id, itens.responsavelId))
     .leftJoin(chamados, eq(chamados.id, itens.chamadoId))
-    .where(noBacklogDo(projetoId))
+    .leftJoin(epicos, eq(epicos.id, itens.epicoId))
+    .where(and(noBacklogDo(projetoId), epicoId && ehId(epicoId) ? eq(itens.epicoId, epicoId) : undefined))
     .orderBy(asc(itens.ordem), asc(itens.criadoEm));
-  return linhas.map(({ chamadoId, chamadoNumero, chamadoTitulo, chamadoUrgencia, ...item }) => ({
+  const bloqueados = await bloqueadoresPendentes(
+    ctx.db,
+    linhas.map((linha) => linha.id),
+  );
+  return linhas.map(({ chamadoId, chamadoNumero, chamadoTitulo, chamadoUrgencia, epicoId, epicoNumero, ...item }) => ({
     ...item,
+    bloqueadoPor: bloqueados.get(item.id) ?? [],
+    epico: epicoId && epicoNumero !== null ? { id: epicoId, numero: epicoNumero } : null,
     chamado:
       chamadoId && chamadoTitulo && chamadoUrgencia && chamadoNumero !== null
         ? { id: chamadoId, numero: chamadoNumero, titulo: chamadoTitulo, urgencia: chamadoUrgencia }
@@ -510,4 +550,12 @@ export async function moverItemNoBacklog(
     await tx.update(itens).set({ ordem: vizinho.ordem }).where(eq(itens.id, itemId));
     await tx.update(itens).set({ ordem: item.ordem }).where(eq(itens.id, vizinho.id));
   });
+}
+
+/** Descrições dos Itens, para a exportação poder ser reimportada. Chame só com ids já filtrados pelas listas. */
+export async function descricoesDosItens(ctx: Contexto, ids: string[]) {
+  const linhas = ids.length
+    ? await ctx.db.select({ id: itens.id, descricao: itens.descricao }).from(itens).where(inArray(itens.id, ids))
+    : [];
+  return new Map(linhas.map((linha) => [linha.id, linha.descricao]));
 }

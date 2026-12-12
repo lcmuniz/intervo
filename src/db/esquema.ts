@@ -174,6 +174,8 @@ export const chamados = pgTable(
     // preenchidos só enquanto o Chamado está Recusado
     motivoDaRecusa: text("motivo_da_recusa"),
     duplicadoDeId: uuid("duplicado_de_id").references((): AnyPgColumn => chamados.id),
+    /** Quando o duplicado foi mesclado no original: Itens e anexos foram para lá, e o Solicitante passou a acompanhá-lo. */
+    mescladoEm: instante("mesclado_em"),
     // preenchidos só enquanto o Chamado está Cancelado pela área de negócio
     canceladoEm: instante("cancelado_em"),
     canceladoPorId: uuid("cancelado_por_id").references(() => usuarios.id),
@@ -244,6 +246,25 @@ export const statusDoItem = pgEnum("status_do_item", [
 ]);
 export type StatusDoItem = (typeof statusDoItem.enumValues)[number];
 
+/** Agrupa Itens de um Projeto em torno de um objetivo maior. Mostrado como E-3. */
+export const epicos = pgTable(
+  "epicos",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    projetoId: uuid("projeto_id")
+      .notNull()
+      .references(() => projetos.id),
+    /** Sequencial por Projeto, independente da numeração dos Itens. */
+    numero: integer().notNull(),
+    titulo: text().notNull(),
+    descricao: text().notNull(),
+    // encerrado não recebe Itens novos, mas continua mostrando os que tem
+    encerradoEm: instante("encerrado_em"),
+    criadoEm: instante("criado_em").notNull(),
+  },
+  (t) => [uniqueIndex("epicos_projeto_numero").on(t.projetoId, t.numero)],
+);
+
 /** Unidade de trabalho do Time. Pertence a no máximo um Chamado e pode não ter nenhum. */
 export const itens = pgTable(
   "itens",
@@ -255,6 +276,7 @@ export const itens = pgTable(
     /** Sequencial por Projeto, mostrado como I-42 e citado assim nas pull requests. */
     numero: integer().notNull(),
     chamadoId: uuid("chamado_id").references(() => chamados.id),
+    epicoId: uuid("epico_id").references(() => epicos.id),
     titulo: text().notNull(),
     descricao: text().notNull(),
     tipo: tipoDeItem().notNull(),
@@ -276,7 +298,23 @@ export const itens = pgTable(
     uniqueIndex("itens_projeto_numero").on(t.projetoId, t.numero),
     index("itens_chamado").on(t.chamadoId),
     index("itens_sprint").on(t.sprintId),
+    index("itens_epico").on(t.epicoId),
   ],
+);
+
+/** Um Item que espera outro do mesmo Projeto terminar. O caso de uso impede ciclos. */
+export const bloqueios = pgTable(
+  "bloqueios",
+  {
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => itens.id),
+    bloqueadoPorId: uuid("bloqueado_por_id")
+      .notNull()
+      .references(() => itens.id),
+    criadoEm: instante("criado_em").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.itemId, t.bloqueadoPorId] }), index("bloqueios_bloqueado_por").on(t.bloqueadoPorId)],
 );
 
 /** Entregas de webhook de Git já processadas: o provedor reenvia, e a mesma entrega não vale duas vezes. */
@@ -297,6 +335,8 @@ export const tipoDeEvento = pgEnum("tipo_de_evento", [
   "status",
   "item_vinculado",
   "item_desvinculado",
+  // no original: um duplicado foi mesclado nele; o detalhe cita o duplicado
+  "mesclado",
 ]);
 
 /** Linha do tempo do Chamado: mudanças de status e vínculos com Itens, com quem as causou e quando. */

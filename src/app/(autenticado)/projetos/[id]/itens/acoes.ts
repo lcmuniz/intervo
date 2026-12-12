@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { adicionarBloqueio, removerBloqueio } from "@/casos-de-uso/bloqueios";
 import {
   cancelarItem,
   criarItem,
@@ -25,6 +26,7 @@ function dadosDo(formulario: FormData) {
     // só dígitos: Number() aceitaria "1e2" e "0x10". O resto vira NaN, que o caso de uso recusa
     pontos: pontos === "" ? null : /^\d+$/.test(pontos) ? Number(pontos) : NaN,
     chamadoId: texto(formulario, "chamadoId"),
+    epicoId: texto(formulario, "epicoId"),
   };
 }
 
@@ -59,6 +61,28 @@ export async function acaoCancelarItem(_: EstadoDaAcao, formulario: FormData) {
   const ator = await exigirUsuario();
   const estado = await executar(() =>
     cancelarItem(contexto(), ator, texto(formulario, "itemId")),
+  );
+  revalidatePath("/", "layout");
+  return estado;
+}
+
+export async function acaoAdicionarBloqueio(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  // aceita "I-12", "i12" ou "12"; o resto vira NaN, que o caso de uso recusa
+  const digitos = texto(formulario, "bloqueador").trim().match(/^(?:i-?)?(\d+)$/i)?.[1];
+  const estado = await executar(
+    () =>
+      adicionarBloqueio(contexto(), ator, texto(formulario, "itemId"), digitos ? Number(digitos) : NaN),
+    "Bloqueio registrado.",
+  );
+  revalidatePath("/", "layout");
+  return estado;
+}
+
+export async function acaoRemoverBloqueio(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  const estado = await executar(() =>
+    removerBloqueio(contexto(), ator, texto(formulario, "itemId"), texto(formulario, "bloqueadoPorId")),
   );
   revalidatePath("/", "layout");
   return estado;

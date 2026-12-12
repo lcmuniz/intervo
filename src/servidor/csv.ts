@@ -24,3 +24,40 @@ export function respostaCsv(nomeDoArquivo: string, conteudo: string) {
     },
   });
 }
+
+/**
+ * Lê um CSV no formato de `gerarCsv`: UTF-8 com ou sem BOM, separador ";", aspas duplas para
+ * células com ";", aspas ou quebra de linha, e CRLF ou LF. O apóstrofo que `gerarCsv` põe na
+ * frente de fórmulas sai, para que um arquivo exportado volte igual. Linhas vazias são ignoradas.
+ */
+export function lerCsv(conteudo: string): string[][] {
+  const texto = conteudo.replace(/^﻿/, "");
+  const linhas: string[][] = [];
+  let linha: string[] = [];
+  let celula = "";
+  let entreAspas = false;
+  const fecharCelula = () => {
+    linha.push(/^'[=+\-@\t\r]/.test(celula) ? celula.slice(1) : celula);
+    celula = "";
+  };
+  for (let i = 0; i < texto.length; i++) {
+    const c = texto[i];
+    if (entreAspas) {
+      if (c === '"' && texto[i + 1] === '"') {
+        celula += '"';
+        i++;
+      } else if (c === '"') entreAspas = false;
+      else celula += c;
+    } else if (c === '"') entreAspas = true;
+    else if (c === ";") fecharCelula();
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && texto[i + 1] === "\n") i++;
+      fecharCelula();
+      if (linha.some((valor) => valor !== "")) linhas.push(linha);
+      linha = [];
+    } else celula += c;
+  }
+  fecharCelula();
+  if (linha.some((valor) => valor !== "")) linhas.push(linha);
+  return linhas;
+}

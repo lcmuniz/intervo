@@ -10,6 +10,7 @@ import { LembrarFiltros } from "@/componentes/lembrar-filtros";
 import { CabecalhoDePagina, Vazio } from "@/componentes/pagina";
 import { CartaoDoQuadro, ColunaDoQuadro } from "@/componentes/quadro-arrastavel";
 import { Selo } from "@/componentes/status";
+import { textoDoBloqueio } from "@/casos-de-uso/bloqueios";
 import { Avatar } from "@/componentes/avatar";
 import { statusDoItem, type StatusDoItem } from "@/db/esquema";
 import { contexto } from "@/servidor/contexto";
@@ -120,6 +121,11 @@ export default async function PaginaDoQuadro({
                     <span className="mr-1.5 font-normal text-apoio tabular-nums">{codigoDoItem(item.numero)}</span>
                     {item.titulo}
                   </Link>
+                  {item.bloqueadoPor.length > 0 && (
+                    <p className="mt-1.5">
+                      <Selo tom="aviso">{textoDoBloqueio(item.bloqueadoPor)}</Selo>
+                    </p>
+                  )}
                   {item.chamado && (
                     <p className="mt-1.5 text-sm text-apoio">
                       Chamado:{" "}

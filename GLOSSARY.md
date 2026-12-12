@@ -121,6 +121,10 @@ _Avoid_: Validação, aprovação, teste de aceitação
 A nota de 1 a 5 e o comentário, ambos opcionais, que quem aceita a **Homologação** pode deixar sobre a entrega. Fica registrada na linha do tempo do **Chamado** e entra na nota média da página de Métricas. A **Reabertura** apaga a avaliação anterior.
 _Avoid_: Satisfação, NPS, feedback
 
+**Bloqueio**:
+A marcação de que um **Item** espera outro Item do mesmo **Projeto** terminar. O selo "Bloqueado por I-12" aparece no Item, no **Backlog** e no **Quadro** enquanto o bloqueador não estiver Concluído nem cancelado. Bloqueios em ciclo são recusados. Mover um Item bloqueado é permitido, com aviso.
+_Avoid_: Dependência, impedimento
+
 **Chamado parado**:
 Um **Chamado** que passou mais dias do que o limite do **Projeto** sem mudar de status, estando em Recebido, Aberto ou Em homologação. É só um destaque na **Triagem** e na lista de Chamados: ninguém é avisado. Os limites ficam nas Configurações do Projeto.
 _Avoid_: Chamado atrasado, SLA
@@ -132,6 +136,18 @@ _Avoid_: SLA, prazo de atendimento
 **Painel do gestor**:
 A página que resume, para o **Administrador** (todos os Projetos) e o **Gerente** (os seus), o que pede atenção em cada **Projeto**: Chamados na **Triagem**, **Chamados parados**, **Metas de atendimento** perto do prazo e estouradas, a **Sprint** ativa com o **Progresso da sprint** e as últimas **Avaliações**. Cada número abre a lista de onde saiu.
 _Avoid_: Dashboard, visão geral
+
+**Épico**:
+Um agrupamento de **Itens** de um mesmo **Projeto** em torno de um objetivo maior, numerado por Projeto (E-3). Um Item pertence a no máximo um Épico. O progresso é a soma dos pontos concluídos sobre o total; sem pontos, conta Itens; Itens cancelados ficam fora. Encerrado, não recebe Itens novos. O **Usuário de negócio** vê no **Chamado** os Épicos dos seus Itens, com o progresso.
+_Avoid_: Tema, iniciativa, feature
+
+**Importação**:
+A entrada de **Chamados** ou **Itens** em lote por um arquivo CSV no formato da exportação, feita pelo **Administrador** ou pelo **Gerente** do **Projeto**. Uma prévia mostra os erros linha a linha, e a gravação só acontece com o arquivo inteiro correto. Chamados entram como Aberto, com o Solicitante achado pelo e-mail entre os **Usuários de negócio** do Projeto; Itens entram no **Backlog**. Status, datas e números do arquivo são ignorados.
+_Avoid_: Carga, upload, migração
+
+**Mesclagem**:
+O que um gestor faz com um **Chamado** que repete outro do mesmo **Projeto**: o duplicado é recusado com motivo automático apontando para o original, e os **Itens** não concluídos e os anexos da abertura passam para o original. Os comentários ficam no duplicado, que continua acessível. As duas linhas do tempo registram a mesclagem, e o Solicitante do duplicado passa a ser avisado das mudanças de status do original.
+_Avoid_: Fusão, junção, merge
 
 **Previsão**:
 A data esperada de conclusão de um **Chamado**: o fim da **Sprint** mais distante entre as de seus **Itens**. Um chamado sem **Item** em **Sprint** não tem previsão.

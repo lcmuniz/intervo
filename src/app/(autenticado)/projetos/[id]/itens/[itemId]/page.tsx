@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { listarAlteracoesDoItem } from "@/casos-de-uso/alteracoes";
+import { textoDoBloqueio } from "@/casos-de-uso/bloqueios";
+import { codigoDoEpico } from "@/casos-de-uso/epicos";
 import { obterItem } from "@/casos-de-uso/itens";
 import { SecaoDeAlteracoes } from "@/componentes/alteracoes";
 import { ListaDeAnexos } from "@/componentes/anexos";
@@ -14,7 +16,8 @@ import { nomeDoStatusDoItem, nomeDoTipoDeItem, tomDoStatusDoItem } from "@/compo
 import { Selo } from "@/componentes/status";
 import { contexto } from "@/servidor/contexto";
 import { carregarProjeto, ou404 } from "@/servidor/projeto";
-import { acaoCancelarItem, acaoEditarItem } from "../acoes";
+import { acaoAdicionarBloqueio, acaoCancelarItem, acaoEditarItem, acaoRemoverBloqueio } from "../acoes";
+import { Campo } from "@/componentes/campo";
 import { opcoesDoItem } from "../opcoes";
 
 export const metadata: Metadata = { title: "Item" };
@@ -43,6 +46,15 @@ export default async function PaginaDoItem({
       </span>
     </p>
   );
+  const pendentes = item.bloqueadores.filter((b) => b.pendente).map((b) => b.numero);
+  const epicoDoItem = item.epico && (
+    <p className="mt-2 text-sm">
+      Épico:{" "}
+      <Link href={`${base}/epicos/${item.epico.id}`} className={link}>
+        <span className="text-apoio tabular-nums">{codigoDoEpico(item.epico.numero)}</span> {item.epico.titulo}
+      </Link>
+    </p>
+  );
   const anexosDoItem = item.anexos.length > 0 && (
     <div className="mt-3">
       <p className="text-sm font-medium">Anexos do Chamado</p>
@@ -68,6 +80,7 @@ export default async function PaginaDoItem({
             {nomeDoTipoDeItem[item.tipo]}
           </p>
           {origem}
+          {epicoDoItem}
           {anexosDoItem}
           {item.descricao && <p className="mt-4 max-w-prose whitespace-pre-wrap">{item.descricao}</p>}
         </article>
@@ -76,7 +89,10 @@ export default async function PaginaDoItem({
     );
   }
 
-  const { responsaveis, chamados } = await opcoesDoItem(usuario, projeto.id);
+  const { responsaveis, chamados, epicos } = await opcoesDoItem(usuario, projeto.id);
+  // o Épico atual continua escolhível mesmo encerrado
+  const epicosEscolhiveis =
+    item.epico && !epicos.some((e) => e.id === item.epico!.id) ? [item.epico, ...epicos] : epicos;
   // o Chamado atual do Item continua escolhível mesmo que já não esteja Em análise
   const chamadosEscolhiveis =
     item.chamado && !chamados.some((c) => c.id === item.chamado!.id)
@@ -99,8 +115,10 @@ export default async function PaginaDoItem({
           <span className="sr-only">Status: </span>
           <Selo tom={tomDoStatusDoItem[item.status]}>{nomeDoStatusDoItem[item.status]}</Selo>
           {item.sprint?.nome ?? "No Backlog"}
+          {pendentes.length > 0 && <Selo tom="aviso">{textoDoBloqueio(pendentes)}</Selo>}
         </p>
         {origem}
+        {epicoDoItem}
         {anexosDoItem}
         <div className="mt-5 border-t border-linha pt-4">
           <Formulario acao={acaoEditarItem} enviar="Salvar">
@@ -108,6 +126,7 @@ export default async function PaginaDoItem({
             <CamposDoItem
               responsaveis={responsaveis}
               chamados={chamadosEscolhiveis}
+              epicos={epicosEscolhiveis}
               inicial={{
                 titulo: item.titulo,
                 descricao: item.descricao,
@@ -115,11 +134,59 @@ export default async function PaginaDoItem({
                 pontos: item.pontos,
                 responsavelId: item.responsavel?.id ?? null,
                 chamadoId: item.chamado?.id ?? null,
+                epicoId: item.epico?.id ?? null,
               }}
             />
           </Formulario>
         </div>
       </div>
+
+      <section aria-labelledby="bloqueios" className={cartao}>
+        <h2 id="bloqueios" className={tituloDeSecao}>
+          Bloqueios
+        </h2>
+        <p className="mt-1 text-sm text-apoio">
+          Itens deste Projeto que precisam terminar antes deste. O selo some quando o bloqueador é concluído ou
+          cancelado.
+        </p>
+        {item.bloqueadores.length > 0 && (
+          <ul className="mt-3 flex flex-col gap-2">
+            {item.bloqueadores.map((bloqueador) => (
+              <li key={bloqueador.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span className="flex flex-wrap items-center gap-2">
+                  <Link href={`${base}/itens/${bloqueador.id}`} className={link}>
+                    <span className="mr-1 font-normal text-apoio tabular-nums">{codigoDoItem(bloqueador.numero)}</span>
+                    {bloqueador.titulo}
+                  </Link>
+                  {bloqueador.cancelado ? (
+                    <Selo>Cancelado</Selo>
+                  ) : (
+                    <Selo tom={tomDoStatusDoItem[bloqueador.status]}>{nomeDoStatusDoItem[bloqueador.status]}</Selo>
+                  )}
+                </span>
+                <Formulario
+                  acao={acaoRemoverBloqueio}
+                  enviar="Remover"
+                  descricaoDoBotao={`Remover o bloqueio por ${codigoDoItem(bloqueador.numero)}`}
+                  classeDoBotao={botaoSecundario}
+                >
+                  <input type="hidden" name="itemId" value={item.id} />
+                  <input type="hidden" name="bloqueadoPorId" value={bloqueador.id} />
+                </Formulario>
+              </li>
+            ))}
+          </ul>
+        )}
+        <Formulario
+          acao={acaoAdicionarBloqueio}
+          enviar="Adicionar bloqueio"
+          classeDoBotao={botaoSecundario}
+          className="mt-4 flex flex-wrap items-end gap-3"
+        >
+          <input type="hidden" name="itemId" value={item.id} />
+          <Campo nome="bloqueador" titulo="Bloqueado por (ex.: I-12)" required autoComplete="off" />
+        </Formulario>
+      </section>
 
       <section aria-labelledby="cancelar" className={cartao}>
         <h2 id="cancelar" className={tituloDeSecao}>

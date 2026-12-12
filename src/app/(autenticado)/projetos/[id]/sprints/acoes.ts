@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { textoDoBloqueio } from "@/casos-de-uso/bloqueios";
 import { mudarStatusDoItem } from "@/casos-de-uso/quadro";
 import {
   cancelarSprint,
@@ -122,15 +123,18 @@ export async function acaoMoverParaSprint(_: EstadoDaAcao, formulario: FormData)
 
 export async function acaoMudarStatusDoItem(_: EstadoDaAcao, formulario: FormData) {
   const ator = await exigirUsuario();
-  const estado = await executar(() =>
-    mudarStatusDoItem(
+  let aviso: string | undefined;
+  const estado = await executar(async () => {
+    const { bloqueadoPor } = await mudarStatusDoItem(
       contexto(),
       ator,
       texto(formulario, "itemId"),
       // quem valida o valor é o caso de uso
       texto(formulario, "status") as StatusDoItem,
-    ),
-  );
+    );
+    // mover é permitido; o aviso lembra que o trabalho ainda depende de outro Item
+    if (bloqueadoPor.length) aviso = `Movido. Atenção: ${textoDoBloqueio(bloqueadoPor).toLowerCase()}.`;
+  });
   revalidatePath("/", "layout");
-  return estado;
+  return aviso && !estado.erro ? { ok: aviso } : estado;
 }

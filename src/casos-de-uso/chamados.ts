@@ -1,4 +1,5 @@
-import { and, asc, desc, eq, ilike, inArray, max, or } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNotNull, max, or } from "drizzle-orm";
+import type { Conexao } from "@/db";
 import {
   chamados,
   eventosDoChamado,
@@ -19,6 +20,7 @@ import {
   validarAnexos,
 } from "./anexos-armazenados";
 import { registrarAlteracoes } from "./alteracoes";
+import { epicosDoChamado } from "./epicos";
 import { alertaDeMeta, avaliarMetasDosChamados, metasDoProjeto, prazoDoChamado } from "./metas";
 import { AcessoNegado, type Contexto, ehId, ErroDeNegocio } from "./contexto";
 import { statusDoChamado, type StatusDoChamado } from "./derivacao";
@@ -36,6 +38,15 @@ export const TAMANHO_MAXIMO_DA_DESCRICAO = 20_000;
 const TAMANHO_MAXIMO_DA_BUSCA = 200;
 
 /** Um evento é de status (com `statusNovo`) ou de vínculo com Item (com `item`, o título dele). */
+/** Status em que um Chamado ainda pode ser mesclado em outro, como duplicado. */
+export const STATUS_MESCLAVEIS: StatusDoChamado[] = [
+  "aberto",
+  "em_analise",
+  "planejado",
+  "em_desenvolvimento",
+  "em_homologacao",
+];
+
 export type EventoDaLinhaDoTempo = {
   tipo: (typeof eventosDoChamado.tipo.enumValues)[number];
   em: Date;
@@ -93,39 +104,47 @@ export async function gravarChamado(
     codigoDeAcompanhamento?: string;
   },
 ) {
+  return ctx.db.transaction((tx) => inserirChamado(tx, ctx, solicitante, dados));
+}
+
+/** O miolo de `gravarChamado`, para quem já está numa transação, como a importação. */
+export async function inserirChamado(
+  tx: Conexao,
+  ctx: Contexto,
+  solicitante: Usuario,
+  dados: Parameters<typeof gravarChamado>[2],
+) {
   const situacao = dados.situacao ?? "aberto";
-  return ctx.db.transaction(async (tx) => {
-    // trava o Projeto para que dois Chamados simultâneos não recebam o mesmo número
-    await tx.select({ id: projetos.id }).from(projetos).where(eq(projetos.id, dados.projetoId)).for("update");
-    const [{ ultimo }] = await tx
-      .select({ ultimo: max(chamados.numero) })
-      .from(chamados)
-      .where(eq(chamados.projetoId, dados.projetoId));
-    const [chamado] = await tx
-      .insert(chamados)
-      .values({
-        titulo: dados.titulo,
-        descricao: dados.descricao,
-        urgencia: dados.urgencia,
-        tipo: dados.tipo,
-        projetoId: dados.projetoId,
-        numero: (ultimo ?? 0) + 1,
-        solicitanteId: solicitante.id,
-        situacao,
-        codigoDeAcompanhamento: dados.codigoDeAcompanhamento,
-        abertoEm: ctx.agora(),
-      })
-      .returning({ id: chamados.id, numero: chamados.numero });
-    await registrarMudancaDeStatus(tx, ctx, solicitante, {
-      chamadoId: chamado.id,
-      statusAnterior: null,
-      statusNovo: situacao,
-    });
-    if (dados.anexos?.length) {
-      await guardarAnexos(tx, ctx, solicitante, { chamadoId: chamado.id }, dados.anexos);
-    }
-    return chamado;
+  // trava o Projeto para que dois Chamados simultâneos não recebam o mesmo número
+  await tx.select({ id: projetos.id }).from(projetos).where(eq(projetos.id, dados.projetoId)).for("update");
+  const [{ ultimo }] = await tx
+    .select({ ultimo: max(chamados.numero) })
+    .from(chamados)
+    .where(eq(chamados.projetoId, dados.projetoId));
+  const [chamado] = await tx
+    .insert(chamados)
+    .values({
+      titulo: dados.titulo,
+      descricao: dados.descricao,
+      urgencia: dados.urgencia,
+      tipo: dados.tipo,
+      projetoId: dados.projetoId,
+      numero: (ultimo ?? 0) + 1,
+      solicitanteId: solicitante.id,
+      situacao,
+      codigoDeAcompanhamento: dados.codigoDeAcompanhamento,
+      abertoEm: ctx.agora(),
+    })
+    .returning({ id: chamados.id, numero: chamados.numero });
+  await registrarMudancaDeStatus(tx, ctx, solicitante, {
+    chamadoId: chamado.id,
+    statusAnterior: null,
+    statusNovo: situacao,
   });
+  if (dados.anexos?.length) {
+    await guardarAnexos(tx, ctx, solicitante, { chamadoId: chamado.id }, dados.anexos);
+  }
+  return chamado;
 }
 
 export async function abrirChamado(
@@ -266,6 +285,8 @@ export async function obterChamado(ctx: Contexto, ator: Usuario, chamadoId: stri
     metas: ehDoTime(ator.papel) ? metas : null,
     /** O que o negócio vê das metas: dentro ou fora do prazo. */
     prazo: prazoDoChamado(metas),
+    /** Épicos dos Itens do Chamado, com progresso; todos os papéis veem. */
+    epicos: await epicosDoChamado(ctx, chamado.id),
     abertoEm: chamado.abertoEm,
     solicitante,
     /** E-mail de quem abriu pelo formulário público; null nos Chamados abertos por Usuário de negócio. */
@@ -276,8 +297,14 @@ export async function obterChamado(ctx: Contexto, ator: Usuario, chamadoId: stri
         : null,
     recusa:
       chamado.situacao === "recusado"
-        ? { motivo: chamado.motivoDaRecusa ?? "", duplicadoDe: original ?? null }
+        ? { motivo: chamado.motivoDaRecusa ?? "", duplicadoDe: original ?? null, mesclado: chamado.mescladoEm !== null }
         : null,
+    /** Duplicados mesclados neste Chamado; os comentários deles ficaram lá. */
+    mesclados: await ctx.db
+      .select({ id: chamados.id, numero: chamados.numero, titulo: chamados.titulo })
+      .from(chamados)
+      .where(and(eq(chamados.duplicadoDeId, chamado.id), isNotNull(chamados.mescladoEm)))
+      .orderBy(asc(chamados.numero)),
     cancelamento:
       chamado.situacao === "cancelado"
         ? {
@@ -306,6 +333,7 @@ export async function obterChamado(ctx: Contexto, ator: Usuario, chamadoId: stri
       ehGestor(ator.papel) &&
       (status === "concluido" || status === "recusado") &&
       !chamado.projetoArquivado,
+    podeMesclar: ehGestor(ator.papel) && STATUS_MESCLAVEIS.includes(status) && !chamado.projetoArquivado,
     // Chamado Concluído só volta a receber Itens pela Reabertura
     podeReceberItens:
       ehDoTime(ator.papel) &&
@@ -528,4 +556,19 @@ export async function listarChamados(
           ? chamado.alertaDeMeta === filtro.prazo
           : true,
     );
+}
+
+/**
+ * Descrição e e-mail do Solicitante dos Chamados, para a exportação poder ser reimportada.
+ * As listas não carregam esses campos. Chame só com ids já filtrados por `listarChamados`.
+ */
+export async function complementoDaExportacao(ctx: Contexto, ids: string[]) {
+  const linhas = ids.length
+    ? await ctx.db
+        .select({ id: chamados.id, descricao: chamados.descricao, email: usuarios.email })
+        .from(chamados)
+        .innerJoin(usuarios, eq(usuarios.id, chamados.solicitanteId))
+        .where(inArray(chamados.id, ids))
+    : [];
+  return new Map(linhas.map(({ id, ...resto }) => [id, resto]));
 }

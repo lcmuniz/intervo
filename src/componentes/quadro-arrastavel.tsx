@@ -23,7 +23,7 @@ export function ColunaDoQuadro({
   children: React.ReactNode;
 }) {
   const [sobre, setSobre] = useState(false);
-  const [erro, setErro] = useState<string>();
+  const [resposta, setResposta] = useState<EstadoDaAcao>({});
   const [movendo, iniciar] = useTransition();
 
   return (
@@ -48,16 +48,21 @@ export function ColunaDoQuadro({
         const dados = new FormData();
         dados.set("itemId", itemId);
         dados.set("status", status);
-        iniciar(async () => setErro((await acao({}, dados)).erro));
+        iniciar(async () => setResposta(await acao({}, dados)));
       }}
       className={`flex flex-col rounded-xl border p-3 transition-colors duration-150 motion-reduce:transition-none ${
         sobre ? "border-teal-escuro bg-andamento-fundo" : "border-linha bg-suave"
       } ${movendo ? "opacity-70" : ""}`}
     >
       {children}
-      {erro && (
+      {resposta.erro && (
         <p role="alert" className="mt-2 rounded-lg bg-erro-fundo px-3 py-2 text-sm text-erro">
-          {erro}
+          {resposta.erro}
+        </p>
+      )}
+      {resposta.ok && (
+        <p role="status" className="mt-2 rounded-lg bg-aviso-fundo px-3 py-2 text-sm text-aviso">
+          {resposta.ok}
         </p>
       )}
     </section>
