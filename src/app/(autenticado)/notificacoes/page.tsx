@@ -29,6 +29,8 @@ const etiquetaDoTipo: Record<
   comentario_interno: { nome: "Nota interna", tom: "neutro" },
   item_atribuido: { nome: "Item atribuído", tom: "sucesso" },
   mencao: { nome: "Menção", tom: "info" },
+  meta_perto: { nome: "Meta perto", tom: "aviso" },
+  meta_estourada: { nome: "Meta estourada", tom: "erro" },
 };
 
 export default async function PaginaDeNotificacoes({

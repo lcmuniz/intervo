@@ -1,6 +1,7 @@
 import { and, asc, eq, isNotNull, isNull, notInArray } from "drizzle-orm";
 import { projetos, usuarios, vinculos } from "@/db/esquema";
 import { exigirAdministrador, type Usuario } from "./acesso";
+import { metasDoProjeto } from "./metas";
 import {
   AcessoNegado,
   type Contexto,
@@ -82,6 +83,7 @@ export async function obterProjeto(ctx: Contexto, ator: Usuario, projetoId: stri
       entrada: projeto.diasAteParadoNaEntrada,
       homologacao: projeto.diasAteParadoNaHomologacao,
     },
+    metasDeAtendimento: metasDoProjeto(projeto),
     vinculados,
   };
 }

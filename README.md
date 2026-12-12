@@ -78,6 +78,18 @@ Agendamento diário às 7h, no cron do servidor (`crontab -e`). O horário segue
 
 Em desenvolvimento, `pnpm resumo-diario` lê o `.env` e imprime os e-mails no terminal quando `SMTP_URL` não está definida.
 
+### Metas de atendimento
+
+`scripts/metas.mts` procura Chamados que chegaram a 80% de uma Meta de atendimento ou passaram dela e notifica os Gerentes do Projeto. Cada Chamado gera no máximo um aviso de "perto" e um de "estourada" por meta e por contagem. Rodar duas vezes, até ao mesmo tempo, não repete avisos. As notificações entram também no Resumo diário.
+
+Agendamento de hora em hora, no cron do servidor (`crontab -e`):
+
+```cron
+0 * * * * cd /caminho/do/intervo && docker compose -f docker-compose.prod.yml exec -T app ./node_modules/.bin/tsx --conditions=react-server scripts/metas.mts >> backups/metas.log 2>&1
+```
+
+Em desenvolvimento, `pnpm metas` lê o `.env`.
+
 ### Integração com Git
 
 Em Configurações do Projeto, o Gerente liga a integração e recebe o endereço do webhook e o segredo. No GitHub, crie um webhook do repositório com esse endereço, conteúdo `application/json`, o segredo em Secret e o evento Pull requests. No GitLab, use o segredo em Secret token e marque Merge request events. O endereço precisa ser alcançável pelo provedor: `APP_URL` deve ser o endereço público.

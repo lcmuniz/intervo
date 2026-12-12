@@ -31,6 +31,8 @@ export function LinhaDeChamado({
     previsao?: string | null;
     /** Dias sem mudança de status além do limite do Projeto; null se não está parado. */
     paradoHaDias?: number | null;
+    /** O que as Metas de atendimento dizem do Chamado; null sem meta aplicável. */
+    prazo?: "dentro" | "fora" | null;
   };
   /** Nome do Projeto, nas listas que juntam vários. */
   projeto?: string;
@@ -86,6 +88,7 @@ export function LinhaDeChamado({
               Parado há {chamado.paradoHaDias} {chamado.paradoHaDias === 1 ? "dia" : "dias"}
             </Selo>
           )}
+          {chamado.prazo === "fora" && <Selo tom="erro">Fora do prazo</Selo>}
           {hoje && previsaoVencida(chamado.status, chamado.previsao, hoje) && (
             <Selo tom="aviso">Previsão vencida</Selo>
           )}

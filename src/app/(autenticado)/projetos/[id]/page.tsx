@@ -32,7 +32,7 @@ export default async function PaginaDeChamados({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ status?: string | string[]; tipo?: string; busca?: string; parados?: string }>;
+  searchParams: Promise<{ status?: string | string[]; tipo?: string; busca?: string; parados?: string; fora?: string }>;
 }) {
   const { usuario, projeto } = await carregarProjeto((await params).id);
   const consulta = await searchParams;
@@ -50,6 +50,7 @@ export default async function PaginaDeChamados({
   const busca = texto(consulta.busca);
   const gestor = ehGestor(usuario.papel);
   const parados = gestor && consulta.parados === "sim";
+  const foraDoPrazo = consulta.fora === "sim";
 
   const ctx = contexto();
   const [todosDoProjeto, chamados] = await Promise.all([
@@ -59,11 +60,12 @@ export default async function PaginaDeChamados({
       tipo,
       busca,
       parados,
+      foraDoPrazo,
     }),
   ]);
   // os números da faixa são do Projeto inteiro, não do filtro
   const contagem = contarPorStatus(todosDoProjeto);
-  const filtrando = Boolean(selecionado || tipo || busca.trim() || parados);
+  const filtrando = Boolean(selecionado || tipo || busca.trim() || parados || foraDoPrazo);
   const base = `/projetos/${projeto.id}`;
   const hoje = ctx.agora().toISOString().slice(0, 10);
   // o arquivo leva os filtros que estão na tela, inclusive o status lembrado no cookie
@@ -72,6 +74,7 @@ export default async function PaginaDeChamados({
     ...(tipo && { tipo }),
     ...(busca.trim() && { busca: busca.trim() }),
     ...(parados && { parados: "sim" }),
+    ...(foraDoPrazo && { fora: "sim" }),
   }).toString();
 
   return (
@@ -101,10 +104,11 @@ export default async function PaginaDeChamados({
         tipo={tipo}
         busca={busca}
         parados={parados}
+        foraDoPrazo={foraDoPrazo}
       />
 
       {/* key: ao restaurar filtros sem recarregar a página, os campos precisam mostrar os novos valores */}
-      <form key={`${tipo}|${busca}|${parados}`} role="search" className="mt-5 grid grid-cols-2 items-end gap-3 sm:grid-cols-[1fr_auto_auto_auto]">
+      <form key={`${tipo}|${busca}|${parados}|${foraDoPrazo}`} role="search" className="mt-5 grid grid-cols-2 items-end gap-3 sm:grid-cols-[1fr_auto_auto_auto_auto]">
         <div className="col-span-2 flex flex-col gap-1.5 sm:col-span-1">
           <label htmlFor="busca" className={rotulo}>
             Buscar
@@ -140,6 +144,10 @@ export default async function PaginaDeChamados({
             Só parados
           </label>
         )}
+        <label className="col-span-2 flex min-h-11 items-center gap-2 text-sm sm:col-span-1 sm:min-h-10">
+          <input type="checkbox" name="fora" value="sim" defaultChecked={foraDoPrazo} />
+          Só fora do prazo
+        </label>
         <div className="col-span-2 flex items-center gap-3 sm:col-span-1">
           <button type="submit" className={botaoSecundario}>
             Filtrar

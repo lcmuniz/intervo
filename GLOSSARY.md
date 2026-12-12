@@ -125,6 +125,10 @@ _Avoid_: Satisfação, NPS, feedback
 Um **Chamado** que passou mais dias do que o limite do **Projeto** sem mudar de status, estando em Recebido, Aberto ou Em homologação. É só um destaque na **Triagem** e na lista de Chamados: ninguém é avisado. Os limites ficam nas Configurações do Projeto.
 _Avoid_: Chamado atrasado, SLA
 
+**Meta de atendimento**:
+O tempo, em horas corridas, que o **Projeto** promete para cada **Urgência** em duas etapas: a primeira resposta (a **Triagem** ou o primeiro comentário público do Time, o que vier antes) e a entrega (a chegada a Em homologação ou Concluído). A reprovação na **Homologação** recomeça a contagem da entrega. Os Gerentes são avisados a 80% do prazo e quando ele estoura. O Time vê cada meta; o negócio vê só "dentro do prazo" ou "fora do prazo".
+_Avoid_: SLA, prazo de atendimento
+
 **Previsão**:
 A data esperada de conclusão de um **Chamado**: o fim da **Sprint** mais distante entre as de seus **Itens**. Um chamado sem **Item** em **Sprint** não tem previsão.
 _Avoid_: Prazo, data de entrega, estimativa

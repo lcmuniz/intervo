@@ -15,6 +15,7 @@ import {
 } from "@/casos-de-uso/comentarios";
 import type { StatusDoChamado } from "@/casos-de-uso/derivacao";
 import { TAMANHO_MAXIMO_DO_COMENTARIO_DA_AVALIACAO } from "@/casos-de-uso/homologacao";
+import type { EstadoDaMeta } from "@/casos-de-uso/metas";
 import { TAMANHO_MAXIMO_DO_MOTIVO } from "@/casos-de-uso/triagem";
 import { dataEHora, dia, nomeDaUrgencia, nomeDoStatus, nomeDoTipo } from "@/componentes/chamados";
 import {
@@ -51,6 +52,14 @@ import {
 import { carregarChamado, type ParametrosDoChamado } from "./carregar";
 
 export const metadata: Metadata = { title: "Chamado" };
+
+const estadoDaMeta: Record<EstadoDaMeta, [string, "sucesso" | "erro" | "neutro" | "aviso"]> = {
+  cumprida: ["Cumprida", "sucesso"],
+  fora: ["Cumprida fora do prazo", "erro"],
+  no_prazo: ["No prazo", "neutro"],
+  perto: ["Perto do prazo", "aviso"],
+  estourada: ["Estourada", "erro"],
+};
 
 function descricaoDoEvento(evento: EventoDaLinhaDoTempo) {
   // eventos antigos de vínculo podem não ter o título gravado
@@ -164,6 +173,35 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
             </div>
           ))}
         </dl>
+
+        {chamado.metas ? (
+          <dl className="mt-4 flex flex-wrap gap-x-8 gap-y-3 text-sm">
+            {(["resposta", "entrega"] as const).map((meta) => {
+              const situacao = chamado.metas?.[meta];
+              if (!situacao) return null;
+              const [nome, tom] = estadoDaMeta[situacao.estado];
+              return (
+                <div key={meta}>
+                  <dt className="text-apoio">
+                    {meta === "resposta" ? "Meta de primeira resposta" : "Meta de entrega"}
+                  </dt>
+                  <dd className="mt-1 flex flex-wrap items-center gap-2">
+                    <Selo tom={tom}>{nome}</Selo>
+                    <span className="tabular-nums">prazo {dataEHora(situacao.prazo)}</span>
+                  </dd>
+                </div>
+              );
+            })}
+          </dl>
+        ) : (
+          chamado.prazo && (
+            <p className="mt-4">
+              <Selo tom={chamado.prazo === "fora" ? "erro" : "sucesso"}>
+                {chamado.prazo === "fora" ? "Fora do prazo" : "Dentro do prazo"}
+              </Selo>
+            </p>
+          )
+        )}
 
         {chamado.recusa && (
           <section

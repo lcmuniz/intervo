@@ -19,6 +19,7 @@ import {
   validarAnexos,
 } from "./anexos-armazenados";
 import { registrarAlteracoes } from "./alteracoes";
+import { avaliarMetasDosChamados, metasDoProjeto, prazoDoChamado } from "./metas";
 import { AcessoNegado, type Contexto, ehId, ErroDeNegocio } from "./contexto";
 import { statusDoChamado, type StatusDoChamado } from "./derivacao";
 import { registrarMudancaDeStatus } from "./linha-do-tempo";
@@ -161,7 +162,7 @@ export async function exigirAcessoAoChamado(ctx: Contexto, ator: Usuario, chamad
   const [chamado] = await ctx.db.select().from(chamados).where(eq(chamados.id, chamadoId));
   if (!chamado) throw new AcessoNegado();
   const projeto = await exigirAcessoAoProjeto(ctx, ator, chamado.projetoId);
-  return { ...chamado, projetoArquivado: projeto.arquivadoEm !== null };
+  return { ...chamado, projetoArquivado: projeto.arquivadoEm !== null, projeto };
 }
 
 const podeEditar = (ator: Usuario, chamado: { solicitanteId: string; situacao: string }) =>
@@ -247,6 +248,9 @@ export async function obterChamado(ctx: Contexto, ator: Usuario, chamadoId: stri
     .where(eq(itens.chamadoId, chamado.id))
     .orderBy(asc(itens.ordem), asc(itens.criadoEm));
   const { status, previsao } = (await carregarStatus(ctx.db, [chamado.id])).get(chamado.id)!;
+  const metas = (
+    await avaliarMetasDosChamados(ctx.db, [{ ...chamado, status }], metasDoProjeto(chamado.projeto), ctx.agora())
+  ).get(chamado.id)!;
   return {
     id: chamado.id,
     numero: chamado.numero,
@@ -258,6 +262,10 @@ export async function obterChamado(ctx: Contexto, ator: Usuario, chamadoId: stri
     status,
     /** Fim da Sprint mais distante dos Itens que faltam, como AAAA-MM-DD; null é "sem previsão". */
     previsao,
+    /** Metas de atendimento em detalhe, só para o Time. */
+    metas: ehDoTime(ator.papel) ? metas : null,
+    /** O que o negócio vê das metas: dentro ou fora do prazo. */
+    prazo: prazoDoChamado(metas),
     abertoEm: chamado.abertoEm,
     solicitante,
     /** E-mail de quem abriu pelo formulário público; null nos Chamados abertos por Usuário de negócio. */
@@ -344,6 +352,8 @@ export type FiltroDeChamados = {
   busca?: string;
   /** Só os Chamados parados além do limite do Projeto. */
   parados?: boolean;
+  /** Só os Chamados com alguma Meta de atendimento estourada ou cumprida fora do prazo. */
+  foraDoPrazo?: boolean;
 };
 
 const umDe = <T extends string>(validos: readonly T[], valor: string | undefined) =>
@@ -478,6 +488,12 @@ export async function listarChamados(
     carregarStatus(ctx.db, ids),
     carregarUltimaMudancaDeStatus(ctx.db, ids),
   ]);
+  const metas = await avaliarMetasDosChamados(
+    ctx.db,
+    linhas.map((linha) => ({ ...linha, status: calculados.get(linha.id)!.status })),
+    metasDoProjeto(projeto),
+    ctx.agora(),
+  );
   const limites = {
     entrada: projeto.diasAteParadoNaEntrada,
     homologacao: projeto.diasAteParadoNaHomologacao,
@@ -490,8 +506,9 @@ export async function listarChamados(
       const paradoHaDias = gestor
         ? diasParado(calculado.status, mudancas.get(linha.id), limites, ctx.agora())
         : null;
-      return { ...linha, ...calculado, paradoHaDias };
+      return { ...linha, ...calculado, paradoHaDias, prazo: prazoDoChamado(metas.get(linha.id)!) };
     })
     .filter((chamado) => !statusPermitidos || statusPermitidos.has(chamado.status))
-    .filter((chamado) => !gestor || !filtro.parados || chamado.paradoHaDias !== null);
+    .filter((chamado) => !gestor || !filtro.parados || chamado.paradoHaDias !== null)
+    .filter((chamado) => !filtro.foraDoPrazo || chamado.prazo === "fora");
 }

@@ -96,6 +96,16 @@ export const projetos = pgTable("projetos", {
   /** Dias em Em homologação até o Chamado ser destacado como parado. */
   diasAteParadoNaHomologacao: integer("dias_ate_parado_na_homologacao").notNull().default(5),
   /**
+   * Metas de atendimento, em horas corridas desde a abertura: até a primeira resposta do Time
+   * e até a entrega (chegada a Em homologação), por Urgência.
+   */
+  horasDeRespostaAlta: integer("horas_de_resposta_alta").notNull().default(4),
+  horasDeEntregaAlta: integer("horas_de_entrega_alta").notNull().default(72),
+  horasDeRespostaMedia: integer("horas_de_resposta_media").notNull().default(24),
+  horasDeEntregaMedia: integer("horas_de_entrega_media").notNull().default(240),
+  horasDeRespostaBaixa: integer("horas_de_resposta_baixa").notNull().default(72),
+  horasDeEntregaBaixa: integer("horas_de_entrega_baixa").notNull().default(720),
+  /**
    * Segredo do webhook de Git. Fica em claro porque a assinatura do GitHub é um HMAC do corpo com
    * o próprio segredo: um hash não bastaria para conferi-la. Nulo enquanto a integração não foi ligada.
    */
@@ -385,6 +395,9 @@ export const tipoDeNotificacao = pgEnum("tipo_de_notificacao", [
   "comentario_interno",
   "item_atribuido",
   "mencao",
+  // Metas de atendimento: 80% do prazo passado, e prazo estourado
+  "meta_perto",
+  "meta_estourada",
 ]);
 export type TipoDeNotificacao = (typeof tipoDeNotificacao.enumValues)[number];
 
@@ -463,4 +476,23 @@ export const alteracoes = pgTable(
     index("alteracoes_item_sequencia").on(t.itemId, t.sequencia),
     check("alteracoes_um_alvo", sql`(${t.chamadoId} IS NULL) <> (${t.itemId} IS NULL)`),
   ],
+);
+
+/**
+ * Avisos de Meta de atendimento já dados: um por Chamado, meta, nível e início da contagem.
+ * A reprovação na Homologação reinicia a contagem de entrega, e o novo início pode avisar de novo.
+ */
+export const avisosDeMeta = pgTable(
+  "avisos_de_meta",
+  {
+    chamadoId: uuid("chamado_id")
+      .notNull()
+      .references(() => chamados.id),
+    // "resposta" ou "entrega"
+    meta: text().notNull(),
+    // "perto" ou "estourada"
+    nivel: text().notNull(),
+    inicio: instante("inicio").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.chamadoId, t.meta, t.nivel, t.inicio] })],
 );

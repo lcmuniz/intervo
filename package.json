@@ -13,6 +13,7 @@
     "test": "docker compose up -d --wait && vitest run",
     "typecheck": "tsc --noEmit",
     "e2e": "docker compose up -d --wait && playwright test",
+    "metas": "tsx --env-file=.env --conditions=react-server scripts/metas.mts",
     "resumo-diario": "tsx --env-file=.env --conditions=react-server scripts/resumo-diario.mts"
   },
   "dependencies": {
