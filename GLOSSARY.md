@@ -121,6 +121,10 @@ _Avoid_: Validação, aprovação, teste de aceitação
 A nota de 1 a 5 e o comentário, ambos opcionais, que quem aceita a **Homologação** pode deixar sobre a entrega. Fica registrada na linha do tempo do **Chamado** e entra na nota média da página de Métricas. A **Reabertura** apaga a avaliação anterior.
 _Avoid_: Satisfação, NPS, feedback
 
+**Bloqueio**:
+A marcação de que um **Item** espera outro Item do mesmo **Projeto** terminar. O selo "Bloqueado por I-12" aparece no Item, no **Backlog** e no **Quadro** enquanto o bloqueador não estiver Concluído nem cancelado. Bloqueios em ciclo são recusados. Mover um Item bloqueado é permitido, com aviso.
+_Avoid_: Dependência, impedimento
+
 **Chamado parado**:
 Um **Chamado** que passou mais dias do que o limite do **Projeto** sem mudar de status, estando em Recebido, Aberto ou Em homologação. É só um destaque na **Triagem** e na lista de Chamados: ninguém é avisado. Os limites ficam nas Configurações do Projeto.
 _Avoid_: Chamado atrasado, SLA

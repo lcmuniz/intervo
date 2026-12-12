@@ -300,6 +300,21 @@ export const itens = pgTable(
   ],
 );
 
+/** Um Item que espera outro do mesmo Projeto terminar. O caso de uso impede ciclos. */
+export const bloqueios = pgTable(
+  "bloqueios",
+  {
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => itens.id),
+    bloqueadoPorId: uuid("bloqueado_por_id")
+      .notNull()
+      .references(() => itens.id),
+    criadoEm: instante("criado_em").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.itemId, t.bloqueadoPorId] }), index("bloqueios_bloqueado_por").on(t.bloqueadoPorId)],
+);
+
 /** Entregas de webhook de Git já processadas: o provedor reenvia, e a mesma entrega não vale duas vezes. */
 export const entregasDeWebhook = pgTable(
   "entregas_de_webhook",

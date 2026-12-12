@@ -2,6 +2,7 @@ import { codigoDoItem } from "@/casos-de-uso/integracao-git";
 import type { Metadata } from "next";
 import { ehGestor } from "@/casos-de-uso/acesso";
 import Link from "next/link";
+import { textoDoBloqueio } from "@/casos-de-uso/bloqueios";
 import { codigoDoEpico, listarEpicos } from "@/casos-de-uso/epicos";
 import { listarBacklog } from "@/casos-de-uso/itens";
 import { listarSprints } from "@/casos-de-uso/sprints";
@@ -114,6 +115,7 @@ export default async function PaginaDoBacklog({
                 </Link>
                 <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-apoio">
                   {/* Item devolvido por uma Sprint encerrada pode já ter sido começado */}
+                  {item.bloqueadoPor.length > 0 && <Selo tom="aviso">{textoDoBloqueio(item.bloqueadoPor)}</Selo>}
                   {item.status !== "a_fazer" && (
                     <Selo tom={tomDoStatusDoItem[item.status]}>{nomeDoStatusDoItem[item.status]}</Selo>
                   )}

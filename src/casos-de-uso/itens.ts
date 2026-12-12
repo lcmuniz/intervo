@@ -18,6 +18,7 @@ import { registrarAlteracoes } from "./alteracoes";
 import { listarAnexosDoItem, listarTodosOsAnexosDoChamado } from "./anexos-armazenados";
 import { TAMANHO_MAXIMO_DA_DESCRICAO, TAMANHO_MAXIMO_DO_TITULO } from "./chamados";
 import { AcessoNegado, type Contexto, ehId, ErroDeNegocio, NaoEncontrado } from "./contexto";
+import { bloqueadoresPendentes, listarBloqueadores } from "./bloqueios";
 import { codigoDoEpico } from "./epicos";
 import { registrarVinculoComItem } from "./linha-do-tempo";
 import { notificarItemAtribuido } from "./notificacoes";
@@ -458,6 +459,7 @@ export async function obterItem(ctx: Contexto, ator: Usuario, itemId: string) {
     responsavel: responsavel ?? null,
     cancelado: item.canceladoEm !== null,
     anexos: await listarAnexosDoItem(ctx.db, item.id),
+    bloqueadores: await listarBloqueadores(ctx.db, item.id),
   };
 }
 
@@ -490,8 +492,13 @@ export async function listarBacklog(ctx: Contexto, ator: Usuario, projetoId: str
     .leftJoin(epicos, eq(epicos.id, itens.epicoId))
     .where(and(noBacklogDo(projetoId), epicoId && ehId(epicoId) ? eq(itens.epicoId, epicoId) : undefined))
     .orderBy(asc(itens.ordem), asc(itens.criadoEm));
+  const bloqueados = await bloqueadoresPendentes(
+    ctx.db,
+    linhas.map((linha) => linha.id),
+  );
   return linhas.map(({ chamadoId, chamadoNumero, chamadoTitulo, chamadoUrgencia, epicoId, epicoNumero, ...item }) => ({
     ...item,
+    bloqueadoPor: bloqueados.get(item.id) ?? [],
     epico: epicoId && epicoNumero !== null ? { id: epicoId, numero: epicoNumero } : null,
     chamado:
       chamadoId && chamadoTitulo && chamadoUrgencia && chamadoNumero !== null
