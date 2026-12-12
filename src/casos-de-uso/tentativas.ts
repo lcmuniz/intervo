@@ -1,4 +1,4 @@
-import { and, count, eq, gt, lt } from "drizzle-orm";
+import { and, count, eq, gt, inArray, lt, sql } from "drizzle-orm";
 import { tentativas } from "@/db/esquema";
 import type { Contexto, Limite, LimitesDeTentativas } from "./contexto";
 
@@ -19,22 +19,39 @@ const RETENCAO_MS = 24 * HORA;
 
 export const limites = (ctx: Contexto) => ctx.limitesDeTentativas ?? LIMITES_PADRAO;
 
-/** Verdadeiro quando a chave já atingiu o máximo de tentativas dentro da janela (deslizante). */
-export async function excedeu(ctx: Contexto, chave: string, limite: Limite) {
-  const desde = new Date(ctx.agora().getTime() - limite.janelaMs);
-  const [{ total }] = await ctx.db
-    .select({ total: count() })
-    .from(tentativas)
-    .where(and(eq(tentativas.chave, chave), gt(tentativas.em, desde)));
-  return total >= limite.maximo;
-}
-
-export async function registrarTentativa(ctx: Contexto, ...chaves: string[]) {
-  if (!chaves.length) return;
+/**
+ * Reserva uma tentativa em cada chave, de uma vez: se alguma já atingiu o máximo dentro da janela
+ * (deslizante), não reserva nada e devolve null. Contar e gravar acontecem sob uma trava por chave,
+ * então requisições simultâneas não passam juntas do limite. Devolve os ids reservados, para quem
+ * quiser devolvê-los quando a tentativa der certo.
+ */
+export async function reservarTentativas(ctx: Contexto, pedidos: { chave: string; limite: Limite }[]) {
   const agora = ctx.agora();
-  await ctx.db.insert(tentativas).values(chaves.map((chave) => ({ chave, em: agora })));
+  const ordenados = [...pedidos].sort((a, b) => a.chave.localeCompare(b.chave));
+  const reservados = await ctx.db.transaction(async (tx) => {
+    // a mesma ordem em todo lugar evita impasse entre duas requisições com as mesmas chaves
+    for (const { chave } of ordenados) await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${chave}))`);
+    for (const { chave, limite } of ordenados) {
+      const [{ total }] = await tx
+        .select({ total: count() })
+        .from(tentativas)
+        .where(and(eq(tentativas.chave, chave), gt(tentativas.em, new Date(agora.getTime() - limite.janelaMs))));
+      if (total >= limite.maximo) return null;
+    }
+    const linhas = await tx
+      .insert(tentativas)
+      .values(ordenados.map(({ chave }) => ({ chave, em: agora })))
+      .returning({ id: tentativas.id });
+    return linhas.map((linha) => linha.id);
+  });
   // limpeza oportunista, sem job agendado
   await ctx.db.delete(tentativas).where(lt(tentativas.em, new Date(agora.getTime() - RETENCAO_MS)));
+  return reservados;
+}
+
+/** Desfaz uma reserva: a tentativa deu certo e não deve contar contra o limite. */
+export async function devolverTentativas(ctx: Contexto, ids: number[]) {
+  if (ids.length) await ctx.db.delete(tentativas).where(inArray(tentativas.id, ids));
 }
 
 export async function zerarTentativas(ctx: Contexto, chave: string) {

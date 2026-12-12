@@ -262,13 +262,13 @@ export async function inserirItem(
 ) {
   await travarBacklog(tx, projetoId);
   // a trava do Backlog também serializa a numeração
-  const [{ ultima, ultimo }] = await tx
-    .select({ ultima: max(itens.ordem), ultimo: max(itens.numero) })
+  const [{ ultimaOrdem, ultimoNumero }] = await tx
+    .select({ ultimaOrdem: max(itens.ordem), ultimoNumero: max(itens.numero) })
     .from(itens)
     .where(eq(itens.projetoId, projetoId));
   const [item] = await tx
     .insert(itens)
-    .values({ ...valores, projetoId, numero: (ultimo ?? 0) + 1, ordem: (ultima ?? 0) + 1, criadoEm: ctx.agora() })
+    .values({ ...valores, projetoId, numero: (ultimoNumero ?? 0) + 1, ordem: (ultimaOrdem ?? 0) + 1, criadoEm: ctx.agora() })
     .returning({ id: itens.id, numero: itens.numero });
   if (valores.chamadoId) {
     await registrarVinculoComItem(tx, ctx, ator, {

@@ -1,5 +1,5 @@
 import { and, eq, gt, lte } from "drizzle-orm";
-import { type Papel, sessoes, usuarios } from "@/db/esquema";
+import { type Papel, papel, sessoes, usuarios } from "@/db/esquema";
 import { AcessoNegado, type Contexto, ErroDeNegocio } from "./contexto";
 import {
   gerarHashDaSenha,
@@ -10,7 +10,7 @@ import {
   senhaConfere,
   usernameDoEmail,
 } from "./segredos";
-import { excedeu, limites, registrarTentativa, zerarTentativas } from "./tentativas";
+import { devolverTentativas, limites, reservarTentativas, zerarTentativas } from "./tentativas";
 
 const DURACAO_DA_SESSAO_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -68,21 +68,20 @@ export async function entrar(
     );
 
   // e-mail e username da mesma pessoa contam juntos
-  const chaveDaPessoa = usuario ? `login:usuario:${usuario.id}` : `login:identificador:${identificador}`;
+  const chaveDaPessoa = usuario ? chaveDeLoginDaPessoa(usuario.id) : `login:identificador:${identificador}`;
   const chaveDaOrigem = dados.origem ? `login:origem:${dados.origem}` : null;
   const limite = limites(ctx);
-  if (
-    (await excedeu(ctx, chaveDaPessoa, limite.loginPorUsuario)) ||
-    (chaveDaOrigem && (await excedeu(ctx, chaveDaOrigem, limite.loginPorOrigem)))
-  ) {
-    throw new CredenciaisInvalidas();
-  }
+  // a tentativa é reservada antes de conferir a senha, para que logins simultâneos não passem do limite
+  const reservadas = await reservarTentativas(ctx, [
+    { chave: chaveDaPessoa, limite: limite.loginPorUsuario },
+    ...(chaveDaOrigem ? [{ chave: chaveDaOrigem, limite: limite.loginPorOrigem }] : []),
+  ]);
+  if (!reservadas) throw new CredenciaisInvalidas();
 
   const confere = await senhaConfere(dados.senha, usuario?.senhaHash);
-  if (!usuario?.ativo || !confere) {
-    await registrarTentativa(ctx, chaveDaPessoa, ...(chaveDaOrigem ? [chaveDaOrigem] : []));
-    throw new CredenciaisInvalidas();
-  }
+  if (!usuario?.ativo || !confere) throw new CredenciaisInvalidas();
+  // login certo não conta: devolve a reserva da origem e zera as falhas da pessoa
+  await devolverTentativas(ctx, reservadas);
   await zerarTentativas(ctx, chaveDaPessoa);
 
   // aproveita o login para limpar as sessões vencidas deste usuário
@@ -126,8 +125,14 @@ export async function sair(ctx: Contexto, token: string) {
   await ctx.db.delete(sessoes).where(eq(sessoes.tokenHash, hashDoToken(token)));
 }
 
+/** Chave das senhas erradas de uma pessoa: o login e a troca de senha contam juntos. */
+export const chaveDeLoginDaPessoa = (usuarioId: string) => `login:usuario:${usuarioId}`;
+
 /** O Time são Administradores, Gerentes e Desenvolvedores, em oposição aos Usuários de negócio (e aos Solicitantes externos). */
 export const ehDoTime = (papel: Papel) => papel !== "negocio" && papel !== "externo";
+
+/** Os papéis do Time, para filtrar no banco. */
+export const PAPEIS_DO_TIME = papel.enumValues.filter(ehDoTime);
 
 /**
  * Quem conduz o trabalho do Time: faz a Triagem, reabre Chamados e ordena o Backlog.

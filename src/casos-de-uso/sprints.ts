@@ -29,7 +29,7 @@ import {
   recusarSeItemConcluidoAgora,
 } from "./itens";
 import { notificarNotasDaSprint } from "./notificacoes";
-import { comRecalculo, travarSprints } from "./status-do-chamado";
+import { carregarStatus, comRecalculo, travarSprints } from "./status-do-chamado";
 
 export type ConfiguracaoDeSprints = {
   duracaoEmSemanas: number;
@@ -48,8 +48,11 @@ async function exigirAcessoASprint(ctx: Contexto, ator: Usuario, sprintId: strin
 const FECHADAS: SituacaoDaSprint[] = ["encerrada", "cancelada"];
 const ehFechada = (situacao: SituacaoDaSprint) => FECHADAS.includes(situacao);
 
-/** Uma Sprint cancelada não ocupou o calendário: a sugestão de datas parte da última que não foi cancelada. */
-async function ultimasSprints(db: Conexao, projetoId: string) {
+/**
+ * O número da Sprint mais recente (para numerar a próxima) e o fim da última que não foi cancelada
+ * (para sugerir as datas): uma Sprint cancelada não ocupou o calendário.
+ */
+async function referenciasDaProximaSprint(db: Conexao, projetoId: string) {
   const [ultima] = await db
     .select({ numero: sprints.numero })
     .from(sprints)
@@ -122,7 +125,7 @@ export async function configurarSprints(
 /** Próximo número, nome e datas sugeridas para uma nova Sprint do Projeto. */
 export async function sugerirProximaSprint(ctx: Contexto, ator: Usuario, projetoId: string) {
   const projeto = await exigirTimeNoProjeto(ctx, ator, projetoId);
-  const ultima = await ultimasSprints(ctx.db, projetoId);
+  const ultima = await referenciasDaProximaSprint(ctx.db, projetoId);
 
   const numero = ultima.numero + 1;
   const { inicio, fim } = sugerirDatasDaProximaSprint({
@@ -163,7 +166,7 @@ export async function criarSprint(
       .where(eq(projetos.id, dados.projetoId))
       .for("update");
 
-    const ultima = await ultimasSprints(tx, dados.projetoId);
+    const ultima = await referenciasDaProximaSprint(tx, dados.projetoId);
 
     const numero = ultima.numero + 1;
     const nome = nomeDaSprint(numero);
@@ -289,6 +292,7 @@ export async function cancelarSprint(ctx: Contexto, ator: Usuario, sprintId: str
         .set({ sprintId: null })
         .where(and(eq(itens.sprintId, sprintId), isNull(itens.canceladoEm)));
     },
+    `${sprint.nome} cancelada.`,
   );
 }
 
@@ -372,6 +376,11 @@ export async function encerrarSprint(ctx: Contexto, ator: Usuario, sprintId: str
           ),
         )
         .orderBy(asc(chamados.numero));
+      // quem chegou lá e voltou (reprovado ou reaberto) não está pronto: fica fora das Notas
+      const atuais = await carregarStatus(tx, entregues.map((chamado) => chamado.id));
+      entregues = entregues.filter((chamado) =>
+        ["em_homologacao", "concluido"].includes(atuais.get(chamado.id)?.status ?? ""),
+      );
       await tx.update(sprints).set({ entregues }).where(eq(sprints.id, sprintId));
 
       // Itens cancelados ficam onde estão: não são trabalho a retomar

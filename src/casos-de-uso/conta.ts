@@ -1,9 +1,9 @@
 import { and, eq, ne } from "drizzle-orm";
 import { sessoes, usuarios } from "@/db/esquema";
-import type { Usuario } from "./acesso";
+import { chaveDeLoginDaPessoa, type Usuario } from "./acesso";
 import { type Contexto, ErroDeNegocio } from "./contexto";
 import { gerarHashDaSenha, hashDoToken, senhaConfere } from "./segredos";
-import { excedeu, limites, registrarTentativa, zerarTentativas } from "./tentativas";
+import { devolverTentativas, limites, reservarTentativas, zerarTentativas } from "./tentativas";
 import { validarNovaSenha } from "./usuarios";
 
 const TAMANHO_MAXIMO_DO_NOME = 200;
@@ -28,19 +28,23 @@ export async function trocarMinhaSenha(
   ator: Usuario,
   dados: { senhaAtual: string; novaSenha: string; tokenDaSessao: string },
 ) {
-  const chave = `login:usuario:${ator.id}`;
+  const chave = chaveDeLoginDaPessoa(ator.id);
   const [{ senhaHash }] = await ctx.db
     .select({ senhaHash: usuarios.senhaHash })
     .from(usuarios)
     .where(eq(usuarios.id, ator.id));
   // quem chega aqui já está logado: dizer que há bloqueio não revela nada
-  if (await excedeu(ctx, chave, limites(ctx).loginPorUsuario)) {
-    throw new ErroDeNegocio("Muitas tentativas com a senha errada. Tente de novo em 15 minutos.");
+  const limite = limites(ctx).loginPorUsuario;
+  const reservadas = await reservarTentativas(ctx, [{ chave, limite }]);
+  if (!reservadas) {
+    throw new ErroDeNegocio(
+      `Muitas tentativas com a senha errada. Tente de novo em ${Math.ceil(limite.janelaMs / 60000)} minutos.`,
+    );
   }
   if (!(await senhaConfere(dados.senhaAtual, senhaHash))) {
-    await registrarTentativa(ctx, chave);
     throw new ErroDeNegocio("A senha atual está incorreta.");
   }
+  await devolverTentativas(ctx, reservadas);
   validarNovaSenha(dados.novaSenha);
   const novoHash = await gerarHashDaSenha(dados.novaSenha);
 

@@ -1,12 +1,10 @@
 import { and, asc, eq, gt, inArray, isNull } from "drizzle-orm";
 import { notificacoes, projetos, usuarios } from "@/db/esquema";
-import type { Usuario } from "./acesso";
+import { PAPEIS_DO_TIME, type Usuario } from "./acesso";
 import type { Contexto } from "./contexto";
 
 /** Quantas notificações o e-mail lista; o resto fica na página de Notificações. */
 export const LIMITE_DO_RESUMO = 20;
-
-const PAPEIS_DO_TIME = ["administrador", "gerente", "desenvolvedor"] as const;
 
 /** Liga ou desliga o Resumo diário de quem está logado. */
 export async function definirResumoDiario(ctx: Contexto, ator: Usuario, ligado: boolean) {
@@ -31,7 +29,7 @@ export async function enviarResumosDiarios(ctx: Contexto) {
     .select({ id: usuarios.id, nome: usuarios.nome, email: usuarios.email, desde: usuarios.ultimoResumoAte })
     .from(usuarios)
     .where(
-      and(eq(usuarios.ativo, true), eq(usuarios.resumoDiario, true), inArray(usuarios.papel, [...PAPEIS_DO_TIME])),
+      and(eq(usuarios.ativo, true), eq(usuarios.resumoDiario, true), inArray(usuarios.papel, PAPEIS_DO_TIME)),
     );
 
   let enviados = 0;

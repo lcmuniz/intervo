@@ -32,5 +32,5 @@ test("o negócio exporta os Chamados com o filtro da tela; os Itens são só do 
     davi.waitForEvent("download"),
     davi.getByRole("link", { name: "Exportar Itens (CSV)" }).click(),
   ]);
-  expect(await readFile((await deItens.path())!, "utf8")).toMatch(/^﻿Onde;Título;Tipo;Status;/);
+  expect(await readFile((await deItens.path())!, "utf8")).toMatch(/^﻿Item;Onde;Título;Tipo;Status;/);
 });

@@ -11,7 +11,7 @@ import {
   usuarios,
   vinculos,
 } from "@/db/esquema";
-import type { Usuario } from "./acesso";
+import { PAPEIS_DO_TIME, type Usuario } from "./acesso";
 import { type Contexto, ehId, type Mensagem } from "./contexto";
 import { nomeDoStatus, type StatusDoChamado } from "./derivacao";
 import { extrairMencoes } from "./mencoes";
@@ -392,9 +392,7 @@ export async function notificarMencoes(
       .where(eq(chamados.id, comentario.chamadoId));
     if (!chamado) return new Set<string>();
 
-    const papeis: Papel[] = comentario.interno
-      ? ["administrador", "gerente", "desenvolvedor"]
-      : ["administrador", "gerente", "desenvolvedor", "negocio"];
+    const papeis: Papel[] = comentario.interno ? PAPEIS_DO_TIME : [...PAPEIS_DO_TIME, "negocio"];
     const citados = await ctx.db
       .select({ id: usuarios.id })
       .from(usuarios)

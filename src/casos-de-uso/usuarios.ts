@@ -10,7 +10,7 @@ import {
   normalizarUsername,
   usernameDoEmail,
 } from "./segredos";
-import { excedeu, limites, registrarTentativa } from "./tentativas";
+import { limites, reservarTentativas } from "./tentativas";
 
 const HORA_MS = 60 * 60 * 1000;
 const VALIDADE_DO_CONVITE_MS = 7 * 24 * HORA_MS;
@@ -120,13 +120,11 @@ export async function pedirRedefinicaoDeSenha(
     : `redefinicao:identificador:${identificador}`;
   const chaveDaOrigem = dados.origem ? `redefinicao:origem:${dados.origem}` : null;
   const limite = limites(ctx);
-  if (
-    (await excedeu(ctx, chaveDaPessoa, limite.redefinicaoPorUsuario)) ||
-    (chaveDaOrigem && (await excedeu(ctx, chaveDaOrigem, limite.redefinicaoPorOrigem)))
-  ) {
-    return;
-  }
-  await registrarTentativa(ctx, chaveDaPessoa, ...(chaveDaOrigem ? [chaveDaOrigem] : []));
+  const reservadas = await reservarTentativas(ctx, [
+    { chave: chaveDaPessoa, limite: limite.redefinicaoPorUsuario },
+    ...(chaveDaOrigem ? [{ chave: chaveDaOrigem, limite: limite.redefinicaoPorOrigem }] : []),
+  ]);
+  if (!reservadas) return;
   if (!usuario?.ativo || !usuario.senhaHash) return;
 
   const link = await gerarLinkDeSenha(ctx, usuario.id, VALIDADE_DA_REDEFINICAO_MS);
