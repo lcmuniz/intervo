@@ -590,6 +590,48 @@ export async function notificarItemAtribuido(
 }
 
 /** Quantidade de notificações não lidas do usuário (usada no badge do sininho). */
+const dataEHoraEmSaoPaulo = new Intl.DateTimeFormat("pt-BR", {
+  dateStyle: "short",
+  timeStyle: "short",
+  timeZone: "America/Sao_Paulo",
+});
+
+const NOME_DA_META = { resposta: "primeira resposta", entrega: "entrega" };
+
+/** Meta de atendimento perto do prazo ou estourada: avisa os Gerentes do Projeto. */
+export async function notificarMeta(
+  ctx: Contexto,
+  dados: {
+    projetoId: string;
+    chamadoId: string;
+    numero: number;
+    titulo: string;
+    meta: "resposta" | "entrega";
+    nivel: "perto" | "estourada";
+    prazo: Date;
+    autorId: string;
+  },
+) {
+  try {
+    const gerentes = await usuariosDoProjetoComPapeis(ctx, dados.projetoId, ["gerente"]);
+    const prazo = dataEHoraEmSaoPaulo.format(dados.prazo);
+    await gravarNotificacoes(ctx, gerentes, {
+      projetoId: dados.projetoId,
+      chamadoId: dados.chamadoId,
+      autorId: dados.autorId,
+      tipo: dados.nivel === "perto" ? "meta_perto" : "meta_estourada",
+      titulo:
+        dados.nivel === "perto"
+          ? `Chamado #${dados.numero} perto da meta de ${NOME_DA_META[dados.meta]}`
+          : `Chamado #${dados.numero} estourou a meta de ${NOME_DA_META[dados.meta]}`,
+      detalhe: `“${resumirTexto(dados.titulo, 120)}”: prazo ${dados.nivel === "perto" ? "em" : "era"} ${prazo}`,
+      link: `/projetos/${dados.projetoId}/chamados/${dados.chamadoId}`,
+    });
+  } catch (erro) {
+    console.error(`Falha ao avisar a meta do Chamado ${dados.chamadoId}`, erro);
+  }
+}
+
 export async function contarNotificacoesNaoLidas(ctx: Contexto, ator: Usuario): Promise<number> {
   const [{ total }] = await ctx.db
     .select({ total: sql<number>`count(*)::int` })

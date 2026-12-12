@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Fragment } from "react";
 import { ehGestor } from "@/casos-de-uso/acesso";
 import {
   diasDaSemana,
@@ -8,6 +9,7 @@ import {
   nomeDoDiaDaSemana,
 } from "@/casos-de-uso/calendario-sprint";
 import { obterSegredoDoWebhook } from "@/casos-de-uso/integracao-git";
+import { LIMITE_MAXIMO_DA_META_EM_HORAS } from "@/casos-de-uso/metas";
 import { LIMITE_MAXIMO_DE_PARADO_EM_DIAS } from "@/casos-de-uso/parados";
 import { sugerirProximaSprint } from "@/casos-de-uso/sprints";
 import { Campo } from "@/componentes/campo";
@@ -21,11 +23,18 @@ import { acaoEditarProjeto } from "../../../acoes";
 import { acaoConfigurarSprints } from "../sprints/acoes";
 import {
   acaoConfigurarLimitesDeParado,
+  acaoConfigurarMetasDeAtendimento,
   acaoDesligarIntegracaoGit,
   acaoGerarSegredoDoWebhook,
 } from "./acoes";
 
 export const metadata: Metadata = { title: "Configurações" };
+
+const urgencias = [
+  { chave: "alta", nome: "Alta" },
+  { chave: "media", nome: "Média" },
+  { chave: "baixa", nome: "Baixa" },
+] as const;
 
 export default async function PaginaDeConfiguracoes({
   params,
@@ -45,7 +54,7 @@ export default async function PaginaDeConfiguracoes({
     <div className="mx-auto max-w-6xl">
       <CabecalhoDePagina
         titulo="Configurações"
-        descricao="Dados do Projeto, cadência das Sprints e limites para destacar Chamados parados."
+        descricao="Dados do Projeto, cadência das Sprints, metas de atendimento e limites para destacar Chamados parados."
       >
         <Link href={`${base}/sprints`} className={botaoSecundario}>
           Ver Sprints
@@ -192,6 +201,71 @@ export default async function PaginaDeConfiguracoes({
                 <dt className="text-apoio">Em homologação</dt>
                 <dd className="mt-0.5 font-semibold">{projeto.limitesDeParado.homologacao} dias</dd>
               </div>
+            </dl>
+          )}
+        </section>
+
+        <section aria-labelledby="metas-de-atendimento" className={cartao}>
+          <h2 id="metas-de-atendimento" className={tituloDeSecao}>
+            Metas de atendimento
+          </h2>
+          <p className="mt-1 mb-4 text-sm text-apoio">
+            Horas corridas, por urgência, até a primeira resposta (Triagem ou comentário público do
+            Time) e até a entrega (Em homologação ou Concluído). Os Gerentes são avisados perto do
+            prazo e quando ele estoura.
+          </p>
+          {podeEditar ? (
+            <Formulario
+              acao={acaoConfigurarMetasDeAtendimento}
+              enviar="Salvar metas"
+              limparAoConcluir={false}
+            >
+              <input type="hidden" name="projetoId" value={projeto.id} />
+              <div className="grid grid-cols-2 gap-3">
+                {urgencias.map(({ chave, nome }) => (
+                  <Fragment key={chave}>
+                    <Campo
+                      nome={`resposta-${chave}`}
+                      titulo={`${nome}: resposta (horas)`}
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      max={LIMITE_MAXIMO_DA_META_EM_HORAS}
+                      step={1}
+                      required
+                      defaultValue={projeto.metasDeAtendimento[chave].resposta}
+                    />
+                    <Campo
+                      nome={`entrega-${chave}`}
+                      titulo={`${nome}: entrega (horas)`}
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      max={LIMITE_MAXIMO_DA_META_EM_HORAS}
+                      step={1}
+                      required
+                      defaultValue={projeto.metasDeAtendimento[chave].entrega}
+                    />
+                  </Fragment>
+                ))}
+              </div>
+            </Formulario>
+          ) : (
+            <dl className="grid grid-cols-[auto_1fr_1fr] gap-x-6 gap-y-2 text-sm">
+              <dt className="text-apoio">Urgência</dt>
+              <dd className="text-apoio">Resposta</dd>
+              <dd className="text-apoio">Entrega</dd>
+              {urgencias.map(({ chave, nome }) => (
+                <Fragment key={chave}>
+                  <dt>{nome}</dt>
+                  <dd className="font-semibold tabular-nums">
+                    {projeto.metasDeAtendimento[chave].resposta} h
+                  </dd>
+                  <dd className="font-semibold tabular-nums">
+                    {projeto.metasDeAtendimento[chave].entrega} h
+                  </dd>
+                </Fragment>
+              ))}
             </dl>
           )}
         </section>

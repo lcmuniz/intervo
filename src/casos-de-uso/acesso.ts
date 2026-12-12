@@ -165,3 +165,25 @@ export function exigirGestor(ator: Usuario) {
 export function exigirAdministrador(ator: Usuario) {
   if (ator.papel !== "administrador") throw new AcessoNegado();
 }
+
+/**
+ * Autor das ações que o próprio sistema faz (Integração com Git, avisos de Meta de atendimento).
+ * O usuário é criado na primeira vez, inativo e externo: nunca entra no sistema nem aparece na gestão.
+ */
+export async function usuarioDoSistema(
+  ctx: Contexto,
+  identidade: { email: string; username: string; nome: string },
+): Promise<Usuario> {
+  // sem alvo no conflito: duas chamadas simultâneas podem colidir no e-mail ou no username
+  await ctx.db
+    .insert(usuarios)
+    .values({ ...identidade, papel: "externo", ativo: false, resumoDiario: false })
+    .onConflictDoNothing();
+  const [usuario] = await ctx.db
+    .select({ id: usuarios.id, email: usuarios.email, username: usuarios.username, nome: usuarios.nome, papel: usuarios.papel })
+    .from(usuarios)
+    .where(eq(usuarios.email, identidade.email));
+  // outra pessoa com o mesmo username impede a criação; trocar o username da identidade se acontecer
+  if (!usuario) throw new Error(`Não foi possível criar o usuário de sistema ${identidade.email}.`);
+  return usuario;
+}

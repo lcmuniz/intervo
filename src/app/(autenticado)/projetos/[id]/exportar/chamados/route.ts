@@ -3,7 +3,7 @@ import { nomeDoStatus } from "@/casos-de-uso/derivacao";
 import { nomeDaUrgencia, nomeDoTipo } from "@/componentes/chamados";
 import { exportarCsv } from "@/servidor/exportacao";
 
-/** Os Chamados do Projeto em CSV, com os mesmos filtros da lista: status, tipo, busca e parados. */
+/** Os Chamados do Projeto em CSV, com os mesmos filtros da lista: status, tipo, busca, parados e fora do prazo. */
 export async function GET(requisicao: Request, { params }: { params: Promise<{ id: string }> }) {
   const consulta = new URL(requisicao.url).searchParams;
   const projetoId = (await params).id;
@@ -13,9 +13,10 @@ export async function GET(requisicao: Request, { params }: { params: Promise<{ i
       tipo: consulta.get("tipo") ?? undefined,
       busca: consulta.get("busca") ?? undefined,
       parados: consulta.get("parados") === "sim",
+      prazo: consulta.get("prazo") ?? undefined,
     });
     return {
-      cabecalho: ["Número", "Título", "Tipo", "Urgência", "Status", "Solicitante", "Aberto em", "Previsão", "Parado há (dias)"],
+      cabecalho: ["Número", "Título", "Tipo", "Urgência", "Status", "Solicitante", "Aberto em", "Previsão", "Parado há (dias)", "Fora do prazo"],
       linhas: chamados.map((chamado) => [
         chamado.numero,
         chamado.titulo,
@@ -26,6 +27,7 @@ export async function GET(requisicao: Request, { params }: { params: Promise<{ i
         chamado.abertoEm.toISOString().slice(0, 10),
         chamado.previsao,
         chamado.paradoHaDias,
+        chamado.prazo === "fora" ? "Sim" : "",
       ]),
     };
   });

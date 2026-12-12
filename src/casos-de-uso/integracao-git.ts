@@ -1,7 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { and, eq, inArray, lt } from "drizzle-orm";
-import { entregasDeWebhook, itens, projetos, sprints, type StatusDoItem, usuarios } from "@/db/esquema";
-import { exigirGestor, type Usuario } from "./acesso";
+import { entregasDeWebhook, itens, projetos, sprints, type StatusDoItem } from "@/db/esquema";
+import { exigirGestor, type Usuario, usuarioDoSistema } from "./acesso";
 import { type Contexto, ehId, ErroDeNegocio } from "./contexto";
 import { exigirTimeEmProjetoAtivo } from "./itens";
 import { aplicarStatusDoItem } from "./quadro";
@@ -100,21 +100,9 @@ const INTEGRACAO = { email: "integracao@intervo.invalid", username: "integracao"
 
 /**
  * O autor das mudanças vindas do Git. Login e e-mail do payload não provam quem é a pessoa no Intervo,
- * então a mudança é sempre da "Integração", e quem abriu a PR vai no detalhe do evento. O usuário é
- * inativo e externo: nunca entra no sistema nem aparece na gestão.
+ * então a mudança é sempre da "Integração", e quem abriu a PR vai no detalhe do evento.
  */
-async function usuarioDaIntegracao(ctx: Contexto): Promise<Usuario> {
-  // shortcut: se alguém já tiver o username "integracao", a criação falha; trocar o username aqui se acontecer
-  await ctx.db
-    .insert(usuarios)
-    .values({ ...INTEGRACAO, papel: "externo", ativo: false, resumoDiario: false })
-    .onConflictDoNothing({ target: usuarios.email });
-  const [integracao] = await ctx.db
-    .select({ id: usuarios.id, email: usuarios.email, username: usuarios.username, nome: usuarios.nome, papel: usuarios.papel })
-    .from(usuarios)
-    .where(eq(usuarios.email, INTEGRACAO.email));
-  return integracao;
-}
+const usuarioDaIntegracao = (ctx: Contexto) => usuarioDoSistema(ctx, INTEGRACAO);
 
 const DESTINO: Record<EventoDePullRequest["acao"], { status: StatusDoItem; vindoDe: StatusDoItem[] }> = {
   // PR aberta não puxa de volta um Item que já passou da revisão

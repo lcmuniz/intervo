@@ -61,6 +61,7 @@ export default async function LayoutAutenticado({
               },
               ...(ehGestor(usuario.papel)
                 ? [
+                    { titulo: "Painel", href: "/painel", icone: "painel" as const },
                     {
                       titulo: "Triagem",
                       href: "/triagem",

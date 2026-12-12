@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
-import { ehGestor } from "@/casos-de-uso/acesso";
+import { ehDoTime, ehGestor } from "@/casos-de-uso/acesso";
 import { listarChamados } from "@/casos-de-uso/chamados";
 import { type StatusDoChamado, statusDoChamado } from "@/casos-de-uso/derivacao";
 import { nomeDoTipo } from "@/componentes/chamados";
@@ -19,6 +19,9 @@ export const metadata: Metadata = { title: "Chamados" };
 
 const COOKIE_DE_STATUS = "intervo_chamados_status";
 
+const umPrazo = (valor: string, doTime: boolean) =>
+  valor === "fora" || (doTime && (valor === "perto" || valor === "estourada")) ? valor : "";
+
 /** Um status por vez; sem status (ou valor inválido) mostra todos. */
 function interpretarStatus(bruto: string | string[] | undefined): StatusDoChamado | null {
   const valor = Array.isArray(bruto) ? bruto[0] : bruto;
@@ -32,7 +35,7 @@ export default async function PaginaDeChamados({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ status?: string | string[]; tipo?: string; busca?: string; parados?: string }>;
+  searchParams: Promise<{ status?: string | string[]; tipo?: string; busca?: string; parados?: string; prazo?: string }>;
 }) {
   const { usuario, projeto } = await carregarProjeto((await params).id);
   const consulta = await searchParams;
@@ -50,6 +53,9 @@ export default async function PaginaDeChamados({
   const busca = texto(consulta.busca);
   const gestor = ehGestor(usuario.papel);
   const parados = gestor && consulta.parados === "sim";
+  const doTime = ehDoTime(usuario.papel);
+  // perto e estourada são do Time; o negócio só vê fora do prazo
+  const prazo = umPrazo(texto(consulta.prazo), doTime);
 
   const ctx = contexto();
   const [todosDoProjeto, chamados] = await Promise.all([
@@ -59,11 +65,12 @@ export default async function PaginaDeChamados({
       tipo,
       busca,
       parados,
+      prazo,
     }),
   ]);
   // os números da faixa são do Projeto inteiro, não do filtro
   const contagem = contarPorStatus(todosDoProjeto);
-  const filtrando = Boolean(selecionado || tipo || busca.trim() || parados);
+  const filtrando = Boolean(selecionado || tipo || busca.trim() || parados || prazo);
   const base = `/projetos/${projeto.id}`;
   const hoje = ctx.agora().toISOString().slice(0, 10);
   // o arquivo leva os filtros que estão na tela, inclusive o status lembrado no cookie
@@ -72,6 +79,7 @@ export default async function PaginaDeChamados({
     ...(tipo && { tipo }),
     ...(busca.trim() && { busca: busca.trim() }),
     ...(parados && { parados: "sim" }),
+    ...(prazo && { prazo }),
   }).toString();
 
   return (
@@ -101,10 +109,11 @@ export default async function PaginaDeChamados({
         tipo={tipo}
         busca={busca}
         parados={parados}
+        prazo={prazo}
       />
 
       {/* key: ao restaurar filtros sem recarregar a página, os campos precisam mostrar os novos valores */}
-      <form key={`${tipo}|${busca}|${parados}`} role="search" className="mt-5 grid grid-cols-2 items-end gap-3 sm:grid-cols-[1fr_auto_auto_auto]">
+      <form key={`${tipo}|${busca}|${parados}|${prazo}`} role="search" className="mt-5 grid grid-cols-2 items-end gap-3 sm:grid-cols-[1fr_auto_auto_auto_auto]">
         <div className="col-span-2 flex flex-col gap-1.5 sm:col-span-1">
           <label htmlFor="busca" className={rotulo}>
             Buscar
@@ -140,6 +149,17 @@ export default async function PaginaDeChamados({
             Só parados
           </label>
         )}
+        <div className="col-span-2 flex flex-col gap-1.5 sm:col-span-1">
+          <label htmlFor="prazo" className={rotulo}>
+            Prazo
+          </label>
+          <select id="prazo" name="prazo" defaultValue={prazo} className={campo}>
+            <option value="">Todos</option>
+            {doTime && <option value="perto">Meta perto do prazo</option>}
+            {doTime && <option value="estourada">Meta estourada</option>}
+            <option value="fora">Fora do prazo</option>
+          </select>
+        </div>
         <div className="col-span-2 flex items-center gap-3 sm:col-span-1">
           <button type="submit" className={botaoSecundario}>
             Filtrar
