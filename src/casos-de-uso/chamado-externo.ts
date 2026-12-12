@@ -30,6 +30,7 @@ import {
   notificarMudancaDeStatus,
 } from "./notificacoes";
 import { gerarToken, normalizarEmail } from "./segredos";
+import { excedeu, limites, registrarTentativa } from "./tentativas";
 import { carregarStatus } from "./status-do-chamado";
 
 const TAMANHO_MAXIMO_DO_NOME = 200;
@@ -65,8 +66,28 @@ async function registrarSolicitanteExterno(ctx: Contexto, nome: string, email: s
   return usuario;
 }
 
-/** Abertura sem login: o Chamado entra como Recebido e espera o Repasse da área de negócio. */
-// shortcut: formulário público sem limite de envios nem captcha; adicionar antes de expor o sistema à internet.
+/** Menos que isto entre receber o formulário e enviá-lo, só um robô. */
+export const PREENCHIMENTO_MINIMO_MS = 3000;
+// formulário mais velho que isto não vale: impede reaproveitar um carimbo para sempre
+const PREENCHIMENTO_MAXIMO_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Sinais de envio automatizado vindos do formulário público: o campo isca, que pessoas não veem,
+ * e quando o formulário foi entregue (null se o carimbo não conferiu).
+ */
+export type ProvaDePessoa = { isca: string; formularioEntregueEm: Date | null };
+
+function pareceRobo(ctx: Contexto, prova: ProvaDePessoa) {
+  if (prova.isca.trim() || !prova.formularioEntregueEm) return true;
+  const decorrido = ctx.agora().getTime() - prova.formularioEntregueEm.getTime();
+  return decorrido < PREENCHIMENTO_MINIMO_MS || decorrido > PREENCHIMENTO_MAXIMO_MS;
+}
+
+/**
+ * Abertura sem login: o Chamado entra como Recebido e espera o Repasse da área de negócio.
+ * Envio com cara de robô devolve null sem gravar nada, e quem chama responde como se tivesse dado
+ * certo, para não ensinar o robô. Acima do limite de envios, a recusa é explícita: pode ser uma pessoa.
+ */
 export async function abrirChamadoExterno(
   ctx: Contexto,
   dados: Conteudo & {
@@ -75,8 +96,12 @@ export async function abrirChamadoExterno(
     nome: string;
     email: string;
     anexos?: ArquivoRecebido[];
+    /** Ausente só fora do formulário público, como nos testes e scripts. */
+    prova?: ProvaDePessoa;
+    origem?: string;
   },
-) {
+): Promise<{ numero: number; codigo: string } | null> {
+  if (dados.prova && pareceRobo(ctx, dados.prova)) return null;
   const nome = dados.nome.replace(/\s+/g, " ").trim();
   const email = normalizarEmail(dados.email);
   if (!nome) throw new ErroDeNegocio("Informe seu nome.");
@@ -93,6 +118,19 @@ export async function abrirChamadoExterno(
   const conteudo = validarConteudo(dados);
   const tipo = validarTipo(dados.tipo);
   const anexosValidados = validarAnexos(ctx, dados.anexos, LIMITES_DO_SOLICITANTE_EXTERNO);
+
+  const chaveDoEmail = `chamado-externo:email:${email}`;
+  const chaveDaOrigem = dados.origem ? `chamado-externo:origem:${dados.origem}` : null;
+  const limite = limites(ctx);
+  if (
+    (await excedeu(ctx, chaveDoEmail, limite.chamadoExternoPorEmail)) ||
+    (chaveDaOrigem && (await excedeu(ctx, chaveDaOrigem, limite.chamadoExternoPorOrigem)))
+  ) {
+    throw new ErroDeNegocio(
+      "Recebemos muitos Chamados seus em pouco tempo. Tente de novo daqui a uma hora.",
+    );
+  }
+  await registrarTentativa(ctx, chaveDoEmail, ...(chaveDaOrigem ? [chaveDaOrigem] : []));
 
   const solicitante = await registrarSolicitanteExterno(ctx, nome, email);
   const codigo = gerarToken().token;
@@ -158,6 +196,7 @@ export async function obterAcompanhamento(ctx: Contexto, codigo: string) {
       autor: usuarios.nome,
       autorId: comentarios.autorId,
       criadoEm: comentarios.criadoEm,
+      editadoEm: comentarios.editadoEm,
     })
     .from(comentarios)
     .innerJoin(usuarios, eq(usuarios.id, comentarios.autorId))

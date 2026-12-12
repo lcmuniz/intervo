@@ -8,6 +8,8 @@ RUN pnpm install --frozen-lockfile
 
 FROM deps AS build
 COPY . .
+# o projeto não tem arquivos estáticos em public/, mas o estágio final copia a pasta
+RUN mkdir -p public
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN pnpm build
 

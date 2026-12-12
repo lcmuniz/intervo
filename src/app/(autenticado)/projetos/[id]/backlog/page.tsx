@@ -1,3 +1,4 @@
+import { codigoDoItem } from "@/casos-de-uso/integracao-git";
 import type { Metadata } from "next";
 import { ehGestor } from "@/casos-de-uso/acesso";
 import Link from "next/link";
@@ -34,7 +35,7 @@ export default async function PaginaDoBacklog({ params }: { params: Promise<{ id
   const sprintsAbertas = projeto.arquivado
     ? []
     : (await listarSprints(contexto(), usuario, projeto.id)).filter(
-        (sprint) => sprint.situacao !== "encerrada",
+        (sprint) => sprint.situacao === "planejada" || sprint.situacao === "ativa",
       );
   const base = `/projetos/${projeto.id}`;
   const podeOrdenar = ehGestor(usuario.papel) && !projeto.arquivado;
@@ -42,11 +43,16 @@ export default async function PaginaDoBacklog({ params }: { params: Promise<{ id
   return (
     <div className="mx-auto max-w-6xl">
       <CabecalhoDePagina titulo="Backlog">
-        {!projeto.arquivado && (
-          <Link href={`${base}/itens/novo`} className={botaoDeAcao}>
-            Novo Item
-          </Link>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <a href={`${base}/exportar/itens`} download className={botaoSecundario}>
+            Exportar Itens (CSV)
+          </a>
+          {!projeto.arquivado && (
+            <Link href={`${base}/itens/novo`} className={botaoDeAcao}>
+              Novo Item
+            </Link>
+          )}
+        </div>
       </CabecalhoDePagina>
 
       {itens.length === 0 ? (
@@ -62,6 +68,7 @@ export default async function PaginaDoBacklog({ params }: { params: Promise<{ id
               </span>
               <div className="min-w-48 flex-1">
                 <Link href={`${base}/itens/${item.id}`} className={link}>
+                  <span className="mr-1.5 font-normal text-apoio tabular-nums">{codigoDoItem(item.numero)}</span>
                   {item.titulo}
                 </Link>
                 <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-apoio">

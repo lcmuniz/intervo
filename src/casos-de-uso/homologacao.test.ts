@@ -1,9 +1,11 @@
 import { expect, test } from "vitest";
+import { eq } from "drizzle-orm";
 import { atores } from "../../testes/atores";
 import { cenario } from "../../testes/cenario";
 import { contextoDeTeste } from "../../testes/contexto";
 import type { Usuario } from "./acesso";
 import { obterChamado } from "./chamados";
+import { chamados } from "@/db/esquema";
 import { AcessoNegado } from "./contexto";
 import { aceitarHomologacao, reprovarHomologacao } from "./homologacao";
 import { listarBacklog } from "./itens";
@@ -211,4 +213,41 @@ test("o Solicitante é avisado por e-mail quando o Chamado entra em homologaçã
 
   expect(enviados.at(-1)).toMatchObject({ para: nina.email });
   expect(enviados.at(-1)!.texto).toContain("Em homologação");
+});
+
+test("o aceite leva uma avaliação opcional, registrada na linha do tempo", async () => {
+  const nina = await usuarioDeNegocio("Nina");
+  const projeto = await projetoCom("Portal", nina);
+  const { chamadoId } = await chamadoEmHomologacao(nina, projeto.id);
+
+  await expect(aceitarHomologacao(ctx, nina, chamadoId, { nota: 6 })).rejects.toThrow(
+    "A nota da avaliação vai de 1 a 5.",
+  );
+  await aceitarHomologacao(ctx, nina, chamadoId, { nota: 4, comentario: "Ficou ótimo." });
+
+  const [salvo] = await ctx.db
+    .select({ nota: chamados.notaDaAvaliacao, comentario: chamados.comentarioDaAvaliacao })
+    .from(chamados)
+    .where(eq(chamados.id, chamadoId));
+  expect(salvo).toEqual({ nota: 4, comentario: "Ficou ótimo." });
+  expect((await obterChamado(ctx, nina, chamadoId)).linhaDoTempo.at(-1)).toMatchObject({
+    statusNovo: "concluido",
+    detalhe: "Avaliação: 4 de 5. Ficou ótimo.",
+  });
+});
+
+test("a reabertura apaga a avaliação do aceite anterior", async () => {
+  const admin = await administrador();
+  const nina = await usuarioDeNegocio("Nina");
+  const projeto = await projetoCom("Portal", nina);
+  const { chamadoId, itemId } = await chamadoEmHomologacao(nina, projeto.id);
+  await aceitarHomologacao(ctx, nina, chamadoId, { nota: 2 });
+
+  await reabrirChamado(ctx, admin, chamadoId, { itemId });
+
+  const [salvo] = await ctx.db
+    .select({ nota: chamados.notaDaAvaliacao })
+    .from(chamados)
+    .where(eq(chamados.id, chamadoId));
+  expect(salvo.nota).toBeNull();
 });

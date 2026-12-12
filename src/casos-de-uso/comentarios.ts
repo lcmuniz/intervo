@@ -1,5 +1,5 @@
-import { and, asc, eq } from "drizzle-orm";
-import { comentarios, usuarios } from "@/db/esquema";
+import { and, asc, eq, exists, ne, or } from "drizzle-orm";
+import { comentarios, usuarios, vinculos } from "@/db/esquema";
 import { ehDoTime, type Usuario } from "./acesso";
 import {
   type ArquivoRecebido,
@@ -8,12 +8,14 @@ import {
   validarAnexos,
 } from "./anexos-armazenados";
 import { exigirAcessoAoChamado } from "./chamados";
+import { exigirAcessoAoProjeto } from "./projetos";
 import {
   notificarComentarioAoSolicitante,
   notificarComentarioInterno,
   notificarComentarioPublico,
+  notificarMencoes,
 } from "./notificacoes";
-import { AcessoNegado, type Contexto, ErroDeNegocio } from "./contexto";
+import { AcessoNegado, type Contexto, ehId, ErroDeNegocio, NaoEncontrado } from "./contexto";
 
 export const TAMANHO_MAXIMO_DO_COMENTARIO = 10_000;
 
@@ -66,12 +68,42 @@ export async function comentar(
   if (paraOSolicitante) {
     await notificarComentarioAoSolicitante(ctx, { chamadoId, comentarioId, autor: ator.nome, texto });
   }
+  const notificacao = { chamadoId, autorId: ator.id, autor: ator.nome, texto };
+  const citados = await notificarMencoes(ctx, { ...notificacao, interno });
   // o interno nunca sai por e-mail nem vai para o negócio: só entra na central do Time
   if (interno) {
-    await notificarComentarioInterno(ctx, { chamadoId, autorId: ator.id, autor: ator.nome, texto });
+    await notificarComentarioInterno(ctx, notificacao, citados);
   } else {
-    await notificarComentarioPublico(ctx, { chamadoId, autorId: ator.id, autor: ator.nome, texto });
+    await notificarComentarioPublico(ctx, notificacao, citados);
   }
+}
+
+/**
+ * O autor corrige o texto do próprio comentário; nem um Administrador corrige o de outra
+ * pessoa. Visibilidade e anexos não mudam, o texto anterior não é guardado e a correção
+ * não notifica ninguém.
+ */
+export async function editarComentario(
+  ctx: Contexto,
+  ator: Usuario,
+  comentarioId: string,
+  dados: { texto: string },
+) {
+  const [comentario] = ehId(comentarioId)
+    ? await ctx.db
+        .select({ chamadoId: comentarios.chamadoId, autorId: comentarios.autorId })
+        .from(comentarios)
+        .where(eq(comentarios.id, comentarioId))
+    : [];
+  if (!comentario) throw new NaoEncontrado("Comentário");
+  await exigirAcessoAoChamado(ctx, ator, comentario.chamadoId);
+  if (comentario.autorId !== ator.id) throw new AcessoNegado();
+  const texto = validarTextoDoComentario(dados.texto);
+
+  await ctx.db
+    .update(comentarios)
+    .set({ texto, editadoEm: ctx.agora() })
+    .where(eq(comentarios.id, comentarioId));
 }
 
 /**
@@ -89,6 +121,8 @@ export async function listarComentarios(ctx: Contexto, ator: Usuario, chamadoId:
       interno: comentarios.interno,
       paraOSolicitante: comentarios.paraOSolicitante,
       criadoEm: comentarios.criadoEm,
+      editadoEm: comentarios.editadoEm,
+      autorId: comentarios.autorId,
     })
     .from(comentarios)
     .innerJoin(usuarios, eq(usuarios.id, comentarios.autorId))
@@ -104,10 +138,41 @@ export async function listarComentarios(ctx: Contexto, ator: Usuario, chamadoId:
     ctx.db,
     linhas.map((linha) => linha.id),
   );
-  return linhas.map(({ papelDoAutor, ...comentario }) => ({
+  return linhas.map(({ papelDoAutor, autorId, ...comentario }) => ({
     ...comentario,
+    doAtor: autorId === ator.id,
     doTime: ehDoTime(papelDoAutor),
     doSolicitanteExterno: papelDoAutor === "externo",
     anexos: anexos.get(comentario.id) ?? [],
   }));
+}
+
+/**
+ * Pessoas que o ator pode citar com @username nos comentários do Projeto: as ativas vinculadas
+ * a ele e os Administradores, menos o próprio ator. `negocio` serve para a tela avisar que um
+ * Usuário de negócio citado em Comentário interno não é notificado.
+ */
+export async function listarPessoasMencionaveis(ctx: Contexto, ator: Usuario, projetoId: string) {
+  await exigirAcessoAoProjeto(ctx, ator, projetoId);
+  const linhas = await ctx.db
+    .select({ username: usuarios.username, nome: usuarios.nome, papel: usuarios.papel })
+    .from(usuarios)
+    .where(
+      and(
+        eq(usuarios.ativo, true),
+        ne(usuarios.id, ator.id),
+        ne(usuarios.papel, "externo"),
+        or(
+          eq(usuarios.papel, "administrador"),
+          exists(
+            ctx.db
+              .select({ um: vinculos.usuarioId })
+              .from(vinculos)
+              .where(and(eq(vinculos.usuarioId, usuarios.id), eq(vinculos.projetoId, projetoId))),
+          ),
+        ),
+      ),
+    )
+    .orderBy(asc(usuarios.nome));
+  return linhas.map(({ papel, ...pessoa }) => ({ ...pessoa, negocio: papel === "negocio" }));
 }

@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, ne } from "drizzle-orm";
+import { and, asc, eq, gt, isNotNull, ne, or } from "drizzle-orm";
 import { type Papel, sessoes, tokensDeSenha, usuarios } from "@/db/esquema";
 import { exigirAdministrador, type Usuario } from "./acesso";
 import { type Contexto, ehId, ErroDeNegocio, NaoEncontrado } from "./contexto";
@@ -10,6 +10,7 @@ import {
   normalizarUsername,
   usernameDoEmail,
 } from "./segredos";
+import { excedeu, limites, registrarTentativa } from "./tentativas";
 
 const HORA_MS = 60 * 60 * 1000;
 const VALIDADE_DO_CONVITE_MS = 7 * 24 * HORA_MS;
@@ -29,17 +30,11 @@ async function gerarLinkDeSenha(ctx: Contexto, usuarioId: string, validadeMs: nu
   return `${ctx.urlBase}/definir-senha?token=${token}`;
 }
 
-/**
- * Convida uma pessoa por e-mail. Convidar de novo quem ainda não definiu a
- * senha reenvia o convite com um link novo.
- */
-export async function convidarUsuario(
-  ctx: Contexto,
-  ator: Usuario,
-  dados: { email: string; username?: string; nome: string; papel: Papel },
-) {
-  exigirAdministrador(ator);
-  // Solicitante externo não é convidado: nasce do formulário público
+type Cadastro = { email: string; username?: string; nome: string; papel: Papel };
+
+/** Valida e normaliza os dados que o Administrador informa ao convidar ou editar alguém. */
+function validarCadastro(dados: Cadastro) {
+  // Solicitante externo não é convidado nem editado aqui: nasce do formulário público
   if (dados.papel === "externo") throw new ErroDeNegocio("Escolha um papel.");
   const email = normalizarEmail(dados.email);
   const nome = dados.nome.trim();
@@ -53,7 +48,20 @@ export async function convidarUsuario(
       "Use apenas letras, números, ponto, hífen ou sublinhado no username (mínimo 2 caracteres).",
     );
   }
+  return { email, nome, username, papel: dados.papel };
+}
 
+/**
+ * Convida uma pessoa por e-mail. Convidar de novo quem ainda não definiu a
+ * senha reenvia o convite com um link novo.
+ */
+export async function convidarUsuario(
+  ctx: Contexto,
+  ator: Usuario,
+  dados: Cadastro,
+) {
+  exigirAdministrador(ator);
+  const { email, nome, username, papel } = validarCadastro(dados);
   let [usuario] = await ctx.db.select().from(usuarios).where(eq(usuarios.email, email));
   if (usuario?.senhaHash || usuario?.ativo === false) {
     throw new ErroDeNegocio("Já existe um usuário com este e-mail.");
@@ -68,8 +76,8 @@ export async function convidarUsuario(
   // convite pendente (ou Solicitante externo que passa a ter conta): o envio também corrige nome, username e papel
   [usuario] = await ctx.db
     .insert(usuarios)
-    .values({ email, username, nome, papel: dados.papel })
-    .onConflictDoUpdate({ target: usuarios.email, set: { nome, username, papel: dados.papel } })
+    .values({ email, username, nome, papel })
+    .onConflictDoUpdate({ target: usuarios.email, set: { nome, username, papel } })
     .returning();
 
   const link = await gerarLinkDeSenha(ctx, usuario.id, VALIDADE_DO_CONVITE_MS);
@@ -90,9 +98,12 @@ export async function convidarUsuario(
 /**
  * Não revela se o e-mail tem conta: sempre termina sem erro, e o envio não é
  * aguardado, para que nem a demora nem uma falha do SMTP denunciem a conta.
+ * Pedidos acima do limite, por e-mail ou por origem, também terminam sem erro e sem envio.
  */
-// shortcut: sem limite de pedidos por e-mail ou por origem; adicionar antes de expor o sistema à internet.
-export async function pedirRedefinicaoDeSenha(ctx: Contexto, dados: { email: string }) {
+export async function pedirRedefinicaoDeSenha(
+  ctx: Contexto,
+  dados: { email: string; origem?: string },
+) {
   const identificador = normalizarEmail(dados.email);
   const [usuario] = await ctx.db
     .select()
@@ -102,6 +113,20 @@ export async function pedirRedefinicaoDeSenha(ctx: Contexto, dados: { email: str
         ? eq(usuarios.email, identificador)
         : eq(usuarios.username, identificador),
     );
+
+  // e-mail e username da mesma pessoa contam juntos
+  const chaveDaPessoa = usuario
+    ? `redefinicao:usuario:${usuario.id}`
+    : `redefinicao:identificador:${identificador}`;
+  const chaveDaOrigem = dados.origem ? `redefinicao:origem:${dados.origem}` : null;
+  const limite = limites(ctx);
+  if (
+    (await excedeu(ctx, chaveDaPessoa, limite.redefinicaoPorUsuario)) ||
+    (chaveDaOrigem && (await excedeu(ctx, chaveDaOrigem, limite.redefinicaoPorOrigem)))
+  ) {
+    return;
+  }
+  await registrarTentativa(ctx, chaveDaPessoa, ...(chaveDaOrigem ? [chaveDaOrigem] : []));
   if (!usuario?.ativo || !usuario.senhaHash) return;
 
   const link = await gerarLinkDeSenha(ctx, usuario.id, VALIDADE_DA_REDEFINICAO_MS);
@@ -114,16 +139,20 @@ export async function pedirRedefinicaoDeSenha(ctx: Contexto, dados: { email: str
     .catch((erro) => console.error("Falha ao enviar redefinição de senha", erro));
 }
 
+export function validarNovaSenha(senha: string) {
+  if (senha.length < TAMANHO_MINIMO_DA_SENHA) {
+    throw new ErroDeNegocio(
+      `A senha precisa ter pelo menos ${TAMANHO_MINIMO_DA_SENHA} caracteres.`,
+    );
+  }
+}
+
 /** Conclui tanto o convite quanto a redefinição: o link recebido por e-mail é o mesmo. */
 export async function definirSenhaComToken(
   ctx: Contexto,
   dados: { token: string; senha: string },
 ) {
-  if (dados.senha.length < TAMANHO_MINIMO_DA_SENHA) {
-    throw new ErroDeNegocio(
-      `A senha precisa ter pelo menos ${TAMANHO_MINIMO_DA_SENHA} caracteres.`,
-    );
-  }
+  validarNovaSenha(dados.senha);
   const senhaHash = await gerarHashDaSenha(dados.senha);
 
   await ctx.db.transaction(async (tx) => {
@@ -186,4 +215,76 @@ export async function desativarUsuario(ctx: Contexto, ator: Usuario, usuarioId: 
     await tx.delete(sessoes).where(eq(sessoes.usuarioId, usuarioId));
     await tx.delete(tokensDeSenha).where(eq(tokensDeSenha.usuarioId, usuarioId));
   });
+}
+
+/** Outro Administrador que consegue entrar: ativo e com senha definida (convite pendente não conta). */
+async function haOutroAdministradorAtivo(ctx: Contexto, usuarioId: string) {
+  const [outro] = await ctx.db
+    .select({ id: usuarios.id })
+    .from(usuarios)
+    .where(
+      and(
+        eq(usuarios.papel, "administrador"),
+        eq(usuarios.ativo, true),
+        isNotNull(usuarios.senhaHash),
+        ne(usuarios.id, usuarioId),
+      ),
+    )
+    .limit(1);
+  return Boolean(outro);
+}
+
+async function usuarioDoSistema(ctx: Contexto, usuarioId: string) {
+  if (!ehId(usuarioId)) throw new NaoEncontrado("Usuário");
+  const [usuario] = await ctx.db.select().from(usuarios).where(eq(usuarios.id, usuarioId));
+  // Solicitante externo não é usuário do sistema: para a gestão de usuários, ele não existe
+  if (!usuario || usuario.papel === "externo") throw new NaoEncontrado("Usuário");
+  return usuario;
+}
+
+/**
+ * Corrige nome, e-mail, username e papel. Os vínculos com Projetos ficam, qualquer que seja o
+ * novo papel. Trocar o e-mail encerra as sessões e invalida links de senha enviados ao endereço antigo.
+ */
+export async function editarUsuario(
+  ctx: Contexto,
+  ator: Usuario,
+  usuarioId: string,
+  dados: Cadastro,
+) {
+  exigirAdministrador(ator);
+  const atual = await usuarioDoSistema(ctx, usuarioId);
+  const { email, nome, username, papel } = validarCadastro(dados);
+
+  if (
+    atual.papel === "administrador" &&
+    papel !== "administrador" &&
+    atual.ativo &&
+    !(await haOutroAdministradorAtivo(ctx, usuarioId))
+  ) {
+    throw new ErroDeNegocio("O Intervo precisa de ao menos um Administrador ativo.");
+  }
+  const conflitos = await ctx.db
+    .select({ email: usuarios.email })
+    .from(usuarios)
+    .where(and(ne(usuarios.id, usuarioId), or(eq(usuarios.email, email), eq(usuarios.username, username))));
+  if (conflitos.some((c) => c.email === email)) {
+    throw new ErroDeNegocio("Já existe um usuário com este e-mail.");
+  }
+  if (conflitos.length) throw new ErroDeNegocio("Já existe um usuário com este username.");
+
+  await ctx.db.transaction(async (tx) => {
+    await tx.update(usuarios).set({ email, nome, username, papel }).where(eq(usuarios.id, usuarioId));
+    if (email !== atual.email) {
+      await tx.delete(sessoes).where(eq(sessoes.usuarioId, usuarioId));
+      await tx.delete(tokensDeSenha).where(eq(tokensDeSenha.usuarioId, usuarioId));
+    }
+  });
+}
+
+/** Devolve o acesso a quem foi desativado, com o histórico e a senha que tinha. Sem senha, volta a convidado. */
+export async function reativarUsuario(ctx: Contexto, ator: Usuario, usuarioId: string) {
+  exigirAdministrador(ator);
+  await usuarioDoSistema(ctx, usuarioId);
+  await ctx.db.update(usuarios).set({ ativo: true }).where(eq(usuarios.id, usuarioId));
 }

@@ -3,6 +3,12 @@
  * sempre decorativos: o nome vem em texto ao lado.
  */
 const desenhos = {
+  busca: (
+    <>
+      <circle cx="8.75" cy="8.75" r="5.25" />
+      <path d="m12.6 12.6 4.4 4.4" />
+    </>
+  ),
   projetos: <path d="M2.5 6.5a2 2 0 0 1 2-2h3l2 2h6a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2z" />,
   triagem: (
     <>
@@ -28,6 +34,7 @@ const desenhos = {
       <path d="M6.5 7.5h7M6.5 10.5h4.5" />
     </>
   ),
+  metricas: <path d="M3 3.5v13h14M6 12.5l3.5-4 3 2.5 4.5-5.5" />,
   progresso: <path d="M3 16.5h14M5.5 13.5v-3M10 13.5v-8M14.5 13.5v-5.5" />,
   backlog: <path d="M3.5 5.5h13M3.5 10h13M3.5 14.5h8" />,
   sprints: (

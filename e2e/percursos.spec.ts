@@ -46,6 +46,7 @@ test("percurso do negócio: abrir um Chamado e acompanhá-lo até Concluído", a
   await nina.reload();
   // o trabalho do Time terminou: quem encerra o Chamado é a Solicitante, ao aceitar a entrega
   await esperarStatus(nina, "Em homologação");
+  await nina.getByRole("radio", { name: "5" }).check();
   await nina.getByRole("button", { name: "Aceitar entrega" }).click();
   await esperarStatus(nina, "Concluído");
   const linhaDoTempo = nina.getByRole("region", { name: "Linha do tempo" });
@@ -53,6 +54,7 @@ test("percurso do negócio: abrir um Chamado e acompanhá-lo até Concluído", a
   await expect(linhaDoTempo).toContainText("De Aberto para Em análise");
   await expect(linhaDoTempo).toContainText("De Planejado para Em homologação");
   await expect(linhaDoTempo).toContainText("De Em homologação para Concluído");
+  await expect(linhaDoTempo).toContainText("Avaliação: 5 de 5.");
 
   // o que o negócio não vê: a conversa interna do Time e o Quadro
   await expect(nina.getByText("Suspeita de dívida técnica")).toHaveCount(0);
@@ -106,4 +108,10 @@ test("percurso do Time: Triagem, Itens, Sprint, Quadro e encerramento", async ({
   await davi.goto(chamado);
   await esperarStatus(davi, "Em homologação");
   await expect(davi.getByRole("button", { name: "Aceitar entrega" })).toHaveCount(0);
+
+  // o negócio lê as Notas da Sprint no Progresso
+  await nina.goto(chamado);
+  await irParaAba(nina, "Progresso");
+  const notas = nina.getByText("Notas da Sprint").locator("..");
+  await expect(notas).toContainText("Relatório de arrecadação");
 });

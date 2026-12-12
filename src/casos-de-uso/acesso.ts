@@ -10,6 +10,7 @@ import {
   senhaConfere,
   usernameDoEmail,
 } from "./segredos";
+import { excedeu, limites, registrarTentativa, zerarTentativas } from "./tentativas";
 
 const DURACAO_DA_SESSAO_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -47,10 +48,14 @@ export async function garantirAdministradorInicial(
     .onConflictDoNothing({ target: usuarios.email });
 }
 
-// shortcut: sem limite de tentativas de login; adicionar antes de expor o sistema à internet.
+/**
+ * Depois de várias senhas erradas para a mesma pessoa ou da mesma origem, recusa novas
+ * tentativas por um tempo com o mesmo erro de credenciais, sem revelar o bloqueio nem a conta.
+ * `origem` é o endereço de quem tenta; sem ela, só vale o limite por pessoa.
+ */
 export async function entrar(
   ctx: Contexto,
-  dados: { email: string; senha: string },
+  dados: { email: string; senha: string; origem?: string },
 ): Promise<{ token: string; expiraEm: Date }> {
   const identificador = normalizarEmail(dados.email);
   const [usuario] = await ctx.db
@@ -62,8 +67,23 @@ export async function entrar(
         : eq(usuarios.username, identificador),
     );
 
+  // e-mail e username da mesma pessoa contam juntos
+  const chaveDaPessoa = usuario ? `login:usuario:${usuario.id}` : `login:identificador:${identificador}`;
+  const chaveDaOrigem = dados.origem ? `login:origem:${dados.origem}` : null;
+  const limite = limites(ctx);
+  if (
+    (await excedeu(ctx, chaveDaPessoa, limite.loginPorUsuario)) ||
+    (chaveDaOrigem && (await excedeu(ctx, chaveDaOrigem, limite.loginPorOrigem)))
+  ) {
+    throw new CredenciaisInvalidas();
+  }
+
   const confere = await senhaConfere(dados.senha, usuario?.senhaHash);
-  if (!usuario?.ativo || !confere) throw new CredenciaisInvalidas();
+  if (!usuario?.ativo || !confere) {
+    await registrarTentativa(ctx, chaveDaPessoa, ...(chaveDaOrigem ? [chaveDaOrigem] : []));
+    throw new CredenciaisInvalidas();
+  }
+  await zerarTentativas(ctx, chaveDaPessoa);
 
   // aproveita o login para limpar as sessões vencidas deste usuário
   await ctx.db

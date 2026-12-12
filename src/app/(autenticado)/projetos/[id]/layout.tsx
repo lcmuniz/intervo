@@ -31,6 +31,7 @@ export default async function LayoutDoProjeto({
                   { titulo: "Backlog", icone: "backlog" as const, href: `${base}/backlog`, tambem: [`${base}/itens`] },
                   { titulo: "Sprints", icone: "sprints" as const, href: `${base}/sprints` },
                   { titulo: "Quadro", icone: "quadro" as const, href: `${base}/quadro` },
+                  { titulo: "Métricas", icone: "metricas" as const, href: `${base}/metricas` },
                   { titulo: "Configurações", icone: "configuracoes" as const, href: `${base}/configuracoes` },
                 ]
               : []),

@@ -90,6 +90,27 @@ export default async function PaginaDeProgresso({ params }: { params: Promise<{ 
                 <p className="text-sm text-apoio tabular-nums">
                   {dia(sprint.inicio)} a {dia(sprint.fim)}
                 </p>
+                {sprint.entregues && (
+                  <div className="mt-3 rounded-lg bg-andamento-fundo p-3">
+                    <h4 className="text-sm font-semibold">Notas da Sprint</h4>
+                    {sprint.entregues.length === 0 ? (
+                      <p className="mt-1 text-sm">Nenhum Chamado ficou pronto nesta Sprint.</p>
+                    ) : (
+                      <>
+                        <p className="mt-1 text-sm">Ficaram prontos para conferência ou foram concluídos:</p>
+                        <ul className="mt-1 list-disc pl-5 text-sm">
+                          {sprint.entregues.map((chamado) => (
+                            <li key={chamado.id}>
+                              <Link href={`${base}/chamados/${chamado.id}`} className={link}>
+                                <span className="font-mono tabular-nums">#{chamado.numero}</span> {chamado.titulo}
+                              </Link>
+                            </li>
+                          ))}
+                        </ul>
+                      </>
+                    )}
+                  </div>
+                )}
                 <ChamadosDaSprint
                   base={base}
                   chamados={sprint.chamados}

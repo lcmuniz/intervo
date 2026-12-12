@@ -5,6 +5,7 @@ import { exigirAcessoAoChamado } from "./chamados";
 import { type Contexto, ehId, ErroDeNegocio, NaoEncontrado } from "./contexto";
 import { registrarMudancaDeStatus } from "./linha-do-tempo";
 import { notificarMudancaDeStatus } from "./notificacoes";
+import { carregarUltimaMudancaDeStatus, diasParado } from "./parados";
 
 export const TAMANHO_MAXIMO_DO_MOTIVO = 2000;
 
@@ -20,7 +21,7 @@ export async function listarChamadosAguardandoTriagem(ctx: Contexto, ator: Usuar
             .from(vinculos)
             .where(and(eq(vinculos.usuarioId, ator.id), eq(vinculos.projetoId, chamados.projetoId))),
         );
-  return ctx.db
+  const linhas = await ctx.db
     .select({
       id: chamados.id,
       numero: chamados.numero,
@@ -31,12 +32,26 @@ export async function listarChamadosAguardandoTriagem(ctx: Contexto, ator: Usuar
       urgencia: chamados.urgencia,
       solicitante: usuarios.nome,
       abertoEm: chamados.abertoEm,
+      diasAteParado: projetos.diasAteParadoNaEntrada,
     })
     .from(chamados)
     .innerJoin(projetos, eq(projetos.id, chamados.projetoId))
     .innerJoin(usuarios, eq(usuarios.id, chamados.solicitanteId))
     .where(and(eq(chamados.situacao, "aberto"), isNull(projetos.arquivadoEm), doAtor))
     .orderBy(asc(chamados.abertoEm));
+  const mudancas = await carregarUltimaMudancaDeStatus(
+    ctx.db,
+    linhas.map((linha) => linha.id),
+  );
+  return linhas.map(({ diasAteParado, ...chamado }) => ({
+    ...chamado,
+    paradoHaDias: diasParado(
+      "aberto",
+      mudancas.get(chamado.id),
+      { entrada: diasAteParado, homologacao: diasAteParado },
+      ctx.agora(),
+    ),
+  }));
 }
 
 /**

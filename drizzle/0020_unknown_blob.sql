@@ -1,0 +1,1 @@
+ALTER TYPE "public"."situacao_da_sprint" ADD VALUE 'cancelada';

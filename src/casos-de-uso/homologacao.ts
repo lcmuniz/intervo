@@ -20,9 +20,35 @@ async function chamadoParaHomologar(ctx: Contexto, ator: Usuario, chamadoId: str
   return chamado;
 }
 
-/** O aceite encerra o Chamado: ele passa a Concluído e registra quem homologou. */
-export async function aceitarHomologacao(ctx: Contexto, ator: Usuario, chamadoId: string) {
+export const TAMANHO_MAXIMO_DO_COMENTARIO_DA_AVALIACAO = 2000;
+
+export type Avaliacao = { nota?: number | null; comentario?: string };
+
+/** Nota inteira de 1 a 5 e comentário, ambos opcionais. Devolve o texto para a Linha do tempo. */
+function validarAvaliacao(avaliacao: Avaliacao) {
+  const nota = avaliacao.nota ?? null;
+  if (nota !== null && (!Number.isInteger(nota) || nota < 1 || nota > 5)) {
+    throw new ErroDeNegocio("A nota da avaliação vai de 1 a 5.");
+  }
+  const comentario = avaliacao.comentario?.trim() || null;
+  if (comentario && comentario.length > TAMANHO_MAXIMO_DO_COMENTARIO_DA_AVALIACAO) {
+    throw new ErroDeNegocio(
+      `O comentário da avaliação pode ter no máximo ${TAMANHO_MAXIMO_DO_COMENTARIO_DA_AVALIACAO} caracteres.`,
+    );
+  }
+  const partes = [nota !== null && `Avaliação: ${nota} de 5.`, comentario].filter(Boolean);
+  return { nota, comentario, detalhe: partes.length ? partes.join(" ") : undefined };
+}
+
+/** O aceite encerra o Chamado: ele passa a Concluído e registra quem homologou e a avaliação, se houver. */
+export async function aceitarHomologacao(
+  ctx: Contexto,
+  ator: Usuario,
+  chamadoId: string,
+  avaliacao: Avaliacao = {},
+) {
   await chamadoParaHomologar(ctx, ator, chamadoId);
+  const { nota, comentario, detalhe } = validarAvaliacao(avaliacao);
   await comRecalculo(ctx, ator, [chamadoId], async (tx) => {
     // conferido com o Chamado travado: o status pode ter mudado desde a leitura da página
     if ((await carregarStatus(tx, [chamadoId])).get(chamadoId)?.status !== "em_homologacao") {
@@ -30,9 +56,14 @@ export async function aceitarHomologacao(ctx: Contexto, ator: Usuario, chamadoId
     }
     await tx
       .update(chamados)
-      .set({ homologadoEm: ctx.agora(), homologadoPorId: ator.id })
+      .set({
+        homologadoEm: ctx.agora(),
+        homologadoPorId: ator.id,
+        notaDaAvaliacao: nota,
+        comentarioDaAvaliacao: comentario,
+      })
       .where(eq(chamados.id, chamadoId));
-  });
+  }, detalhe);
 }
 
 /**

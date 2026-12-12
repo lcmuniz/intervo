@@ -6,6 +6,7 @@ import { entrar, usuarioDaSessao } from "./acesso";
 import { cancelarChamado } from "./cancelamento";
 import {
   abrirChamadoExterno,
+  PREENCHIMENTO_MINIMO_MS,
   EM_REPLANEJAMENTO,
   obterAcompanhamento,
   obterAnexoDoAcompanhamento,
@@ -21,21 +22,23 @@ import { criarSprint, encerrarSprint, iniciarSprint, moverItemParaSprint } from 
 import { aceitarChamado, listarChamadosAguardandoTriagem, recusarChamado } from "./triagem";
 import { convidarUsuario, definirSenhaComToken, listarUsuarios } from "./usuarios";
 
-const { ctx, enviados } = contextoDeTeste();
+const { ctx, enviados, avancarHoras, chavesGravadas } = contextoDeTeste();
 const { administrador, gerente, usuarioDeNegocio } = atores(ctx, enviados);
 const { projetoCom } = cenario(ctx, administrador);
 
-const pedido = (projetoId: string, extra: Partial<Parameters<typeof abrirChamadoExterno>[1]> = {}) =>
-  abrirChamadoExterno(ctx, {
-    projetoId,
-    nome: "Paula Pública",
-    email: "Paula@Cliente.com ",
-    titulo: "Boleto não abre",
-    descricao: "Clico em Gerar boleto e nada acontece.",
-    tipo: "problema",
-    urgencia: "media",
-    ...extra,
-  });
+const dadosDoPedido = (projetoId: string) => ({
+  projetoId,
+  nome: "Paula Pública",
+  email: "Paula@Cliente.com ",
+  titulo: "Boleto não abre",
+  descricao: "Clico em Gerar boleto e nada acontece.",
+  tipo: "problema" as const,
+  urgencia: "media" as const,
+});
+
+// sem `prova`, o envio nunca é descartado como robô: o resultado existe
+const pedido = async (projetoId: string, extra: Partial<Parameters<typeof abrirChamadoExterno>[1]> = {}) =>
+  (await abrirChamadoExterno(ctx, { ...dadosDoPedido(projetoId), ...extra }))!;
 
 const codigoDoLink = (texto: string) => texto.match(/\/acompanhar\/([\w-]+)/)![1];
 
@@ -278,4 +281,71 @@ test("o Solicitante vê a Previsão só como quinzena, com a Homologação, e em
   // a Sprint acaba sem o Item pronto: ele volta ao Backlog e o Chamado segue Em desenvolvimento
   await encerrarSprint(ctx, admin, sprint.id);
   expect(await obterAcompanhamento(ctx, codigo)).toMatchObject({ previsao: EM_REPLANEJAMENTO });
+});
+
+const segundosAtras = (segundos: number) => new Date(ctx.agora().getTime() - segundos * 1000);
+const pessoa = { isca: "", formularioEntregueEm: segundosAtras(30) };
+
+test("envio com cara de robô não grava nada, não envia e-mail e não acusa erro", async () => {
+  const nina = await usuarioDeNegocio("Nina");
+  const projeto = await projetoCom("Portal", nina);
+  enviados.length = 0;
+  const robos = [
+    { ...pessoa, isca: "http://spam.exemplo" },
+    { ...pessoa, formularioEntregueEm: segundosAtras(PREENCHIMENTO_MINIMO_MS / 1000 - 1) },
+    { ...pessoa, formularioEntregueEm: null },
+    { ...pessoa, formularioEntregueEm: segundosAtras(25 * 60 * 60) },
+  ];
+
+  for (const prova of robos) {
+    expect(await abrirChamadoExterno(ctx, { ...dadosDoPedido(projeto.id), prova, anexos: [png()] })).toBeNull();
+  }
+
+  expect(await listarChamados(ctx, nina, projeto.id)).toHaveLength(0);
+  expect(enviados).toHaveLength(0);
+  expect(chavesGravadas()).toHaveLength(0);
+});
+
+test("pessoa que leva o tempo normal e deixa a isca vazia abre o Chamado", async () => {
+  const nina = await usuarioDeNegocio("Nina");
+  const projeto = await projetoCom("Portal", nina);
+
+  expect(await abrirChamadoExterno(ctx, { ...dadosDoPedido(projeto.id), prova: pessoa })).toMatchObject({
+    numero: 1,
+  });
+});
+
+test("a partir do 4º Chamado na mesma hora pelo mesmo e-mail, o envio é recusado com aviso", async () => {
+  const nina = await usuarioDeNegocio("Nina");
+  const projeto = await projetoCom("Portal", nina);
+  for (let i = 0; i < 3; i++) await pedido(projeto.id);
+
+  await expect(pedido(projeto.id)).rejects.toThrow("Recebemos muitos Chamados seus em pouco tempo");
+  await expect(pedido(projeto.id, { email: "outra@cliente.com" })).resolves.toBeDefined();
+
+  avancarHoras(1.1);
+  await expect(pedido(projeto.id)).resolves.toBeDefined();
+});
+
+test("a partir do 6º Chamado na mesma hora pela mesma origem, o envio é recusado, e só dessa origem", async () => {
+  const nina = await usuarioDeNegocio("Nina");
+  const projeto = await projetoCom("Portal", nina);
+  for (let i = 0; i < 5; i++) {
+    await pedido(projeto.id, { email: `p${i}@cliente.com`, origem: "203.0.113.9" });
+  }
+
+  await expect(
+    pedido(projeto.id, { email: "nova@cliente.com", origem: "203.0.113.9" }),
+  ).rejects.toThrow("Recebemos muitos Chamados seus em pouco tempo");
+  await expect(
+    pedido(projeto.id, { email: "nova@cliente.com", origem: "198.51.100.7" }),
+  ).resolves.toBeDefined();
+});
+
+test("envio recusado por dados inválidos não conta para o limite", async () => {
+  const nina = await usuarioDeNegocio("Nina");
+  const projeto = await projetoCom("Portal", nina);
+  for (let i = 0; i < 3; i++) await expect(pedido(projeto.id, { nome: "" })).rejects.toThrow();
+
+  await expect(pedido(projeto.id)).resolves.toBeDefined();
 });

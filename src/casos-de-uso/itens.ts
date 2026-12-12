@@ -261,14 +261,15 @@ export async function inserirItem(
   valores: Awaited<ReturnType<typeof validarItem>>,
 ) {
   await travarBacklog(tx, projetoId);
-  const [{ ultima }] = await tx
-    .select({ ultima: max(itens.ordem) })
+  // a trava do Backlog também serializa a numeração
+  const [{ ultima, ultimo }] = await tx
+    .select({ ultima: max(itens.ordem), ultimo: max(itens.numero) })
     .from(itens)
     .where(eq(itens.projetoId, projetoId));
   const [item] = await tx
     .insert(itens)
-    .values({ ...valores, projetoId, ordem: (ultima ?? 0) + 1, criadoEm: ctx.agora() })
-    .returning({ id: itens.id });
+    .values({ ...valores, projetoId, numero: (ultimo ?? 0) + 1, ordem: (ultima ?? 0) + 1, criadoEm: ctx.agora() })
+    .returning({ id: itens.id, numero: itens.numero });
   if (valores.chamadoId) {
     await registrarVinculoComItem(tx, ctx, ator, {
       chamadoId: valores.chamadoId,
@@ -374,6 +375,7 @@ export async function obterItem(ctx: Contexto, ator: Usuario, itemId: string) {
   return {
     id: item.id,
     projetoId: item.projetoId,
+    numero: item.numero,
     titulo: item.titulo,
     descricao: item.descricao,
     tipo: item.tipo,
@@ -397,6 +399,7 @@ export async function listarBacklog(ctx: Contexto, ator: Usuario, projetoId: str
   const linhas = await ctx.db
     .select({
       id: itens.id,
+      numero: itens.numero,
       titulo: itens.titulo,
       tipo: itens.tipo,
       status: itens.status,

@@ -5,8 +5,11 @@ import { contextoDeTeste } from "../../testes/contexto";
 import { listarChamados, obterChamado } from "./chamados";
 import { AcessoNegado } from "./contexto";
 import { cancelarItem, criarItem, editarItem, listarBacklog, moverItemNoBacklog, obterItem } from "./itens";
+import { obterProgressoDasSprints } from "./progresso";
 import { arquivarProjeto } from "./projetos";
+import { mudarStatusDoItem } from "./quadro";
 import {
+  cancelarSprint,
   configurarSprints,
   criarSprint,
   editarDatasDaSprint,
@@ -15,6 +18,7 @@ import {
   listarSprints,
   moverItemParaSprint,
   obterConfiguracaoDeSprints,
+  renomearSprint,
   sugerirProximaSprint,
 } from "./sprints";
 
@@ -459,5 +463,148 @@ test("ao alterar o fim da Sprint atual para quinta, a próxima pula a sexta e co
   await encerrarSprint(ctx, davi, s1.id);
   await expect(
     editarDatasDaSprint(ctx, davi, s1.id, { inicio: "2026-11-30", fim: "2026-12-12" }),
-  ).rejects.toThrow("Uma Sprint encerrada não pode ter as datas alteradas.");
+  ).rejects.toThrow("Uma Sprint encerrada ou cancelada não pode ter as datas alteradas.");
+});
+
+test("renomear muda o nome da Sprint e mantém o número", async () => {
+  const davi = await desenvolvedor("Davi");
+  const projeto = await projetoCom("Portal", davi);
+  const sprint = await criarSprint(ctx, davi, { projetoId: projeto.id, ...primeira });
+
+  await renomearSprint(ctx, davi, sprint.id, { nome: "  Lançamento   do portal " });
+
+  expect(await listarSprints(ctx, davi, projeto.id)).toMatchObject([
+    { numero: 1, nome: "Lançamento do portal" },
+  ]);
+  await expect(renomearSprint(ctx, davi, sprint.id, { nome: "   " })).rejects.toThrow(
+    "Informe o nome da Sprint.",
+  );
+  await iniciarSprint(ctx, davi, sprint.id);
+  await encerrarSprint(ctx, davi, sprint.id);
+  await expect(renomearSprint(ctx, davi, sprint.id, { nome: "Outro" })).rejects.toThrow(
+    "Uma Sprint encerrada ou cancelada não pode ser renomeada.",
+  );
+});
+
+test("só o Time do Projeto renomeia ou cancela uma Sprint", async () => {
+  const davi = await desenvolvedor("Davi");
+  const nina = await usuarioDeNegocio("Nina");
+  const projeto = await projetoCom("Portal", davi, nina);
+  const sprint = await criarSprint(ctx, davi, { projetoId: projeto.id, ...primeira });
+
+  await expect(renomearSprint(ctx, nina, sprint.id, { nome: "X" })).rejects.toThrow(AcessoNegado);
+  await expect(cancelarSprint(ctx, nina, sprint.id)).rejects.toThrow(AcessoNegado);
+});
+
+test("cancelar uma Sprint planejada devolve os Itens ao Backlog e o Chamado a Em análise", async () => {
+  const admin = await administrador();
+  const nina = await usuarioDeNegocio("Nina");
+  const projeto = await projetoCom("Portal", nina);
+  const chamadoId = await chamadoAceito(nina, projeto.id);
+  const a = await item(projeto.id, "A", chamadoId);
+  const cancelado = await item(projeto.id, "Cancelado");
+  const sprint = await criarSprint(ctx, admin, { projetoId: projeto.id, ...primeira });
+  await moverItemParaSprint(ctx, admin, a, sprint.id);
+  await moverItemParaSprint(ctx, admin, cancelado, sprint.id);
+  await cancelarItem(ctx, admin, cancelado);
+
+  await cancelarSprint(ctx, admin, sprint.id);
+
+  expect(titulos(await listarBacklog(ctx, admin, projeto.id))).toEqual(["A"]);
+  expect(await listarSprints(ctx, admin, projeto.id)).toMatchObject([
+    { situacao: "cancelada", itens: [] },
+  ]);
+  expect(await obterChamado(ctx, nina, chamadoId)).toMatchObject({ status: "em_analise", previsao: null });
+  expect(await mudancas(nina, chamadoId)).toEqual([
+    "aberto>em_analise",
+    "em_analise>planejado",
+    "planejado>em_analise",
+  ]);
+});
+
+test("uma Sprint cancelada não recebe Itens, não muda e não volta", async () => {
+  const davi = await desenvolvedor("Davi");
+  const projeto = await projetoCom("Portal", davi);
+  const a = await item(projeto.id, "A");
+  const sprint = await criarSprint(ctx, davi, { projetoId: projeto.id, ...primeira });
+  await cancelarSprint(ctx, davi, sprint.id);
+
+  await expect(moverItemParaSprint(ctx, davi, a, sprint.id)).rejects.toThrow(
+    "Uma Sprint cancelada não recebe Itens.",
+  );
+  await expect(editarDatasDaSprint(ctx, davi, sprint.id, segunda)).rejects.toThrow(
+    "Uma Sprint encerrada ou cancelada não pode ter as datas alteradas.",
+  );
+  await expect(cancelarSprint(ctx, davi, sprint.id)).rejects.toThrow(
+    "Só uma Sprint planejada pode ser cancelada.",
+  );
+  await expect(iniciarSprint(ctx, davi, sprint.id)).rejects.toThrow();
+});
+
+test("só uma Sprint planejada pode ser cancelada", async () => {
+  const davi = await desenvolvedor("Davi");
+  const projeto = await projetoCom("Portal", davi);
+  const sprint = await criarSprint(ctx, davi, { projetoId: projeto.id, ...primeira });
+  await iniciarSprint(ctx, davi, sprint.id);
+
+  await expect(cancelarSprint(ctx, davi, sprint.id)).rejects.toThrow(
+    "Só uma Sprint planejada pode ser cancelada.",
+  );
+});
+
+test("a Sprint cancelada conta no número, mas não nas datas sugeridas", async () => {
+  const davi = await desenvolvedor("Davi");
+  const projeto = await projetoCom("Portal", davi);
+  await criarSprint(ctx, davi, { projetoId: projeto.id, ...primeira });
+  const semASegunda = await sugerirProximaSprint(ctx, davi, projeto.id);
+  const s2 = await criarSprint(ctx, davi, { projetoId: projeto.id, ...segunda });
+  await cancelarSprint(ctx, davi, s2.id);
+
+  const sugestao = await sugerirProximaSprint(ctx, davi, projeto.id);
+  const s3 = await criarSprint(ctx, davi, { projetoId: projeto.id });
+
+  const datas = { inicio: semASegunda.inicio, fim: semASegunda.fim };
+  expect(sugestao).toMatchObject({ numero: 3, nome: "Sprint #3", ...datas });
+  expect(s3).toMatchObject({ numero: 3, ...datas });
+});
+
+test("encerrar grava as Notas da Sprint e as envia por e-mail ao negócio do Projeto", async () => {
+  const admin = await administrador();
+  const nina = await usuarioDeNegocio("Nina");
+  const davi = await desenvolvedor("Davi");
+  const projeto = await projetoCom("Portal", nina, davi);
+  const pronto = await chamadoAceito(nina, projeto.id, "Guia sem carimbo");
+  const pela_metade = await chamadoAceito(nina, projeto.id, "Relatório lento");
+  const a = await item(projeto.id, "A", pronto);
+  const b = await item(projeto.id, "B", pela_metade);
+  const c = await item(projeto.id, "C", pela_metade);
+  const semChamado = await item(projeto.id, "Sem Chamado");
+  const sprint = await criarSprint(ctx, admin, { projetoId: projeto.id, ...primeira });
+  for (const id of [a, b, c, semChamado]) await moverItemParaSprint(ctx, admin, id, sprint.id);
+  await iniciarSprint(ctx, admin, sprint.id);
+  for (const id of [a, b, semChamado]) await mudarStatusDoItem(ctx, davi, id, "concluido");
+  enviados.length = 0;
+
+  await encerrarSprint(ctx, admin, sprint.id);
+
+  const [encerrada] = (await obterProgressoDasSprints(ctx, nina, projeto.id)).encerradas;
+  expect(encerrada.entregues).toEqual([{ id: pronto, numero: 1, titulo: "Guia sem carimbo" }]);
+  const notas = enviados.filter((mensagem) => mensagem.assunto.includes("o que ficou pronto"));
+  expect(notas.map((mensagem) => mensagem.para)).toEqual(["nina@exemplo.com"]);
+  expect(notas[0].texto).toContain("#1 Guia sem carimbo");
+  expect(notas[0].texto).not.toContain("Relatório lento");
+});
+
+test("Sprint sem Chamado entregue grava Notas vazias e não envia e-mail", async () => {
+  const admin = await administrador();
+  const nina = await usuarioDeNegocio("Nina");
+  const projeto = await projetoCom("Portal", nina);
+  const sprint = await criarSprint(ctx, admin, { projetoId: projeto.id, ...primeira });
+  await iniciarSprint(ctx, admin, sprint.id);
+  enviados.length = 0;
+
+  await encerrarSprint(ctx, admin, sprint.id);
+
+  expect((await obterProgressoDasSprints(ctx, nina, projeto.id)).encerradas[0].entregues).toEqual([]);
+  expect(enviados).toEqual([]);
 });

@@ -3,16 +3,22 @@ import { atores, SENHA, tokenDoEmail } from "../../testes/atores";
 import { contextoDeTeste } from "../../testes/contexto";
 import { CredenciaisInvalidas, entrar, usuarioDaSessao } from "./acesso";
 import { AcessoNegado } from "./contexto";
+import type { Papel } from "@/db/esquema";
 import {
   convidarUsuario,
   definirSenhaComToken,
   desativarUsuario,
+  editarUsuario,
   listarUsuarios,
   pedirRedefinicaoDeSenha,
+  reativarUsuario,
 } from "./usuarios";
+import { cenario } from "../../testes/cenario";
+import { listarProjetos } from "./projetos";
 
 const { ctx, enviados, avancarDias, avancarHoras, derrubarCorreio } = contextoDeTeste();
-const { administrador, desenvolvedor, usuarioDeNegocio } = atores(ctx, enviados);
+const { administrador, desenvolvedor, gerente, usuarioDeNegocio } = atores(ctx, enviados);
+const { projetoCom } = cenario(ctx, administrador);
 
 const convite = { email: "nina@exemplo.com", nome: "Nina", papel: "negocio" } as const;
 
@@ -264,4 +270,198 @@ test("desativar com um id malformado é recusado sem quebrar", async () => {
   await expect(desativarUsuario(ctx, await administrador(), "nao-e-um-id")).rejects.toThrow(
     "Usuário não encontrado.",
   );
+});
+
+test("a partir do 4º pedido de redefinição na mesma hora, nada é enviado", async () => {
+  const nina = await usuarioDeNegocio("Nina");
+  enviados.length = 0;
+
+  for (let i = 0; i < 4; i++) await pedirRedefinicaoDeSenha(ctx, { email: nina.email });
+  expect(enviados).toHaveLength(3);
+
+  avancarHoras(1.1);
+  await pedirRedefinicaoDeSenha(ctx, { email: nina.email });
+  expect(enviados).toHaveLength(4);
+});
+
+test("pedidos de redefinição pelo username contam junto com os pelo e-mail", async () => {
+  const nina = await usuarioDeNegocio("Nina");
+  enviados.length = 0;
+
+  await pedirRedefinicaoDeSenha(ctx, { email: nina.email });
+  await pedirRedefinicaoDeSenha(ctx, { email: nina.username });
+  await pedirRedefinicaoDeSenha(ctx, { email: nina.email });
+  await pedirRedefinicaoDeSenha(ctx, { email: nina.username });
+
+  expect(enviados).toHaveLength(3);
+});
+
+test("muitos pedidos de redefinição da mesma origem bloqueiam essa origem, e só ela", async () => {
+  const nina = await usuarioDeNegocio("Nina");
+  for (let i = 0; i < 10; i++) {
+    await pedirRedefinicaoDeSenha(ctx, { email: `x${i}@exemplo.com`, origem: "203.0.113.9" });
+  }
+  enviados.length = 0;
+
+  await pedirRedefinicaoDeSenha(ctx, { email: nina.email, origem: "203.0.113.9" });
+  expect(enviados).toHaveLength(0);
+
+  await pedirRedefinicaoDeSenha(ctx, { email: nina.email, origem: "198.51.100.7" });
+  expect(enviados).toHaveLength(1);
+});
+
+test("o username sugerido pelo e-mail perde acentos e caracteres fora do padrão", async () => {
+  await convidarUsuario(ctx, await administrador(), {
+    email: "Otávio+Silva@exemplo.com",
+    nome: "Otávio",
+    papel: "negocio",
+  });
+
+  const usuarios = await listarUsuarios(ctx, await administrador());
+  expect(usuarios.find((u) => u.nome === "Otávio")).toMatchObject({ username: "otaviosilva" });
+});
+
+const cadastroDe = (u: { email: string; username: string; nome: string; papel: Papel }) => ({
+  email: u.email,
+  username: u.username,
+  nome: u.nome,
+  papel: u.papel,
+});
+
+test("o Administrador corrige nome, username, e-mail e papel", async () => {
+  const admin = await administrador();
+  const nina = await usuarioDeNegocio("Nina");
+
+  await editarUsuario(ctx, admin, nina.id, {
+    nome: " Nina Souza ",
+    username: "nina.souza",
+    email: "Nina.Souza@Exemplo.com",
+    papel: "gerente",
+  });
+
+  expect((await listarUsuarios(ctx, admin)).find((u) => u.id === nina.id)).toMatchObject({
+    nome: "Nina Souza",
+    username: "nina.souza",
+    email: "nina.souza@exemplo.com",
+    papel: "gerente",
+    situacao: "ativo",
+  });
+  await expect(entrar(ctx, { email: "nina.souza", senha: SENHA })).resolves.toBeDefined();
+});
+
+test("trocar o e-mail encerra as sessões e invalida o convite enviado ao endereço antigo", async () => {
+  const admin = await administrador();
+  const nina = await usuarioDeNegocio("Nina");
+  const sessao = await entrar(ctx, { email: nina.email, senha: SENHA });
+  await convidarUsuario(ctx, admin, { email: "davi@exemplo.com", nome: "Davi", papel: "desenvolvedor" });
+  const conviteAntigo = tokenDoEmail(enviados.at(-1)!);
+  const davi = (await listarUsuarios(ctx, admin)).find((u) => u.nome === "Davi")!;
+
+  await editarUsuario(ctx, admin, nina.id, { ...cadastroDe(nina), email: "nina@outro.com" });
+  await editarUsuario(ctx, admin, davi.id, { ...cadastroDe(davi), email: "davi@outro.com" });
+
+  expect(await usuarioDaSessao(ctx, sessao.token)).toBeNull();
+  await expect(definirSenhaComToken(ctx, { token: conviteAntigo, senha: SENHA })).rejects.toThrow(
+    "Este link é inválido ou expirou.",
+  );
+});
+
+test("editar sem trocar o e-mail mantém as sessões", async () => {
+  const admin = await administrador();
+  const nina = await usuarioDeNegocio("Nina");
+  const sessao = await entrar(ctx, { email: nina.email, senha: SENHA });
+
+  await editarUsuario(ctx, admin, nina.id, { ...cadastroDe(nina), nome: "Nina Souza" });
+
+  expect(await usuarioDaSessao(ctx, sessao.token)).toMatchObject({ nome: "Nina Souza" });
+});
+
+test("e-mail ou username de outra pessoa são recusados na edição", async () => {
+  const admin = await administrador();
+  const nina = await usuarioDeNegocio("Nina");
+  const davi = await desenvolvedor("Davi");
+
+  await expect(
+    editarUsuario(ctx, admin, nina.id, { ...cadastroDe(nina), email: davi.email }),
+  ).rejects.toThrow("Já existe um usuário com este e-mail.");
+  await expect(
+    editarUsuario(ctx, admin, nina.id, { ...cadastroDe(nina), username: davi.username }),
+  ).rejects.toThrow("Já existe um usuário com este username.");
+});
+
+test("o último Administrador ativo não deixa de ser Administrador", async () => {
+  const admin = await administrador();
+
+  await expect(
+    editarUsuario(ctx, admin, admin.id, { ...cadastroDe(admin), papel: "gerente" }),
+  ).rejects.toThrow("O Intervo precisa de ao menos um Administrador ativo.");
+
+  await convidarUsuario(ctx, admin, { email: "bruno@exemplo.com", nome: "Bruno", papel: "administrador" });
+  await definirSenhaComToken(ctx, { token: tokenDoEmail(enviados.at(-1)!), senha: SENHA });
+  await editarUsuario(ctx, admin, admin.id, { ...cadastroDe(admin), papel: "gerente" });
+  expect((await listarUsuarios(ctx, await entrarComoBruno())).find((u) => u.id === admin.id)).toMatchObject({
+    papel: "gerente",
+  });
+});
+
+async function entrarComoBruno() {
+  const { token } = await entrar(ctx, { email: "bruno@exemplo.com", senha: SENHA });
+  return (await usuarioDaSessao(ctx, token))!;
+}
+
+test("um Administrador convidado que nunca entrou não conta como Administrador ativo", async () => {
+  const admin = await administrador();
+  await convidarUsuario(ctx, admin, { email: "bruno@exemplo.com", nome: "Bruno", papel: "administrador" });
+
+  await expect(
+    editarUsuario(ctx, admin, admin.id, { ...cadastroDe(admin), papel: "desenvolvedor" }),
+  ).rejects.toThrow("O Intervo precisa de ao menos um Administrador ativo.");
+});
+
+test("mudar o papel mantém os vínculos com os Projetos", async () => {
+  const admin = await administrador();
+  const davi = await desenvolvedor("Davi");
+  await projetoCom("Portal", davi);
+
+  await editarUsuario(ctx, admin, davi.id, { ...cadastroDe(davi), papel: "negocio" });
+  await editarUsuario(ctx, admin, davi.id, { ...cadastroDe(davi), papel: "gerente" });
+
+  const { token } = await entrar(ctx, { email: davi.email, senha: SENHA });
+  const daviGerente = (await usuarioDaSessao(ctx, token))!;
+  expect(daviGerente.papel).toBe("gerente");
+  expect((await listarProjetos(ctx, daviGerente)).map((p) => p.nome)).toEqual(["Portal"]);
+});
+
+test("só o Administrador edita e reativa; Solicitante externo e papel externo ficam de fora", async () => {
+  const admin = await administrador();
+  const gil = await gerente("Gil");
+  const nina = await usuarioDeNegocio("Nina");
+
+  await expect(editarUsuario(ctx, gil, nina.id, cadastroDe(nina))).rejects.toThrow(AcessoNegado);
+  await expect(reativarUsuario(ctx, gil, nina.id)).rejects.toThrow(AcessoNegado);
+  await expect(
+    editarUsuario(ctx, admin, nina.id, { ...cadastroDe(nina), papel: "externo" }),
+  ).rejects.toThrow("Escolha um papel.");
+});
+
+test("reativado entra de novo com a senha que tinha", async () => {
+  const admin = await administrador();
+  const nina = await usuarioDeNegocio("Nina");
+  await desativarUsuario(ctx, admin, nina.id);
+
+  await reativarUsuario(ctx, admin, nina.id);
+
+  await expect(entrar(ctx, { email: nina.email, senha: SENHA })).resolves.toBeDefined();
+  expect((await listarUsuarios(ctx, admin)).find((u) => u.id === nina.id)?.situacao).toBe("ativo");
+});
+
+test("convidado desativado volta como convite pendente ao ser reativado", async () => {
+  const admin = await administrador();
+  await convidarUsuario(ctx, admin, { email: "davi@exemplo.com", nome: "Davi", papel: "desenvolvedor" });
+  const davi = (await listarUsuarios(ctx, admin)).find((u) => u.nome === "Davi")!;
+  await desativarUsuario(ctx, admin, davi.id);
+
+  await reativarUsuario(ctx, admin, davi.id);
+
+  expect((await listarUsuarios(ctx, admin)).find((u) => u.id === davi.id)?.situacao).toBe("convidado");
 });

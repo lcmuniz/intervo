@@ -1,0 +1,2 @@
+ALTER TABLE "projetos" ADD COLUMN "dias_ate_parado_na_entrada" integer DEFAULT 3 NOT NULL;--> statement-breakpoint
+ALTER TABLE "projetos" ADD COLUMN "dias_ate_parado_na_homologacao" integer DEFAULT 5 NOT NULL;

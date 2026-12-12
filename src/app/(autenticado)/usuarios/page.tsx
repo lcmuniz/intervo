@@ -10,10 +10,10 @@ import { listaDeLinhas } from "@/componentes/linha-de-chamado";
 import { CabecalhoDePagina } from "@/componentes/pagina";
 import { nomeDoPapel } from "@/componentes/papeis";
 import { Selo } from "@/componentes/status";
-import { papel } from "@/db/esquema";
+import { type Papel, papel } from "@/db/esquema";
 import { contexto } from "@/servidor/contexto";
 import { exigirUsuario } from "@/servidor/sessao";
-import { acaoConvidar, acaoDesativar } from "../acoes";
+import { acaoConvidar, acaoDesativar, acaoEditarUsuario, acaoReativar } from "../acoes";
 
 export const metadata: Metadata = { title: "Usuários" };
 
@@ -35,32 +35,7 @@ export default async function PaginaDeUsuarios() {
       <CabecalhoDePagina titulo="Usuários">
         <Janela abrir="Convidar pessoa" titulo="Convidar pessoa" classeDoBotao={botaoDeAcao}>
           <Formulario acao={acaoConvidar} enviar="Enviar convite">
-            <Campo nome="nome" titulo="Nome" required autoComplete="off" />
-            <Campo
-              nome="username"
-              titulo="Username"
-              required
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="ex.: joao.silva"
-              dica="Também pode ser usado no lugar do e-mail para entrar."
-            />
-            <Campo nome="email" titulo="E-mail" type="email" required autoComplete="off" />
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="papel" className={rotulo}>
-                Papel
-              </label>
-              <select id="papel" name="papel" required defaultValue="" className={campo}>
-                <option value="" disabled>
-                  Escolha…
-                </option>
-                {papel.enumValues.filter((p) => p !== "externo").map((p) => (
-                  <option key={p} value={p}>
-                    {nomeDoPapel[p]}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <CamposDoUsuario />
           </Formulario>
         </Janela>
       </CabecalhoDePagina>
@@ -98,6 +73,28 @@ export default async function PaginaDeUsuarios() {
                   <input type="hidden" name="papel" value={u.papel} />
                 </Formulario>
               )}
+              <Janela abrir="Editar" titulo={`Editar ${u.nome}`} classeDoBotao={botaoSecundario}>
+                <Formulario acao={acaoEditarUsuario} enviar="Salvar" limparAoConcluir={false}>
+                  <input type="hidden" name="usuarioId" value={u.id} />
+                  <CamposDoUsuario sufixo={u.id} valores={u} />
+                  {u.id === ator.id && (
+                    <p className="text-sm text-apoio">
+                      Trocar o seu e-mail encerra a sua sessão; trocar o seu papel tira o seu acesso a esta página.
+                    </p>
+                  )}
+                </Formulario>
+              </Janela>
+              {u.situacao === "desativado" && (
+                <Formulario
+                  acao={acaoReativar}
+                  enviar="Reativar"
+                  descricaoDoBotao={`Reativar ${u.nome}`}
+                  classeDoBotao={botaoSecundario}
+                  className="flex flex-col items-start gap-2"
+                >
+                  <input type="hidden" name="usuarioId" value={u.id} />
+                </Formulario>
+              )}
               {u.situacao !== "desativado" && u.id !== ator.id && (
                 <Formulario
                   acao={acaoDesativar}
@@ -115,5 +112,47 @@ export default async function PaginaDeUsuarios() {
         ))}
       </ul>
     </div>
+  );
+}
+
+/** Campos do convite e da edição. Na edição, há um formulário por linha: `sufixo` mantém os ids únicos. */
+function CamposDoUsuario({
+  sufixo = "",
+  valores,
+}: {
+  sufixo?: string;
+  valores?: { nome: string; username: string; email: string; papel: Papel };
+}) {
+  const id = (nome: string) => (sufixo ? `${nome}-${sufixo}` : nome);
+  return (
+    <>
+      <Campo nome="nome" id={id("nome")} titulo="Nome" required defaultValue={valores?.nome} />
+      <Campo
+        nome="username"
+        id={id("username")}
+        titulo="Username"
+        required
+        spellCheck={false}
+        placeholder="ex.: joao.silva"
+        dica="Também pode ser usado no lugar do e-mail para entrar."
+        defaultValue={valores?.username}
+      />
+      <Campo nome="email" id={id("email")} titulo="E-mail" type="email" required defaultValue={valores?.email} />
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={id("papel")} className={rotulo}>
+          Papel
+        </label>
+        <select id={id("papel")} name="papel" required defaultValue={valores?.papel ?? ""} className={campo}>
+          <option value="" disabled>
+            Escolha…
+          </option>
+          {papel.enumValues.filter((p) => p !== "externo").map((p) => (
+            <option key={p} value={p}>
+              {nomeDoPapel[p]}
+            </option>
+          ))}
+        </select>
+      </div>
+    </>
   );
 }

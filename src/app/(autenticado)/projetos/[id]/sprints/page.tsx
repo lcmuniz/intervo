@@ -1,3 +1,4 @@
+import { codigoDoItem } from "@/casos-de-uso/integracao-git";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { listarSprints, sugerirProximaSprint } from "@/casos-de-uso/sprints";
@@ -25,10 +26,12 @@ import type { SituacaoDaSprint } from "@/db/esquema";
 import { contexto } from "@/servidor/contexto";
 import { carregarProjeto, ou404 } from "@/servidor/projeto";
 import {
+  acaoCancelarSprint,
   acaoEditarDatasDaSprint,
   acaoEncerrarSprint,
   acaoIniciarSprint,
   acaoMoverParaSprint,
+  acaoRenomearSprint,
 } from "./acoes";
 import { FormularioNovaSprint } from "./formulario-nova-sprint";
 
@@ -38,15 +41,18 @@ const situacoes: Record<SituacaoDaSprint, { nome: string; tom: "andamento" | "in
   ativa: { nome: "Ativa", tom: "andamento" },
   planejada: { nome: "Planejada", tom: "info" },
   encerrada: { nome: "Encerrada", tom: "neutro" },
+  cancelada: { nome: "Cancelada", tom: "neutro" },
 };
 
 export default async function PaginaDeSprints({ params }: { params: Promise<{ id: string }> }) {
   const { usuario, projeto } = await carregarProjeto((await params).id);
   const ctx = contexto();
-  const [sprints, sugestao] = await Promise.all([
+  const [todas, sugestao] = await Promise.all([
     ou404(listarSprints(ctx, usuario, projeto.id)),
     ou404(sugerirProximaSprint(ctx, usuario, projeto.id)),
   ]);
+  const sprints = todas.filter((sprint) => sprint.situacao !== "cancelada");
+  const canceladas = todas.filter((sprint) => sprint.situacao === "cancelada");
   const base = `/projetos/${projeto.id}`;
   const haAtiva = sprints.some((sprint) => sprint.situacao === "ativa");
 
@@ -54,16 +60,15 @@ export default async function PaginaDeSprints({ params }: { params: Promise<{ id
     <div className="mx-auto max-w-6xl">
       <CabecalhoDePagina titulo="Sprints">
         <div className="flex flex-wrap items-center gap-2">
+          <a href={`${base}/exportar/itens`} download className={botaoSecundario}>
+            Exportar Itens (CSV)
+          </a>
           <Link href={`${base}/configuracoes`} className={botaoSecundario}>
             Configurar cadência
           </Link>
           {!projeto.arquivado && (
             <Janela abrir="Nova Sprint" titulo={`Nova Sprint (${sugestao.nome})`} classeDoBotao={botaoDeAcao}>
-              <FormularioNovaSprint
-                key={`${sugestao.numero}-${sugestao.inicio}-${sugestao.fim}`}
-                projetoId={projeto.id}
-                sugestao={sugestao}
-              />
+              <FormularioNovaSprint projetoId={projeto.id} sugestao={sugestao} />
             </Janela>
           )}
         </div>
@@ -95,6 +100,25 @@ export default async function PaginaDeSprints({ params }: { params: Promise<{ id
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                  {aberta && (
+                    <Janela abrir="Renomear" titulo={`Renomear: ${sprint.nome}`} classeDoBotao={botaoSecundario}>
+                      <Formulario
+                        acao={acaoRenomearSprint}
+                        enviar="Salvar nome"
+                        descricaoDoBotao={`Salvar nome de ${sprint.nome}`}
+                      >
+                        <input type="hidden" name="sprintId" value={sprint.id} />
+                        <Campo
+                          nome={`nome-${sprint.id}`}
+                          name="nome"
+                          titulo="Nome"
+                          required
+                          maxLength={100}
+                          defaultValue={sprint.nome}
+                        />
+                      </Formulario>
+                    </Janela>
+                  )}
                   {aberta && (
                     <Janela
                       abrir="Alterar datas"
@@ -139,6 +163,18 @@ export default async function PaginaDeSprints({ params }: { params: Promise<{ id
                       <input type="hidden" name="sprintId" value={sprint.id} />
                     </Formulario>
                   )}
+                  {sprint.situacao === "planejada" && !projeto.arquivado && (
+                    <Formulario
+                      acao={acaoCancelarSprint}
+                      enviar="Cancelar Sprint"
+                      descricaoDoBotao={`Cancelar ${sprint.nome}`}
+                      classeDoBotao={botaoSecundario}
+                      confirmar="Os Itens voltam ao Backlog e a Sprint não pode ser retomada."
+                      className="flex flex-col gap-2"
+                    >
+                      <input type="hidden" name="sprintId" value={sprint.id} />
+                    </Formulario>
+                  )}
                   {sprint.situacao === "ativa" && !projeto.arquivado && (
                     <Formulario
                       acao={acaoEncerrarSprint}
@@ -177,6 +213,7 @@ export default async function PaginaDeSprints({ params }: { params: Promise<{ id
                     >
                       <div className="min-w-0">
                         <Link href={`${base}/itens/${item.id}`} className={link}>
+                          <span className="mr-1.5 font-normal text-apoio tabular-nums">{codigoDoItem(item.numero)}</span>
                           {item.titulo}
                         </Link>
                         <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-apoio">
@@ -222,6 +259,21 @@ export default async function PaginaDeSprints({ params }: { params: Promise<{ id
           );
         })}
       </div>
+
+      {canceladas.length > 0 && (
+        <details className="mt-6">
+          <summary className="cursor-pointer text-sm text-apoio">
+            Sprints canceladas ({canceladas.length})
+          </summary>
+          <ul className="mt-2 flex flex-col gap-1 text-sm">
+            {canceladas.map((sprint) => (
+              <li key={sprint.id} className="tabular-nums">
+                {sprint.nome}, {dia(sprint.inicio)} a {dia(sprint.fim)}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </div>
   );
 }

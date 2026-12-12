@@ -1,5 +1,15 @@
-import { and, asc, desc, eq, inArray, isNotNull, isNull, ne } from "drizzle-orm";
-import { chamados, itens, projetos, sprints, usuarios } from "@/db/esquema";
+import { and, asc, desc, eq, exists, gte, inArray, isNotNull, isNull, ne, notInArray } from "drizzle-orm";
+import {
+  chamados,
+  eventosDoChamado,
+  itens,
+  projetos,
+  type ChamadoEntregue,
+  type SituacaoDaSprint,
+  sprints,
+  usuarios,
+} from "@/db/esquema";
+import type { Conexao } from "@/db";
 import { exigirGestor, type Usuario } from "./acesso";
 import {
   calcularFimDaSprint,
@@ -18,6 +28,7 @@ import {
   recusarSeItemConcluido,
   recusarSeItemConcluidoAgora,
 } from "./itens";
+import { notificarNotasDaSprint } from "./notificacoes";
 import { comRecalculo, travarSprints } from "./status-do-chamado";
 
 export type ConfiguracaoDeSprints = {
@@ -31,6 +42,27 @@ async function exigirAcessoASprint(ctx: Contexto, ator: Usuario, sprintId: strin
   if (!sprint) throw new AcessoNegado();
   await exigirTimeNoProjeto(ctx, ator, sprint.projetoId);
   return sprint;
+}
+
+/** Encerrada ou cancelada: não recebe Itens nem muda de nome ou de datas. */
+const FECHADAS: SituacaoDaSprint[] = ["encerrada", "cancelada"];
+const ehFechada = (situacao: SituacaoDaSprint) => FECHADAS.includes(situacao);
+
+/** Uma Sprint cancelada não ocupou o calendário: a sugestão de datas parte da última que não foi cancelada. */
+async function ultimasSprints(db: Conexao, projetoId: string) {
+  const [ultima] = await db
+    .select({ numero: sprints.numero })
+    .from(sprints)
+    .where(eq(sprints.projetoId, projetoId))
+    .orderBy(desc(sprints.numero))
+    .limit(1);
+  const [ultimaNoCalendario] = await db
+    .select({ fim: sprints.fim })
+    .from(sprints)
+    .where(and(eq(sprints.projetoId, projetoId), ne(sprints.situacao, "cancelada")))
+    .orderBy(desc(sprints.numero))
+    .limit(1);
+  return { numero: ultima?.numero ?? 0, fim: ultimaNoCalendario?.fim ?? null };
 }
 
 function validarDatas(inicio: string, fim: string) {
@@ -90,16 +122,11 @@ export async function configurarSprints(
 /** Próximo número, nome e datas sugeridas para uma nova Sprint do Projeto. */
 export async function sugerirProximaSprint(ctx: Contexto, ator: Usuario, projetoId: string) {
   const projeto = await exigirTimeNoProjeto(ctx, ator, projetoId);
-  const [ultima] = await ctx.db
-    .select({ numero: sprints.numero, fim: sprints.fim })
-    .from(sprints)
-    .where(eq(sprints.projetoId, projetoId))
-    .orderBy(desc(sprints.numero))
-    .limit(1);
+  const ultima = await ultimasSprints(ctx.db, projetoId);
 
-  const numero = (ultima?.numero ?? 0) + 1;
+  const numero = ultima.numero + 1;
   const { inicio, fim } = sugerirDatasDaProximaSprint({
-    ultimaSprintFim: ultima?.fim ?? null,
+    ultimaSprintFim: ultima.fim,
     hoje: ctx.agora().toISOString().slice(0, 10),
     duracaoEmSemanas: projeto.duracaoDaSprintEmSemanas,
     diaDeInicio: projeto.diaDeInicioDaSprint,
@@ -136,14 +163,9 @@ export async function criarSprint(
       .where(eq(projetos.id, dados.projetoId))
       .for("update");
 
-    const [ultima] = await tx
-      .select({ numero: sprints.numero, fim: sprints.fim })
-      .from(sprints)
-      .where(eq(sprints.projetoId, dados.projetoId))
-      .orderBy(desc(sprints.numero))
-      .limit(1);
+    const ultima = await ultimasSprints(tx, dados.projetoId);
 
-    const numero = (ultima?.numero ?? 0) + 1;
+    const numero = ultima.numero + 1;
     const nome = nomeDaSprint(numero);
 
     let inicio: string;
@@ -157,7 +179,7 @@ export async function criarSprint(
       fim = calcularFimDaSprint(inicio, projeto.duracaoDaSprintEmSemanas);
     } else {
       const sugerido = sugerirDatasDaProximaSprint({
-        ultimaSprintFim: ultima?.fim ?? null,
+        ultimaSprintFim: ultima.fim,
         hoje: ctx.agora().toISOString().slice(0, 10),
         duracaoEmSemanas: projeto.duracaoDaSprintEmSemanas,
         diaDeInicio: projeto.diaDeInicioDaSprint,
@@ -198,19 +220,76 @@ export async function editarDatasDaSprint(
 ) {
   const sprint = await exigirAcessoASprint(ctx, ator, sprintId);
   await exigirTimeEmProjetoAtivo(ctx, ator, sprint.projetoId);
-  if (sprint.situacao === "encerrada") {
-    throw new ErroDeNegocio("Uma Sprint encerrada não pode ter as datas alteradas.");
-  }
+  const recusa = "Uma Sprint encerrada ou cancelada não pode ter as datas alteradas.";
+  if (ehFechada(sprint.situacao)) throw new ErroDeNegocio(recusa);
   validarDatas(dados.inicio, dados.fim);
 
   const alteradas = await ctx.db
     .update(sprints)
     .set({ inicio: dados.inicio, fim: dados.fim })
-    .where(and(eq(sprints.id, sprintId), ne(sprints.situacao, "encerrada")))
+    .where(and(eq(sprints.id, sprintId), notInArray(sprints.situacao, FECHADAS)))
+    .returning({ id: sprints.id });
+  if (!alteradas.length) throw new ErroDeNegocio(recusa);
+}
+
+/** Renomeia uma Sprint planejada ou ativa. O número não muda. */
+export async function renomearSprint(
+  ctx: Contexto,
+  ator: Usuario,
+  sprintId: string,
+  dados: { nome: string },
+) {
+  const sprint = await exigirAcessoASprint(ctx, ator, sprintId);
+  await exigirTimeEmProjetoAtivo(ctx, ator, sprint.projetoId);
+  const nome = dados.nome.replace(/\s+/g, " ").trim();
+  if (!nome) throw new ErroDeNegocio("Informe o nome da Sprint.");
+  if (nome.length > 100) throw new ErroDeNegocio("O nome da Sprint pode ter no máximo 100 caracteres.");
+
+  const alteradas = await ctx.db
+    .update(sprints)
+    .set({ nome })
+    .where(and(eq(sprints.id, sprintId), notInArray(sprints.situacao, FECHADAS)))
     .returning({ id: sprints.id });
   if (!alteradas.length) {
-    throw new ErroDeNegocio("Uma Sprint encerrada não pode ter as datas alteradas.");
+    throw new ErroDeNegocio("Uma Sprint encerrada ou cancelada não pode ser renomeada.");
   }
+}
+
+/**
+ * Cancela uma Sprint planejada que não vai acontecer. Os Itens voltam ao Backlog na posição
+ * que tinham, como no encerramento, e os Chamados com Itens nela são recalculados na mesma
+ * transação. A Sprint não é apagada e o número dela não é reaproveitado.
+ */
+export async function cancelarSprint(ctx: Contexto, ator: Usuario, sprintId: string) {
+  const sprint = await exigirAcessoASprint(ctx, ator, sprintId);
+  await exigirTimeEmProjetoAtivo(ctx, ator, sprint.projetoId);
+
+  await comRecalculo(
+    ctx,
+    ator,
+    async (tx) => {
+      await travarSprints(tx, [sprintId], "update");
+      const afetados = await tx
+        .selectDistinct({ chamadoId: itens.chamadoId })
+        .from(itens)
+        .where(and(eq(itens.sprintId, sprintId), isNotNull(itens.chamadoId)));
+      return afetados.map((linha) => linha.chamadoId);
+    },
+    async (tx) => {
+      const canceladas = await tx
+        .update(sprints)
+        .set({ situacao: "cancelada" })
+        .where(and(eq(sprints.id, sprintId), eq(sprints.situacao, "planejada")))
+        .returning({ id: sprints.id });
+      if (!canceladas.length) throw new ErroDeNegocio("Só uma Sprint planejada pode ser cancelada.");
+
+      // Itens cancelados ficam onde estão, como no encerramento
+      await tx
+        .update(itens)
+        .set({ sprintId: null })
+        .where(and(eq(itens.sprintId, sprintId), isNull(itens.canceladoEm)));
+    },
+  );
 }
 
 /** Só uma Sprint ativa por Projeto: quem garante é um índice único do banco, e aqui o erro dele vira mensagem. */
@@ -222,7 +301,7 @@ export async function iniciarSprint(ctx: Contexto, ator: Usuario, sprintId: stri
   try {
     iniciadas = await ctx.db
       .update(sprints)
-      .set({ situacao: "ativa" })
+      .set({ situacao: "ativa", iniciadaEm: ctx.agora() })
       .where(and(eq(sprints.id, sprintId), eq(sprints.situacao, "planejada")))
       .returning({ id: sprints.id });
   } catch (erro) {
@@ -242,6 +321,7 @@ export async function iniciarSprint(ctx: Contexto, ator: Usuario, sprintId: stri
 export async function encerrarSprint(ctx: Contexto, ator: Usuario, sprintId: string) {
   const sprint = await exigirAcessoASprint(ctx, ator, sprintId);
   await exigirTimeEmProjetoAtivo(ctx, ator, sprint.projetoId);
+  let entregues: ChamadoEntregue[] = [];
 
   await comRecalculo(
     ctx,
@@ -264,6 +344,36 @@ export async function encerrarSprint(ctx: Contexto, ator: Usuario, sprintId: str
         .returning({ id: sprints.id });
       if (!encerradas.length) throw new ErroDeNegocio("Só a Sprint ativa pode ser encerrada.");
 
+      // Notas da Sprint: Chamados com Item nela que chegaram a Em homologação ou Concluído desde o início,
+      // lidos dos eventos já gravados e guardados agora, antes de os Itens pendentes voltarem ao Backlog
+      entregues = await tx
+        .select({ id: chamados.id, numero: chamados.numero, titulo: chamados.titulo })
+        .from(chamados)
+        .where(
+          and(
+            exists(
+              tx
+                .select({ um: itens.id })
+                .from(itens)
+                .where(and(eq(itens.chamadoId, chamados.id), eq(itens.sprintId, sprintId), isNull(itens.canceladoEm))),
+            ),
+            exists(
+              tx
+                .select({ um: eventosDoChamado.id })
+                .from(eventosDoChamado)
+                .where(
+                  and(
+                    eq(eventosDoChamado.chamadoId, chamados.id),
+                    inArray(eventosDoChamado.statusNovo, ["em_homologacao", "concluido"]),
+                    gte(eventosDoChamado.em, sprint.iniciadaEm ?? sprint.criadoEm),
+                  ),
+                ),
+            ),
+          ),
+        )
+        .orderBy(asc(chamados.numero));
+      await tx.update(sprints).set({ entregues }).where(eq(sprints.id, sprintId));
+
       // Itens cancelados ficam onde estão: não são trabalho a retomar
       await tx
         .update(itens)
@@ -273,6 +383,12 @@ export async function encerrarSprint(ctx: Contexto, ator: Usuario, sprintId: str
         );
     },
   );
+  // depois de gravado: uma falha de envio fica no log e não desfaz o encerramento
+  await notificarNotasDaSprint(ctx, { projetoId: sprint.projetoId, sprint: sprint.nome, entregues });
+}
+
+function recusarSeFechada(situacao: SituacaoDaSprint) {
+  if (ehFechada(situacao)) throw new ErroDeNegocio(`Uma Sprint ${situacao} não recebe Itens.`);
 }
 
 /** Leva o Item para uma Sprint planejada ou ativa do Projeto, ou de volta ao Backlog (`sprintId` nulo). */
@@ -295,9 +411,7 @@ export async function moverItemParaSprint(
           .where(and(eq(sprints.id, sprintId), eq(sprints.projetoId, item.projetoId)))
       : [];
     if (!sprint) throw new NaoEncontrado("Sprint", true);
-    if (sprint.situacao === "encerrada") {
-      throw new ErroDeNegocio("Uma Sprint encerrada não recebe Itens.");
-    }
+    recusarSeFechada(sprint.situacao);
   }
 
   await comRecalculo(
@@ -316,9 +430,7 @@ export async function moverItemParaSprint(
           .select({ situacao: sprints.situacao })
           .from(sprints)
           .where(eq(sprints.id, sprintId));
-        if (destino?.situacao === "encerrada") {
-          throw new ErroDeNegocio("Uma Sprint encerrada não recebe Itens.");
-        }
+        if (destino) recusarSeFechada(destino.situacao);
       }
       const movidos = await tx
         .update(itens)
@@ -330,9 +442,9 @@ export async function moverItemParaSprint(
   );
 }
 
-const ordemDaSituacao = { ativa: 0, planejada: 1, encerrada: 2 };
+const ordemDaSituacao = { ativa: 0, planejada: 1, encerrada: 2, cancelada: 3 };
 
-/** Sprints do Projeto com seus Itens: a ativa primeiro, depois as planejadas e as encerradas, cada grupo por número. */
+/** Sprints do Projeto com seus Itens: a ativa primeiro, depois as planejadas, as encerradas e as canceladas. */
 export async function listarSprints(ctx: Contexto, ator: Usuario, projetoId: string) {
   await exigirTimeNoProjeto(ctx, ator, projetoId);
   const lista = await ctx.db
@@ -354,6 +466,7 @@ export async function listarSprints(ctx: Contexto, ator: Usuario, projetoId: str
         .select({
           id: itens.id,
           sprintId: itens.sprintId,
+          numero: itens.numero,
           titulo: itens.titulo,
           tipo: itens.tipo,
           status: itens.status,
@@ -384,6 +497,7 @@ export async function listarSprints(ctx: Contexto, ator: Usuario, projetoId: str
       .filter((linha) => linha.sprintId === sprint.id)
       .map((linha) => ({
         id: linha.id,
+        numero: linha.numero,
         titulo: linha.titulo,
         tipo: linha.tipo,
         status: linha.status,

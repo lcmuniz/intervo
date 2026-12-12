@@ -9,6 +9,7 @@ import {
   obterChamado,
 } from "./chamados";
 import { AcessoNegado } from "./contexto";
+import { ROTEIRO_DE_PROBLEMA } from "./roteiro-de-problema";
 import {
   arquivarProjeto,
   criarProjeto,
@@ -58,6 +59,8 @@ test("o Usuário de negócio abre um Chamado, que nasce Aberto em seu nome", asy
 test.each([
   [{ titulo: "   " }, "Informe o título."],
   [{ descricao: "" }, "Informe a descrição."],
+  // o roteiro de problema sem nada preenchido, com as quebras de linha que o navegador envia
+  [{ descricao: ROTEIRO_DE_PROBLEMA.replace(/\n/g, "\r\n") }, "Informe a descrição."],
   [{ tipo: "duvida" }, "Escolha o tipo do Chamado."],
   [{ urgencia: "urgentissima" }, "Escolha a Urgência."],
   [{ titulo: "x".repeat(201) }, "O título pode ter no máximo 200 caracteres."],
@@ -286,4 +289,14 @@ test("o filtro de status aceita múltiplos status e lista vazia", async () => {
   ]);
   expect(await listarChamados(ctx, nina, projeto.id, { status: ["concluido", "recusado"] })).toEqual([]);
   expect(await listarChamados(ctx, nina, projeto.id, { status: [] })).toEqual([]);
+});
+
+test("o roteiro de problema preenchido é aceito como descrição", async () => {
+  const nina = await usuarioDeNegocio("Nina");
+  const projeto = await projetoCom(nina);
+  const descricao = ROTEIRO_DE_PROBLEMA.replace("1. ", "1. Clicar em Emitir");
+
+  const { id } = await abrirChamado(ctx, nina, { projetoId: projeto.id, ...pedido, descricao });
+
+  expect((await obterChamado(ctx, nina, id)).descricao).toBe(descricao.trim());
 });

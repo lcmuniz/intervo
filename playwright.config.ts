@@ -24,6 +24,7 @@ export default defineConfig({
       // em produção o envio de e-mail é obrigatório; aqui ninguém escuta neste endereço,
       // então cada aviso falha na hora e fica só no log, sem afetar o percurso
       SMTP_URL: "smtp://127.0.0.1:1",
+      SEGREDO_DA_APLICACAO: "segredo-dos-testes-e2e",
     },
   },
 });

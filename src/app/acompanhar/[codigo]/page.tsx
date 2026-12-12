@@ -4,6 +4,7 @@ import { LIMITES_DO_SOLICITANTE_EXTERNO } from "@/casos-de-uso/anexos-armazenado
 import { EM_REPLANEJAMENTO, obterAcompanhamento } from "@/casos-de-uso/chamado-externo";
 import { CampoDeAnexos, ListaDeAnexos } from "@/componentes/anexos";
 import { TAMANHO_MAXIMO_DO_COMENTARIO } from "@/casos-de-uso/comentarios";
+import { TextoComMencoes } from "@/componentes/texto-com-mencoes";
 import { NaoEncontrado } from "@/casos-de-uso/contexto";
 import type { StatusDoChamado } from "@/casos-de-uso/derivacao";
 import { dataEHora, nomeDoTipo } from "@/componentes/chamados";
@@ -136,8 +137,11 @@ export default async function PaginaDeAcompanhamento({
                 <p className="text-sm">
                   <span className="font-medium">{comentario.doSolicitante ? "Você" : comentario.autor}</span>{" "}
                   <span className="text-apoio tabular-nums">em {dataEHora(comentario.criadoEm)}</span>
+                  {comentario.editadoEm && <span className="text-apoio"> (editado)</span>}
                 </p>
-                <p className="mt-1 max-w-prose break-words whitespace-pre-wrap">{comentario.texto}</p>
+                <p className="mt-1 max-w-prose break-words whitespace-pre-wrap">
+                  <TextoComMencoes texto={comentario.texto} />
+                </p>
                 <ListaDeAnexos anexos={comentario.anexos} base={baseDosAnexos} />
               </li>
             ))}

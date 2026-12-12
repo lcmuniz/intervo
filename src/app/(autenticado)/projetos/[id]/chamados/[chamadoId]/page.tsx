@@ -6,8 +6,13 @@ import {
   listarChamados,
   TAMANHO_MAXIMO_DO_TITULO,
 } from "@/casos-de-uso/chamados";
-import { listarComentarios, TAMANHO_MAXIMO_DO_COMENTARIO } from "@/casos-de-uso/comentarios";
+import {
+  listarComentarios,
+  listarPessoasMencionaveis,
+  TAMANHO_MAXIMO_DO_COMENTARIO,
+} from "@/casos-de-uso/comentarios";
 import type { StatusDoChamado } from "@/casos-de-uso/derivacao";
+import { TAMANHO_MAXIMO_DO_COMENTARIO_DA_AVALIACAO } from "@/casos-de-uso/homologacao";
 import { TAMANHO_MAXIMO_DO_MOTIVO } from "@/casos-de-uso/triagem";
 import { dataEHora, dia, nomeDaUrgencia, nomeDoStatus, nomeDoTipo } from "@/componentes/chamados";
 import {
@@ -21,7 +26,9 @@ import {
   tituloDePagina,
   tituloDeSecao,
 } from "@/componentes/estilos";
+import { CampoDeComentario } from "@/componentes/campo-de-comentario";
 import { Formulario } from "@/componentes/formulario";
+import { TextoComMencoes } from "@/componentes/texto-com-mencoes"; import { Janela } from "@/componentes/janela";
 import { previsaoVencida } from "@/componentes/linha-de-chamado";
 import { CampoDeAnexos, ListaDeAnexos } from "@/componentes/anexos";
 import { Campo } from "@/componentes/campo";
@@ -33,7 +40,7 @@ import {
   acaoAceitarChamado,
   acaoAceitarHomologacao,
   acaoCancelarChamado,
-  acaoComentar,
+  acaoComentar, acaoEditarComentario,
   acaoReabrirChamado,
   acaoRecusarChamado,
   acaoRepassarChamado,
@@ -78,7 +85,10 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
     chamado.previsao,
     contexto().agora().toISOString().slice(0, 10),
   );
-  const comentarios = await listarComentarios(contexto(), usuario, chamado.id);
+  const [comentarios, mencionaveis] = await Promise.all([
+    listarComentarios(contexto(), usuario, chamado.id),
+    listarPessoasMencionaveis(contexto(), usuario, projeto.id),
+  ]);
   const outrosChamados = chamado.podeTriar
     ? (await listarChamados(contexto(), usuario, projeto.id)).filter((c) => c.id !== chamado.id)
     : [];
@@ -241,6 +251,29 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
                 className="flex flex-col items-start gap-2"
               >
                 <input type="hidden" name="chamadoId" value={chamado.id} />
+                <fieldset className="flex flex-col gap-1.5">
+                  <legend className={rotulo}>Nota da entrega (opcional)</legend>
+                  <div className="flex gap-3">
+                    {[1, 2, 3, 4, 5].map((nota) => (
+                      <label key={nota} className="flex items-center gap-1 text-sm">
+                        <input type="radio" name="nota" value={nota} />
+                        {nota}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+                <div className="flex w-full flex-col gap-1.5">
+                  <label htmlFor="comentario-da-avaliacao" className={rotulo}>
+                    Comentário (opcional)
+                  </label>
+                  <textarea
+                    id="comentario-da-avaliacao"
+                    name="comentario"
+                    rows={2}
+                    maxLength={TAMANHO_MAXIMO_DO_COMENTARIO_DA_AVALIACAO}
+                    className={campo}
+                  />
+                </div>
               </Formulario>
             </div>
             <div>
@@ -494,6 +527,12 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
                     <span className="text-apoio"> (Solicitante externo)</span>
                   )}{" "}
                   <span className="text-apoio tabular-nums">em {dataEHora(comentario.criadoEm)}</span>
+                  {comentario.editadoEm && (
+                    <span className="text-apoio" title={`Editado em ${dataEHora(comentario.editadoEm)}`}>
+                      {" "}
+                      (editado)
+                    </span>
+                  )}
                   {comentario.paraOSolicitante && (
                     <span className="ml-2 rounded-full bg-papel px-2 py-0.5 text-xs font-semibold text-teal-escuro">
                       Enviado ao Solicitante
@@ -505,8 +544,37 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
                     </span>
                   )}
                 </p>
-                <p className="mt-1 max-w-prose break-words whitespace-pre-wrap">{comentario.texto}</p>
+                <p className="mt-1 max-w-prose break-words whitespace-pre-wrap">
+                  <TextoComMencoes texto={comentario.texto} />
+                </p>
                 <ListaDeAnexos anexos={comentario.anexos} />
+                {comentario.doAtor && (
+                  <div className="mt-2">
+                    <Janela abrir="Editar" titulo="Editar comentário" classeDoBotao={botaoSecundario}>
+                      <Formulario
+                        acao={acaoEditarComentario}
+                        enviar="Salvar comentário"
+                        classeDoBotao={`${botaoPrimario} self-start`}
+                      >
+                        <input type="hidden" name="comentarioId" value={comentario.id} />
+                        <div className="flex flex-col gap-1.5">
+                          <label htmlFor={`texto-${comentario.id}`} className={rotulo}>
+                            Texto
+                          </label>
+                          <textarea
+                            id={`texto-${comentario.id}`}
+                            name="texto"
+                            rows={4}
+                            required
+                            maxLength={TAMANHO_MAXIMO_DO_COMENTARIO}
+                            defaultValue={comentario.texto}
+                            className={campo}
+                          />
+                        </div>
+                      </Formulario>
+                    </Janela>
+                  </div>
+                )}
               </li>
             ))}
           </ol>
@@ -519,14 +587,19 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
               <label htmlFor="texto" className={rotulo}>
                 Novo comentário
               </label>
-              <textarea
+              <CampoDeComentario
+                pessoas={mencionaveis}
                 id="texto"
                 name="texto"
                 rows={3}
                 required
                 maxLength={TAMANHO_MAXIMO_DO_COMENTARIO}
+                aria-describedby="dica-do-comentario"
                 className={campo}
               />
+              <p id="dica-do-comentario" className="text-sm text-apoio">
+                Digite @ para citar alguém do Projeto; a pessoa citada é notificada.
+              </p>
             </div>
             <CampoDeAnexos id="anexos-do-comentario" limites={contexto().limitesDeAnexo} />
             {chamado.solicitanteExterno && (

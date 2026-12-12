@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, notInArray } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, notInArray } from "drizzle-orm";
 import { projetos, usuarios, vinculos } from "@/db/esquema";
 import { exigirAdministrador, type Usuario } from "./acesso";
 import {
@@ -11,18 +11,19 @@ import {
 
 type Vinculo = { usuarioId: string; projetoId: string };
 
-export async function criarProjeto(
-  ctx: Contexto,
-  ator: Usuario,
-  dados: { nome: string; descricao: string },
-) {
-  exigirAdministrador(ator);
+type DadosDoProjeto = { nome: string; descricao: string };
+
+function validarProjeto(dados: DadosDoProjeto) {
   const nome = dados.nome.trim();
   if (!nome) throw new ErroDeNegocio("Informe o nome do Projeto.");
+  return { nome, descricao: dados.descricao.trim() };
+}
 
+export async function criarProjeto(ctx: Contexto, ator: Usuario, dados: DadosDoProjeto) {
+  exigirAdministrador(ator);
   const [projeto] = await ctx.db
     .insert(projetos)
-    .values({ nome, descricao: dados.descricao.trim() })
+    .values(validarProjeto(dados))
     .returning({ id: projetos.id });
   return projeto;
 }
@@ -77,6 +78,10 @@ export async function obterProjeto(ctx: Contexto, ator: Usuario, projetoId: stri
     nome: projeto.nome,
     descricao: projeto.descricao,
     arquivado: projeto.arquivadoEm !== null,
+    limitesDeParado: {
+      entrada: projeto.diasAteParadoNaEntrada,
+      homologacao: projeto.diasAteParadoNaHomologacao,
+    },
     vinculados,
   };
 }
@@ -89,6 +94,43 @@ export async function arquivarProjeto(ctx: Contexto, ator: Usuario, projetoId: s
     .update(projetos)
     .set({ arquivadoEm: ctx.agora() })
     .where(and(eq(projetos.id, projetoId), isNull(projetos.arquivadoEm)));
+}
+
+/** Corrige nome e descrição. Projeto arquivado não aceita alterações: desarquive antes. */
+export async function editarProjeto(
+  ctx: Contexto,
+  ator: Usuario,
+  projetoId: string,
+  dados: DadosDoProjeto,
+) {
+  exigirAdministrador(ator);
+  if (!ehId(projetoId)) throw new NaoEncontrado("Projeto");
+  const valores = validarProjeto(dados);
+  const alterados = await ctx.db
+    .update(projetos)
+    .set(valores)
+    .where(and(eq(projetos.id, projetoId), isNull(projetos.arquivadoEm)))
+    .returning({ id: projetos.id });
+  if (!alterados.length) throw new NaoEncontrado("Projeto");
+}
+
+/** O Projeto volta às listas com tudo o que tinha; quem continua vinculado recupera o acesso. */
+export async function desarquivarProjeto(ctx: Contexto, ator: Usuario, projetoId: string) {
+  exigirAdministrador(ator);
+  if (!ehId(projetoId)) throw new NaoEncontrado("Projeto");
+  await ctx.db
+    .update(projetos)
+    .set({ arquivadoEm: null })
+    .where(and(eq(projetos.id, projetoId), isNotNull(projetos.arquivadoEm)));
+}
+
+export async function listarProjetosArquivados(ctx: Contexto, ator: Usuario) {
+  exigirAdministrador(ator);
+  return ctx.db
+    .select({ id: projetos.id, nome: projetos.nome, arquivadoEm: projetos.arquivadoEm })
+    .from(projetos)
+    .where(isNotNull(projetos.arquivadoEm))
+    .orderBy(asc(projetos.nome));
 }
 
 /** Pessoas que o Administrador ainda pode vincular ao Projeto: não Administradores, não desativadas, ainda sem vínculo. */

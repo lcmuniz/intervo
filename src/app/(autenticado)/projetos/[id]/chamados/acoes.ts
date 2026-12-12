@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { cancelarChamado } from "@/casos-de-uso/cancelamento";
 import { repassarChamado } from "@/casos-de-uso/chamado-externo";
 import { abrirChamado, editarChamado } from "@/casos-de-uso/chamados";
-import { comentar } from "@/casos-de-uso/comentarios";
+import { comentar, editarComentario } from "@/casos-de-uso/comentarios";
 import { aceitarHomologacao, reprovarHomologacao } from "@/casos-de-uso/homologacao";
 import { reabrirChamado } from "@/casos-de-uso/reabertura";
 import { aceitarChamado, recusarChamado } from "@/casos-de-uso/triagem";
@@ -81,7 +81,10 @@ export async function acaoRepassarChamado(_: EstadoDaAcao, formulario: FormData)
 export async function acaoAceitarHomologacao(_: EstadoDaAcao, formulario: FormData) {
   const ator = await exigirUsuario();
   const estado = await executar(() =>
-    aceitarHomologacao(contexto(), ator, texto(formulario, "chamadoId")),
+    aceitarHomologacao(contexto(), ator, texto(formulario, "chamadoId"), {
+      nota: texto(formulario, "nota") ? Number(texto(formulario, "nota")) : null,
+      comentario: texto(formulario, "comentario"),
+    }),
   );
   revalidatePath("/", "layout");
   return estado;
@@ -122,6 +125,19 @@ export async function acaoComentar(_: EstadoDaAcao, formulario: FormData) {
         anexos,
       }),
     "Comentário publicado.",
+  );
+  revalidatePath("/", "layout");
+  return estado;
+}
+
+export async function acaoEditarComentario(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  const estado = await executar(
+    () =>
+      editarComentario(contexto(), ator, texto(formulario, "comentarioId"), {
+        texto: texto(formulario, "texto"),
+      }),
+    "Comentário salvo.",
   );
   revalidatePath("/", "layout");
   return estado;

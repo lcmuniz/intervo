@@ -5,6 +5,7 @@ import {
   date,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
@@ -38,6 +39,10 @@ export const usuarios = pgTable("usuarios", {
   papel: papel().notNull(),
   ativo: boolean().notNull().default(true),
   criadoEm: instante("criado_em").notNull().defaultNow(),
+  // Resumo diário por e-mail das notificações não lidas; só o Time recebe
+  resumoDiario: boolean("resumo_diario").notNull().default(true),
+  // criação da notificação mais recente já incluída num resumo: a próxima rodada começa depois dela
+  ultimoResumoAte: instante("ultimo_resumo_ate"),
 });
 
 export const sessoes = pgTable("sessoes", {
@@ -66,6 +71,15 @@ export const projetos = pgTable("projetos", {
   duracaoDaSprintEmSemanas: integer("duracao_da_sprint_em_semanas").notNull().default(2),
   /** Dia da semana (0 = domingo … 6 = sábado) em que uma nova Sprint começa por padrão. */
   diaDeInicioDaSprint: integer("dia_de_inicio_da_sprint").notNull().default(1),
+  /** Dias em Recebido ou Aberto até o Chamado ser destacado como parado. */
+  diasAteParadoNaEntrada: integer("dias_ate_parado_na_entrada").notNull().default(3),
+  /** Dias em Em homologação até o Chamado ser destacado como parado. */
+  diasAteParadoNaHomologacao: integer("dias_ate_parado_na_homologacao").notNull().default(5),
+  /**
+   * Segredo do webhook de Git. Fica em claro porque a assinatura do GitHub é um HMAC do corpo com
+   * o próprio segredo: um hash não bastaria para conferi-la. Nulo enquanto a integração não foi ligada.
+   */
+  segredoDoWebhook: text("segredo_do_webhook"),
   arquivadoEm: instante("arquivado_em"),
   criadoEm: instante("criado_em").notNull().defaultNow(),
 });
@@ -124,6 +138,9 @@ export const chamados = pgTable(
     // quando e por quem a entrega foi aceita na Homologação; vazios enquanto houver trabalho por homologar
     homologadoEm: instante("homologado_em"),
     homologadoPorId: uuid("homologado_por_id").references(() => usuarios.id),
+    /** Avaliação opcional dada no aceite: nota de 1 a 5 e comentário. Caduca com o aceite. */
+    notaDaAvaliacao: integer("nota_da_avaliacao"),
+    comentarioDaAvaliacao: text("comentario_da_avaliacao"),
     // preenchidos só enquanto o Chamado está Recusado
     motivoDaRecusa: text("motivo_da_recusa"),
     duplicadoDeId: uuid("duplicado_de_id").references((): AnyPgColumn => chamados.id),
@@ -143,8 +160,16 @@ export const chamados = pgTable(
   ],
 );
 
-export const situacaoDaSprint = pgEnum("situacao_da_sprint", ["planejada", "ativa", "encerrada"]);
+// cancelada: Sprint planejada que não vai acontecer; os Itens voltam ao Backlog e ela não é apagada
+export const situacaoDaSprint = pgEnum("situacao_da_sprint", [
+  "planejada",
+  "ativa",
+  "encerrada",
+  "cancelada",
+]);
 export type SituacaoDaSprint = (typeof situacaoDaSprint.enumValues)[number];
+
+export type ChamadoEntregue = { id: string; numero: number; titulo: string };
 
 /** Período de trabalho de um Projeto. As datas são dias de calendário, sem hora nem fuso. */
 export const sprints = pgTable(
@@ -161,6 +186,12 @@ export const sprints = pgTable(
     fim: date({ mode: "string" }).notNull(),
     situacao: situacaoDaSprint().notNull().default("planejada"),
     criadoEm: instante("criado_em").notNull(),
+    iniciadaEm: instante("iniciada_em"),
+    /**
+     * Notas da Sprint: os Chamados que chegaram a Em homologação ou Concluído durante ela,
+     * gravados no encerramento. Nulo nas Sprints não encerradas e nas encerradas antes desta coluna.
+     */
+    entregues: jsonb().$type<ChamadoEntregue[]>(),
   },
   (t) => [
     index("sprints_projeto").on(t.projetoId),
@@ -191,6 +222,8 @@ export const itens = pgTable(
     projetoId: uuid("projeto_id")
       .notNull()
       .references(() => projetos.id),
+    /** Sequencial por Projeto, mostrado como I-42 e citado assim nas pull requests. */
+    numero: integer().notNull(),
     chamadoId: uuid("chamado_id").references(() => chamados.id),
     titulo: text().notNull(),
     descricao: text().notNull(),
@@ -199,6 +232,8 @@ export const itens = pgTable(
     // sem Sprint, o Item está no Backlog
     sprintId: uuid("sprint_id").references(() => sprints.id),
     pontos: integer(),
+    /** Quando o Item entrou em Concluído; limpo ao sair. Itens concluídos antes desta coluna ficam sem data. */
+    concluidoEm: instante("concluido_em"),
     status: statusDoItem().notNull().default("a_fazer"),
     /** Posição no Backlog do Projeto: menor vem primeiro. */
     ordem: integer().notNull(),
@@ -208,9 +243,24 @@ export const itens = pgTable(
   },
   (t) => [
     index("itens_projeto_ordem").on(t.projetoId, t.ordem),
+    uniqueIndex("itens_projeto_numero").on(t.projetoId, t.numero),
     index("itens_chamado").on(t.chamadoId),
     index("itens_sprint").on(t.sprintId),
   ],
+);
+
+/** Entregas de webhook de Git já processadas: o provedor reenvia, e a mesma entrega não vale duas vezes. */
+export const entregasDeWebhook = pgTable(
+  "entregas_de_webhook",
+  {
+    projetoId: uuid("projeto_id")
+      .notNull()
+      .references(() => projetos.id),
+    // X-GitHub-Delivery ou X-Gitlab-Event-UUID
+    entrega: text().notNull(),
+    recebidaEm: instante("recebida_em").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.projetoId, t.entrega] })],
 );
 
 export const tipoDeEvento = pgEnum("tipo_de_evento", [
@@ -263,6 +313,8 @@ export const comentarios = pgTable(
     /** Dirigido ao Solicitante externo: ele vê no link de acompanhamento e recebe por e-mail. */
     paraOSolicitante: boolean("para_o_solicitante").notNull().default(false),
     criadoEm: instante("criado_em").notNull(),
+    /** Última correção do texto pelo autor. O texto anterior não é guardado. */
+    editadoEm: instante("editado_em"),
   },
   (t) => [index("comentarios_chamado_sequencia").on(t.chamadoId, t.sequencia)],
 );
@@ -312,6 +364,7 @@ export const tipoDeNotificacao = pgEnum("tipo_de_notificacao", [
   "comentario_publico",
   "comentario_interno",
   "item_atribuido",
+  "mencao",
 ]);
 export type TipoDeNotificacao = (typeof tipoDeNotificacao.enumValues)[number];
 
@@ -346,4 +399,18 @@ export const notificacoes = pgTable(
       .on(t.usuarioId)
       .where(sql`${t.lidaEm} IS NULL`),
   ],
+);
+
+/**
+ * Tentativas contadas para limitar abusos (login, redefinição de senha), por chave
+ * como "login:usuario:<id>" ou "login:origem:<ip>". Ficam no banco para sobreviver a reinícios.
+ */
+export const tentativas = pgTable(
+  "tentativas",
+  {
+    id: serial().primaryKey(),
+    chave: text().notNull(),
+    em: instante("em").notNull(),
+  },
+  (t) => [index("tentativas_chave_em").on(t.chave, t.em), index("tentativas_em").on(t.em)],
 );

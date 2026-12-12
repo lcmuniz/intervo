@@ -1,0 +1,1 @@
+ALTER TABLE "itens" ADD COLUMN "concluido_em" timestamp with time zone;

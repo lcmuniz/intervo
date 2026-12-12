@@ -134,6 +134,76 @@
       "when": 1797040057130,
       "tag": "0018_regular_colossus",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797042316268,
+      "tag": "0019_swift_wallow",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797046084962,
+      "tag": "0020_unknown_blob",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797046528667,
+      "tag": "0021_worried_texas_twister",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797047423475,
+      "tag": "0022_clammy_dazzler",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797048102909,
+      "tag": "0023_normal_lilandra",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797048597451,
+      "tag": "0024_salty_tag",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797049217108,
+      "tag": "0025_chemical_donald_blake",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797050030693,
+      "tag": "0026_petite_piledriver",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797077164071,
+      "tag": "0027_cold_pete_wisdom",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1797077472277,
+      "tag": "0028_heavy_baron_zemo",
+      "breakpoints": true
     }
   ]
 }

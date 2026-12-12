@@ -32,6 +32,56 @@ Convites, redefinições de senha e avisos ao Solicitante (mudança de status do
 
 Os arquivos anexados a Chamados e comentários ficam em `./dados/anexos` (configurável por `ANEXOS_DIR`), fora da pasta pública, e só são entregues pela rota `/anexos/[id]`, que confere o acesso. Tamanho máximo e tipos aceitos vêm de `ANEXOS_TAMANHO_MAXIMO_MB` e `ANEXOS_TIPOS`. Essa pasta precisa entrar no backup junto com o banco.
 
+### Limite de tentativas
+
+O login bloqueia por 15 minutos uma pessoa depois de 5 senhas erradas, e uma origem depois de 20. A redefinição de senha aceita 3 pedidos por hora por pessoa e 10 por origem. Acima do limite, o login responde com o mesmo erro de senha errada e a redefinição termina sem enviar nada. Os números são ajustáveis pelas variáveis `LIMITE_*` do `.env.example`.
+
+O formulário público de Chamado aceita 3 envios por hora por e-mail e 5 por origem, e acima disso recusa com uma mensagem clara. Ele também descarta, sem gravar nada e com aparência de sucesso, o envio que preenche o campo isca escondido ou que chega menos de 3 segundos depois de o formulário ser entregue. Esse tempo vem de um carimbo assinado com `SEGREDO_DA_APLICACAO`, obrigatória em produção (gere com `openssl rand -base64 32`). Trocar o segredo invalida os formulários abertos naquele momento.
+
+O Next.js não expõe o endereço da conexão. O limite por origem só funciona atrás de um proxy reverso que acrescenta o endereço do cliente ao `X-Forwarded-For`, com `CONFIAR_NO_PROXY=true`. Sem proxy, não ative essa variável: o cabeçalho viria do próprio cliente e poderia ser forjado. Nesse caso vale apenas o limite por pessoa.
+
+### Backup e restauração
+
+`scripts/backup.sh` roda no servidor, na pasta do projeto, contra o `docker-compose.prod.yml`. Ele grava em `./backups` (ou em `BACKUP_DIR`) um dump do banco e um `tar.gz` da pasta de anexos, com a mesma data no nome, e mantém os 14 mais recentes (ou `BACKUP_RETENCAO`). O banco é copiado antes dos anexos: como anexos nunca são apagados, todo anexo que o dump conhece já está no tar. Se qualquer etapa falhar, o script termina com erro, não deixa arquivo pela metade e não apaga backups antigos.
+
+Agendamento diário às 3h, no cron do servidor (`crontab -e`):
+
+```cron
+0 3 * * * cd /caminho/do/intervo && ./scripts/backup.sh >> backups/backup.log 2>&1
+```
+
+Copie a pasta `backups` para fora do servidor: um backup no mesmo disco não protege contra a perda do disco.
+
+Para restaurar, escolha o par de arquivos com a mesma data (`intervo_<data>.dump` e `intervo_<data>_anexos.tar.gz`) e rode, na pasta do projeto:
+
+```bash
+docker compose -f docker-compose.prod.yml up -d --wait banco
+docker compose -f docker-compose.prod.yml stop app
+docker compose -f docker-compose.prod.yml exec -T banco \
+  pg_restore -U intervo -d intervo --clean --if-exists --no-owner < backups/intervo_<data>.dump
+docker compose -f docker-compose.prod.yml run --rm --no-deps -T app \
+  sh -c 'rm -rf /app/dados/anexos/* && tar -C /app/dados -xzf -' < backups/intervo_<data>_anexos.tar.gz
+docker compose -f docker-compose.prod.yml up -d
+```
+
+A restauração substitui o banco e os anexos atuais pelos do backup. Esse procedimento foi ensaiado numa pilha de produção isolada.
+
+### Resumo diário
+
+`scripts/resumo-diario.mts` envia a cada pessoa do Time (Administrador, Gerente e Desenvolvedor) um e-mail com as notificações não lidas criadas desde o resumo anterior. Quem não tem nada novo não recebe, e rodar duas vezes seguidas não repete envios. Cada pessoa pode desligar o resumo em Minha conta. O envio depende do SMTP configurado em [E-mail](#e-mail).
+
+Agendamento diário às 7h, no cron do servidor (`crontab -e`). O horário segue o fuso do servidor:
+
+```cron
+0 7 * * * cd /caminho/do/intervo && docker compose -f docker-compose.prod.yml exec -T app ./node_modules/.bin/tsx --conditions=react-server scripts/resumo-diario.mts >> backups/resumo-diario.log 2>&1
+```
+
+Em desenvolvimento, `pnpm resumo-diario` lê o `.env` e imprime os e-mails no terminal quando `SMTP_URL` não está definida.
+
+### Integração com Git
+
+Em Configurações do Projeto, o Gerente liga a integração e recebe o endereço do webhook e o segredo. No GitHub, crie um webhook do repositório com esse endereço, conteúdo `application/json`, o segredo em Secret e o evento Pull requests. No GitLab, use o segredo em Secret token e marque Merge request events. O endereço precisa ser alcançável pelo provedor: `APP_URL` deve ser o endereço público.
+
 ## Testes
 
 ```bash

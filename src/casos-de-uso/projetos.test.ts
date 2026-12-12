@@ -5,13 +5,17 @@ import { AcessoNegado } from "./contexto";
 import {
   arquivarProjeto,
   criarProjeto,
+  desarquivarProjeto,
   desvincularUsuario,
+  editarProjeto,
   listarProjetos,
+  listarProjetosArquivados,
   listarVinculaveis,
   obterProjeto,
   vincularUsuario,
 } from "./projetos";
 import { desativarUsuario } from "./usuarios";
+import { listarProjetosParaChamadoExterno } from "./chamado-externo";
 
 const { ctx, enviados } = contextoDeTeste();
 const { administrador, desenvolvedor, usuarioDeNegocio } = atores(ctx, enviados);
@@ -210,4 +214,50 @@ test("ids malformados ou inexistentes são recusados sem quebrar", async () => {
   await expect(
     vincularUsuario(ctx, admin, { usuarioId: inexistente, projetoId: portal.id }),
   ).rejects.toThrow("Usuário não encontrado.");
+});
+
+test("o Administrador corrige nome e descrição do Projeto", async () => {
+  const admin = await administrador();
+  const { id } = await criarProjeto(ctx, admin, { nome: "Portal", descricao: "" });
+
+  await editarProjeto(ctx, admin, id, { nome: " Portal do Contribuinte ", descricao: " Novo texto " });
+  await expect(editarProjeto(ctx, admin, id, { nome: " ", descricao: "" })).rejects.toThrow(
+    "Informe o nome do Projeto.",
+  );
+
+  expect(await obterProjeto(ctx, admin, id)).toMatchObject({
+    nome: "Portal do Contribuinte",
+    descricao: "Novo texto",
+  });
+});
+
+test("só o Administrador edita e desarquiva; Projeto arquivado não é editado", async () => {
+  const admin = await administrador();
+  const davi = await desenvolvedor("Davi");
+  const { id } = await criarProjeto(ctx, admin, { nome: "Portal", descricao: "" });
+  await vincularUsuario(ctx, admin, { usuarioId: davi.id, projetoId: id });
+
+  await expect(editarProjeto(ctx, davi, id, { nome: "X", descricao: "" })).rejects.toThrow(AcessoNegado);
+  await arquivarProjeto(ctx, admin, id);
+  await expect(desarquivarProjeto(ctx, davi, id)).rejects.toThrow(AcessoNegado);
+  await expect(editarProjeto(ctx, admin, id, { nome: "X", descricao: "" })).rejects.toThrow(
+    "Projeto não encontrado.",
+  );
+});
+
+test("desarquivar devolve o Projeto às listas, a quem continua vinculado e ao formulário público", async () => {
+  const admin = await administrador();
+  const nina = await usuarioDeNegocio("Nina");
+  const { id } = await criarProjeto(ctx, admin, { nome: "Portal", descricao: "" });
+  await vincularUsuario(ctx, admin, { usuarioId: nina.id, projetoId: id });
+  await arquivarProjeto(ctx, admin, id);
+  expect(nomes(await listarProjetosArquivados(ctx, admin))).toEqual(["Portal"]);
+  await expect(obterProjeto(ctx, nina, id)).rejects.toThrow(AcessoNegado);
+
+  await desarquivarProjeto(ctx, admin, id);
+
+  expect(await listarProjetosArquivados(ctx, admin)).toEqual([]);
+  expect(nomes(await listarProjetos(ctx, nina))).toEqual(["Portal"]);
+  expect(nomes(await listarProjetosParaChamadoExterno(ctx))).toEqual(["Portal"]);
+  expect(await obterProjeto(ctx, nina, id)).toMatchObject({ arquivado: false });
 });

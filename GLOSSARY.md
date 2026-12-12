@@ -53,7 +53,7 @@ O grau de pressa (Baixa, Média ou Alta) que o **Solicitante** atribui ao **Cham
 _Avoid_: Prioridade, severidade
 
 **Item**:
-Uma unidade de trabalho do **Time** em um **Projeto**, na linguagem técnica. Pertence a no máximo um **Chamado** e pode não ter nenhum.
+Uma unidade de trabalho do **Time** em um **Projeto**, na linguagem técnica. Pertence a no máximo um **Chamado** e pode não ter nenhum. Tem um número sequencial no Projeto, mostrado como I-42.
 _Avoid_: Tarefa, card, issue, história (como nome genérico)
 
 **Tipo de item**:
@@ -71,6 +71,9 @@ _Avoid_: Prioridade, ranking
 **Sprint**:
 Um período de trabalho de um **Projeto**, com datas de início e fim, ao qual **Itens** são atribuídos. Cada **Projeto** tem no máximo uma sprint ativa.
 _Avoid_: Iteração, ciclo
+
+**Sprint cancelada**:
+Uma **Sprint** planejada que o **Time** desistiu de fazer. Os **Itens** dela voltam ao **Backlog**, ela não é apagada e o número dela não é reaproveitado. Só uma sprint planejada pode ser cancelada.
 
 **Quadro**:
 A visão dos **Itens** da **Sprint** ativa organizados por **Status do item**, restrita ao **Time**.
@@ -110,9 +113,21 @@ _Avoid_: Reativação
 A conferência da entrega pelo negócio. Quando o **Time** conclui todos os **Itens** de um **Chamado**, ele fica Em homologação até qualquer **Usuário de negócio** vinculado ao **Projeto** (ou o **Administrador**) aceitar ou reprovar, com registro de quem decidiu. O aceite encerra o Chamado como Concluído. A reprovação exige um motivo, que vira um **Item** do tipo Defeito no **Backlog**, e devolve o Chamado ao desenvolvimento.
 _Avoid_: Validação, aprovação, teste de aceitação
 
+**Avaliação**:
+A nota de 1 a 5 e o comentário, ambos opcionais, que quem aceita a **Homologação** pode deixar sobre a entrega. Fica registrada na linha do tempo do **Chamado** e entra na nota média da página de Métricas. A **Reabertura** apaga a avaliação anterior.
+_Avoid_: Satisfação, NPS, feedback
+
+**Chamado parado**:
+Um **Chamado** que passou mais dias do que o limite do **Projeto** sem mudar de status, estando em Recebido, Aberto ou Em homologação. É só um destaque na **Triagem** e na lista de Chamados: ninguém é avisado. Os limites ficam nas Configurações do Projeto.
+_Avoid_: Chamado atrasado, SLA
+
 **Previsão**:
 A data esperada de conclusão de um **Chamado**: o fim da **Sprint** mais distante entre as de seus **Itens**. Um chamado sem **Item** em **Sprint** não tem previsão.
 _Avoid_: Prazo, data de entrega, estimativa
+
+**Notas da Sprint**:
+O resumo gravado no encerramento de uma **Sprint** com os **Chamados** que chegaram a Em homologação ou Concluído durante ela, só com número e título. Aparece no Progresso e vai por e-mail aos **Usuários de negócio** do **Projeto** quando há algo entregue.
+_Avoid_: Release notes, changelog
 
 **Progresso da sprint**:
 O percentual de **Itens** concluídos de uma **Sprint**, visível ao **Usuário de negócio** junto dos **Chamados** contemplados.
@@ -127,6 +142,18 @@ _Avoid_: Resposta, mensagem
 **Comentário interno**:
 Uma mensagem em um **Chamado** visível apenas ao **Time**.
 _Avoid_: Nota, observação privada
+
+**Menção**:
+A citação de uma pessoa com @username em um comentário. Notifica a pessoa citada se ela está ativa, alcança o **Projeto** e pode ver aquele comentário: um **Usuário de negócio** citado em **Comentário interno** não é notificado.
+_Avoid_: Marcação
+
+**Resumo diário**:
+O e-mail diário que cada pessoa do **Time** recebe com as notificações não lidas criadas desde o resumo anterior. Sem nada novo, não é enviado. Vem ligado e pode ser desligado em Minha conta.
+_Avoid_: Digest, boletim
+
+**Integração com Git**:
+O webhook por **Projeto** que recebe pull requests do GitHub e merge requests do GitLab. Uma PR que cita um **Item** da **Sprint** ativa (I-42 no título ou na descrição) leva o Item a Em revisão quando é aberta e a Concluído quando é mergeada. PRs vindas de fork são ignoradas. A mudança aparece como feita por "Integração", com a PR e o login de quem a abriu no detalhe, porque o login do provedor não prova quem é a pessoa no Intervo.
+_Avoid_: Hook, automação do Git
 
 **Comentário ao solicitante**:
 Um **Comentário público** dirigido ao **Solicitante externo**, feito pelo negócio ou pelo **Time**. Ele recebe por e-mail um link direto para o comentário e responde pelo link de acompanhamento. Os demais comentários do Chamado, mesmo os públicos, não aparecem para ele.
