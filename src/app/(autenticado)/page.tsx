@@ -2,24 +2,26 @@ import Link from "next/link";
 import { listarChamados } from "@/casos-de-uso/chamados";
 import { nomeDoStatus, statusDoChamado } from "@/casos-de-uso/derivacao";
 import { obterProgressoDasSprints } from "@/casos-de-uso/progresso";
-import { listarProjetos } from "@/casos-de-uso/projetos";
+import { listarProjetos, listarProjetosArquivados } from "@/casos-de-uso/projetos";
 import { Campo } from "@/componentes/campo";
 import { dia } from "@/componentes/chamados";
 import { BarraDeStatus, contarPorStatus } from "@/componentes/distribuicao";
-import { botaoDeAcao, campo, cartao, rotulo, tituloDeSecao } from "@/componentes/estilos";
+import { botaoDeAcao, botaoSecundario, campo, cartao, rotulo, tituloDeSecao } from "@/componentes/estilos";
 import { Formulario } from "@/componentes/formulario";
 import { Janela } from "@/componentes/janela";
 import { CabecalhoDePagina, Vazio } from "@/componentes/pagina";
 import { MarcadorDeStatus } from "@/componentes/status";
 import { contexto } from "@/servidor/contexto";
 import { exigirUsuario } from "@/servidor/sessao";
-import { acaoCriarProjeto } from "./acoes";
+import { listaDeLinhas } from "@/componentes/linha-de-chamado";
+import { acaoCriarProjeto, acaoDesarquivarProjeto } from "./acoes";
 
 export default async function PaginaDeProjetos() {
   const usuario = await exigirUsuario();
   const ctx = contexto();
   const projetos = await listarProjetos(ctx, usuario);
   const ehAdministrador = usuario.papel === "administrador";
+  const arquivados = ehAdministrador ? await listarProjetosArquivados(ctx, usuario) : [];
   // shortcut: duas consultas por Projeto; trocar por uma consulta agregada se a lista de Projetos passar de algumas dezenas
   const resumos = await Promise.all(
     projetos.map(async (projeto) => {
@@ -155,6 +157,35 @@ export default async function PaginaDeProjetos() {
             ))}
           </dl>
         </section>
+      )}
+
+      {arquivados.length > 0 && (
+        <details className="mt-10">
+          <summary className={`cursor-pointer ${tituloDeSecao}`}>
+            Projetos arquivados ({arquivados.length})
+          </summary>
+          <ul className={`mt-3 ${listaDeLinhas}`}>
+            {arquivados.map((projeto) => (
+              <li
+                key={projeto.id}
+                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5"
+              >
+                <Link href={`/projetos/${projeto.id}`} className="font-semibold hover:underline">
+                  {projeto.nome}
+                </Link>
+                <Formulario
+                  acao={acaoDesarquivarProjeto}
+                  enviar="Desarquivar"
+                  descricaoDoBotao={`Desarquivar ${projeto.nome}`}
+                  classeDoBotao={botaoSecundario}
+                  className="flex flex-col items-start gap-2"
+                >
+                  <input type="hidden" name="projetoId" value={projeto.id} />
+                </Formulario>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
     </div>
   );

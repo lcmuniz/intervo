@@ -15,6 +15,7 @@ import { Formulario } from "@/componentes/formulario";
 import { CabecalhoDePagina } from "@/componentes/pagina";
 import { contexto } from "@/servidor/contexto";
 import { carregarProjeto, ou404 } from "@/servidor/projeto";
+import { acaoEditarProjeto } from "../../../acoes";
 import { acaoConfigurarSprints } from "../sprints/acoes";
 
 export const metadata: Metadata = { title: "Configurações" };
@@ -35,12 +36,36 @@ export default async function PaginaDeConfiguracoes({
     <div className="mx-auto max-w-6xl">
       <CabecalhoDePagina
         titulo="Configurações"
-        descricao="Cadência usada para numerar e sugerir as datas das próximas Sprints deste Projeto."
+        descricao="Dados do Projeto e cadência usada para numerar e sugerir as datas das próximas Sprints."
       >
         <Link href={`${base}/sprints`} className={botaoSecundario}>
           Ver Sprints
         </Link>
       </CabecalhoDePagina>
+
+      {usuario.papel === "administrador" && !projeto.arquivado && (
+        <section aria-labelledby="dados-do-projeto" className={`mt-6 max-w-[32rem] ${cartao}`}>
+          <h2 id="dados-do-projeto" className={`mb-4 ${tituloDeSecao}`}>
+            Dados do Projeto
+          </h2>
+          <Formulario acao={acaoEditarProjeto} enviar="Salvar Projeto" limparAoConcluir={false}>
+            <input type="hidden" name="projetoId" value={projeto.id} />
+            <Campo nome="nome" titulo="Nome" required defaultValue={projeto.nome} />
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="descricao" className={rotulo}>
+                Descrição (opcional)
+              </label>
+              <textarea
+                id="descricao"
+                name="descricao"
+                rows={3}
+                defaultValue={projeto.descricao}
+                className={campo}
+              />
+            </div>
+          </Formulario>
+        </section>
+      )}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,32rem)_minmax(0,1fr)]">
         <section aria-labelledby="cadencia" className={cartao}>

@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import {
   arquivarProjeto,
   criarProjeto,
+  desarquivarProjeto,
+  editarProjeto,
   desvincularUsuario,
   vincularUsuario,
 } from "@/casos-de-uso/projetos";
@@ -39,6 +41,31 @@ export async function acaoArquivarProjeto(_: EstadoDaAcao, formulario: FormData)
   );
   if (estado.erro) return estado;
   redirect("/");
+}
+
+export async function acaoEditarProjeto(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  const projetoId = texto(formulario, "projetoId");
+  const estado = await executar(
+    () =>
+      editarProjeto(contexto(), ator, projetoId, {
+        nome: texto(formulario, "nome"),
+        descricao: texto(formulario, "descricao"),
+      }),
+    "Projeto salvo.",
+  );
+  revalidatePath("/", "layout");
+  return estado;
+}
+
+export async function acaoDesarquivarProjeto(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  const estado = await executar(
+    () => desarquivarProjeto(contexto(), ator, texto(formulario, "projetoId")),
+    "Projeto desarquivado.",
+  );
+  revalidatePath("/", "layout");
+  return estado;
 }
 
 const vinculoDo = (formulario: FormData) => ({

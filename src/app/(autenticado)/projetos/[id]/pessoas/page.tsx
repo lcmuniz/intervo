@@ -6,7 +6,12 @@ import { nomeDoPapel } from "@/componentes/papeis";
 import { Selo } from "@/componentes/status";
 import { contexto } from "@/servidor/contexto";
 import { carregarProjeto } from "@/servidor/projeto";
-import { acaoArquivarProjeto, acaoDesvincular, acaoVincular } from "../../../acoes";
+import {
+  acaoArquivarProjeto,
+  acaoDesarquivarProjeto,
+  acaoDesvincular,
+  acaoVincular,
+} from "../../../acoes";
 
 export const metadata: Metadata = { title: "Pessoas" };
 
@@ -95,6 +100,25 @@ export default async function PaginaDePessoas({ params }: { params: Promise<{ id
             enviar="Arquivar este Projeto"
             classeDoBotao={botaoSecundario}
             confirmar="O Projeto sai das listas de todos e não aceita mais alterações."
+            className="flex flex-col items-start gap-2"
+          >
+            <input type="hidden" name="projetoId" value={projeto.id} />
+          </Formulario>
+        </section>
+      )}
+
+      {ehAdministrador && projeto.arquivado && (
+        <section aria-labelledby="desarquivar" className={`mt-8 ${cartao}`}>
+          <h2 id="desarquivar" className={tituloDeSecao}>
+            Desarquivar Projeto
+          </h2>
+          <p className="mt-1 mb-4 text-sm text-apoio">
+            O Projeto volta às listas, e quem continua vinculado recupera o acesso.
+          </p>
+          <Formulario
+            acao={acaoDesarquivarProjeto}
+            enviar="Desarquivar este Projeto"
+            classeDoBotao={botaoSecundario}
             className="flex flex-col items-start gap-2"
           >
             <input type="hidden" name="projetoId" value={projeto.id} />
