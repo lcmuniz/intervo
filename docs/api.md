@@ -67,9 +67,34 @@ Só Administrador e Gerente, nos Projetos a que têm acesso, salvo o repasse.
 
 ### Itens
 
+Só para o Time (Administrador, Gerente e Desenvolvedor do Projeto). O negócio recebe 404.
+
 | Método e caminho | Escopo | O que faz |
 |---|---|---|
-| `GET /api/v1/projetos/{projetoId}/itens` | leitura | Itens das Sprints e do Backlog. Só para o Time |
+| `GET /api/v1/projetos/{projetoId}/itens` | leitura | Itens das Sprints e do Backlog |
+| `POST /api/v1/projetos/{projetoId}/itens` | escrita | Cria um Item no fim do Backlog. Corpo: `{titulo, tipo, descricao?, responsavelId?, pontos?, chamadoId?, epicoId?, anexoIds?}`, com `tipo` `historia`, `defeito` ou `tarefa_tecnica`; `anexoIds` são anexos do Chamado de origem que o Item leva junto. Responde 201 com `{id, numero}` |
+| `GET /api/v1/itens/{itemId}` | leitura | Um Item, com Chamado, Sprint, Épico, responsável, anexos e bloqueadores |
+| `PATCH /api/v1/itens/{itemId}` | escrita | Edita. Mesmos campos da criação, menos `anexoIds`; `null` em `responsavelId`, `pontos`, `chamadoId` ou `epicoId` limpa o campo |
+| `POST /api/v1/itens/{itemId}/cancelar` | escrita | Cancela o Item |
+| `GET /api/v1/itens/{itemId}/alteracoes` | leitura | Registro de alterações do Item |
+| `GET /api/v1/projetos/{projetoId}/backlog` | leitura | O Backlog na Ordem, com bloqueios. Filtro opcional: `epicoId` |
+| `POST /api/v1/itens/{itemId}/ordem` | escrita | Move o Item no Backlog. Corpo: `{movimento}`, com `cima`, `baixo` ou `topo`. Só Administrador e Gerente |
+| `POST /api/v1/itens/{itemId}/bloqueios` | escrita | Registra que o Item é bloqueado por outro. Corpo: `{numero}`, o número do Item bloqueador (12 para I-12) |
+| `DELETE /api/v1/itens/{itemId}/bloqueios/{bloqueadorId}` | escrita | Remove o Bloqueio |
+| `GET /api/v1/projetos/{projetoId}/responsaveis` | leitura | Quem pode ser responsável por Itens do Projeto |
+
+### Épicos
+
+Só para o Time.
+
+| Método e caminho | Escopo | O que faz |
+|---|---|---|
+| `GET /api/v1/projetos/{projetoId}/epicos` | leitura | Épicos do Projeto, abertos primeiro, com progresso |
+| `POST /api/v1/projetos/{projetoId}/epicos` | escrita | Cria. Corpo: `{titulo, descricao?}`. Responde 201 com `{id, numero}` |
+| `GET /api/v1/epicos/{epicoId}` | leitura | Um Épico, com os Itens não cancelados e o progresso |
+| `PATCH /api/v1/epicos/{epicoId}` | escrita | Edita. Corpo: `{titulo?, descricao?}` |
+| `POST /api/v1/epicos/{epicoId}/encerrar` | escrita | Encerra: o Épico não recebe Itens novos |
+| `POST /api/v1/epicos/{epicoId}/reabrir` | escrita | Reabre um Épico encerrado |
 
 Os status de Chamado são `recebido`, `aberto`, `em_analise`, `planejado`, `em_desenvolvimento`, `em_homologacao`, `concluido`, `recusado` e `cancelado`.
 

@@ -1,11 +1,24 @@
-import { listarAlteracoesDoChamado } from "@/casos-de-uso/alteracoes";
+import { listarAlteracoesDoChamado, listarAlteracoesDoItem } from "@/casos-de-uso/alteracoes";
+import { adicionarBloqueio, removerBloqueio } from "@/casos-de-uso/bloqueios";
 import { cancelarChamado } from "@/casos-de-uso/cancelamento";
 import { abrirChamado, buscarChamados, editarChamado, listarChamados, obterChamado } from "@/casos-de-uso/chamados";
 import { comentar, editarComentario, listarComentarios, listarPessoasMencionaveis } from "@/casos-de-uso/comentarios";
 import { repassarChamado } from "@/casos-de-uso/chamado-externo";
+import { criarEpico, editarEpico, encerrarEpico, listarEpicos, obterEpico } from "@/casos-de-uso/epicos";
 import { aceitarHomologacao, reprovarHomologacao } from "@/casos-de-uso/homologacao";
 import type { Contexto } from "@/casos-de-uso/contexto";
-import { buscarItens, listarBacklog } from "@/casos-de-uso/itens";
+import {
+  buscarItens,
+  cancelarItem,
+  criarItem,
+  type DadosDoItem,
+  editarItem,
+  listarBacklog,
+  listarResponsaveisPossiveis,
+  type Movimento,
+  moverItemNoBacklog,
+  obterItem,
+} from "@/casos-de-uso/itens";
 import { listarProjetos } from "@/casos-de-uso/projetos";
 import { mesclarChamado } from "@/casos-de-uso/mesclagem";
 import { reabrirChamado } from "@/casos-de-uso/reabertura";
@@ -31,6 +44,26 @@ type Rota = {
     escrita: boolean,
   ) => Promise<unknown>;
 };
+
+// tipo errado vira um id que não existe, e o caso de uso recusa: nunca limpa o campo sem querer
+const idOuNulo = (valor: unknown) => (valor === null ? null : typeof valor === "string" ? valor : "invalido");
+// número que não é inteiro vira NaN, e o caso de uso recusa
+const numeroOuNulo = (valor: unknown) => (valor === null ? null : typeof valor === "number" ? valor : Number.NaN);
+
+/** Os dados do Item no corpo. Campo ausente fica como em `atual` (PATCH); na criação, `atual` é o Item vazio. */
+function dadosDoItem(corpo: Record<string, unknown>, atual: DadosDoItem = { titulo: "", descricao: "", tipo: "" as TipoDeItem }) {
+  const campo = <K extends keyof DadosDoItem>(nome: K, ler: (valor: unknown) => DadosDoItem[K]) =>
+    corpo[nome] === undefined ? atual[nome] : ler(corpo[nome]);
+  return {
+    titulo: campo("titulo", textoDe),
+    descricao: campo("descricao", textoDe),
+    tipo: campo("tipo", (valor) => textoDe(valor) as TipoDeItem),
+    responsavelId: campo("responsavelId", idOuNulo),
+    pontos: campo("pontos", numeroOuNulo),
+    chamadoId: campo("chamadoId", idOuNulo),
+    epicoId: campo("epicoId", idOuNulo),
+  };
+}
 
 /**
  * As rotas de `/api/v1`. Cada uma só lê o corpo, chama o caso de uso e devolve um JSON enxuto;
@@ -288,6 +321,143 @@ export const rotas: Rota[] = [
         sprint,
         chamado: item.chamado && { id: item.chamado.id, numero: item.chamado.numero },
       }));
+    },
+  },
+  {
+    metodo: "POST",
+    caminho: "/projetos/:projetoId/itens",
+    criado: true,
+    executar: async (ctx, ator, requisicao, { projetoId }) => {
+      const corpo = await corpoJson(requisicao);
+      const anexoIds = Array.isArray(corpo.anexoIds) ? corpo.anexoIds.map(textoDe) : [];
+      const { id, numero } = await criarItem(ctx, ator, { projetoId, ...dadosDoItem(corpo), anexoIds });
+      return { id, numero };
+    },
+  },
+  {
+    metodo: "GET",
+    caminho: "/itens/:itemId",
+    executar: (ctx, ator, _requisicao, { itemId }) => obterItem(ctx, ator, itemId),
+  },
+  {
+    metodo: "PATCH",
+    caminho: "/itens/:itemId",
+    executar: async (ctx, ator, requisicao, { itemId }) => {
+      const corpo = await corpoJson(requisicao);
+      const item = await obterItem(ctx, ator, itemId);
+      await editarItem(
+        ctx,
+        ator,
+        itemId,
+        dadosDoItem(corpo, {
+          titulo: item.titulo,
+          descricao: item.descricao,
+          tipo: item.tipo,
+          responsavelId: item.responsavel?.id ?? null,
+          pontos: item.pontos,
+          chamadoId: item.chamado?.id ?? null,
+          epicoId: item.epico?.id ?? null,
+        }),
+      );
+      return {};
+    },
+  },
+  {
+    metodo: "POST",
+    caminho: "/itens/:itemId/cancelar",
+    executar: async (ctx, ator, _requisicao, { itemId }) => {
+      await cancelarItem(ctx, ator, itemId);
+      return {};
+    },
+  },
+  {
+    metodo: "GET",
+    caminho: "/itens/:itemId/alteracoes",
+    executar: (ctx, ator, _requisicao, { itemId }) => listarAlteracoesDoItem(ctx, ator, itemId),
+  },
+  {
+    metodo: "GET",
+    caminho: "/projetos/:projetoId/backlog",
+    executar: (ctx, ator, requisicao, { projetoId }) =>
+      listarBacklog(ctx, ator, projetoId, new URL(requisicao.url).searchParams.get("epicoId") ?? undefined),
+  },
+  {
+    metodo: "POST",
+    caminho: "/itens/:itemId/ordem",
+    executar: async (ctx, ator, requisicao, { itemId }) => {
+      const corpo = await corpoJson(requisicao);
+      await moverItemNoBacklog(ctx, ator, itemId, textoDe(corpo.movimento) as Movimento);
+      return {};
+    },
+  },
+  {
+    metodo: "POST",
+    caminho: "/itens/:itemId/bloqueios",
+    executar: async (ctx, ator, requisicao, { itemId }) => {
+      const corpo = await corpoJson(requisicao);
+      await adicionarBloqueio(ctx, ator, itemId, typeof corpo.numero === "number" ? corpo.numero : Number.NaN);
+      return {};
+    },
+  },
+  {
+    metodo: "DELETE",
+    caminho: "/itens/:itemId/bloqueios/:bloqueadorId",
+    executar: async (ctx, ator, _requisicao, { itemId, bloqueadorId }) => {
+      await removerBloqueio(ctx, ator, itemId, bloqueadorId);
+      return {};
+    },
+  },
+  {
+    metodo: "GET",
+    caminho: "/projetos/:projetoId/responsaveis",
+    executar: (ctx, ator, _requisicao, { projetoId }) => listarResponsaveisPossiveis(ctx, ator, projetoId),
+  },
+  {
+    metodo: "GET",
+    caminho: "/projetos/:projetoId/epicos",
+    executar: (ctx, ator, _requisicao, { projetoId }) => listarEpicos(ctx, ator, projetoId),
+  },
+  {
+    metodo: "POST",
+    caminho: "/projetos/:projetoId/epicos",
+    criado: true,
+    executar: async (ctx, ator, requisicao, { projetoId }) => {
+      const corpo = await corpoJson(requisicao);
+      return criarEpico(ctx, ator, { projetoId, titulo: textoDe(corpo.titulo), descricao: textoDe(corpo.descricao) });
+    },
+  },
+  {
+    metodo: "GET",
+    caminho: "/epicos/:epicoId",
+    executar: (ctx, ator, _requisicao, { epicoId }) => obterEpico(ctx, ator, epicoId),
+  },
+  {
+    metodo: "PATCH",
+    caminho: "/epicos/:epicoId",
+    executar: async (ctx, ator, requisicao, { epicoId }) => {
+      const corpo = await corpoJson(requisicao);
+      const atual = await obterEpico(ctx, ator, epicoId);
+      await editarEpico(ctx, ator, epicoId, {
+        titulo: corpo.titulo === undefined ? atual.titulo : textoDe(corpo.titulo),
+        descricao: corpo.descricao === undefined ? atual.descricao : textoDe(corpo.descricao),
+      });
+      return {};
+    },
+  },
+  {
+    metodo: "POST",
+    caminho: "/epicos/:epicoId/encerrar",
+    executar: async (ctx, ator, _requisicao, { epicoId }) => {
+      await encerrarEpico(ctx, ator, epicoId);
+      return {};
+    },
+  },
+  {
+    metodo: "POST",
+    caminho: "/epicos/:epicoId/reabrir",
+    executar: async (ctx, ator, _requisicao, { epicoId }) => {
+      await encerrarEpico(ctx, ator, epicoId, false);
+      return {};
     },
   },
 ];
