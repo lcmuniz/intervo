@@ -5,7 +5,7 @@ import { usuarioDoTokenDeApi } from "@/casos-de-uso/tokens-de-api";
 
 const TAMANHO_MAXIMO_DO_CORPO = 1_000_000;
 
-const json = (corpo: unknown, status: number, cabecalhos: Record<string, string> = {}) =>
+export const json = (corpo: unknown, status: number, cabecalhos: Record<string, string> = {}) =>
   Response.json(corpo, { status, headers: { "Cache-Control": "private, no-store", ...cabecalhos } });
 
 /** O corpo JSON da requisição, como objeto. Malformado ou grande demais é erro de negócio (422). */
@@ -30,7 +30,7 @@ export async function responderDaApi(
   ctx: Contexto,
   requisicao: Request,
   opcoes: { escrita?: boolean; criado?: boolean },
-  executar: (ator: Usuario) => Promise<unknown>,
+  executar: (ator: Usuario, escrita: boolean) => Promise<unknown>,
 ) {
   const token = requisicao.headers.get("authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1] ?? "";
   const dono = token ? await usuarioDoTokenDeApi(ctx, token) : null;
@@ -41,7 +41,7 @@ export async function responderDaApi(
     return json({ erro: "Limite de requisições do token atingido. Tente de novo em instantes." }, 429, { "Retry-After": "60" });
   }
   try {
-    return json(await executar(dono.usuario), opcoes.criado ? 201 : 200);
+    return json(await executar(dono.usuario, dono.escrita), opcoes.criado ? 201 : 200);
   } catch (erro) {
     if (erro instanceof AcessoNegado || erro instanceof NaoEncontrado) return json({ erro: "Não encontrado." }, 404);
     if (erro instanceof ErroDeNegocio) return json({ erro: erro.message }, 422);
