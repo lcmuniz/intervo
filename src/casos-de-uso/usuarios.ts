@@ -92,7 +92,7 @@ export async function convidarUsuario(
     throw new ErroDeNegocio(
       "O convite foi registrado, mas o e-mail não pôde ser enviado. Use Reenviar convite.",
     );
-  }
+  }  return { id: usuario.id };
 }
 
 /**

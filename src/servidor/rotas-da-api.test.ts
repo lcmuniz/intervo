@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { atores } from "../../testes/atores";
 import { cenario } from "../../testes/cenario";
@@ -6,7 +7,8 @@ import type { Usuario } from "@/casos-de-uso/acesso";
 import { listarComentarios } from "@/casos-de-uso/comentarios";
 import { LIMITES_PADRAO } from "@/casos-de-uso/tentativas";
 import { criarTokenDeApi, listarTokensDeApi, revogarTokenDeApi } from "@/casos-de-uso/tokens-de-api";
-import { api } from "./rotas-da-api";
+import type { Contexto } from "@/casos-de-uso/contexto";
+import { responderARotaDaApi, rotas } from "./rotas-da-api";
 
 const { ctx, enviados } = contextoDeTeste();
 const { administrador, desenvolvedor, usuarioDeNegocio } = atores(ctx, enviados);
@@ -18,6 +20,22 @@ const pedido = (token: string | null, corpo?: unknown, url = "http://intervo.tes
     headers: { ...(token && { authorization: `Bearer ${token}` }), "content-type": "application/json" },
     body: corpo ? JSON.stringify(corpo) : undefined,
   });
+/** Refaz o pedido no método e caminho dados e o entrega ao despachante, como faria o `route.ts`. */
+const chamar = async (c: Contexto, p: Request, metodo: string, caminho: string) => {
+  const corpo = await p.text();
+  return responderARotaDaApi(
+    c,
+    new Request(`http://intervo.teste/api/v1${caminho}`, { method: metodo, headers: p.headers, body: corpo || undefined }),
+  );
+};
+const api = {
+  listarProjetos: (c: Contexto, p: Request) => chamar(c, p, "GET", "/projetos"),
+  listarChamados: (c: Contexto, p: Request, id: string) => chamar(c, p, "GET", `/projetos/${id}/chamados`),
+  abrirChamado: (c: Contexto, p: Request, id: string) => chamar(c, p, "POST", `/projetos/${id}/chamados`),
+  obterChamado: (c: Contexto, p: Request, id: string) => chamar(c, p, "GET", `/chamados/${id}`),
+  comentar: (c: Contexto, p: Request, id: string) => chamar(c, p, "POST", `/chamados/${id}/comentarios`),
+  listarItens: (c: Contexto, p: Request, id: string) => chamar(c, p, "GET", `/projetos/${id}/itens`),
+};
 const tokenDe = async (ator: Usuario, escrita = false) => (await criarTokenDeApi(ctx, ator, { nome: "Integração", escrita })).token;
 
 test("um token válido lê com os acessos de quem o criou; escrever exige token de escrita", async () => {
@@ -98,4 +116,40 @@ test("acima do limite de requisições do token, 429", async () => {
   expect(recusada.headers.get("retry-after")).toBe("60");
   // o limite é por token
   expect((await api.listarProjetos(limitado, pedido(outro))).status).toBe(200);
+});
+
+test("GET /eu devolve quem é o dono do token e se ele escreve", async () => {
+  const nina = await usuarioDeNegocio("Nina");
+  const resposta = await chamar(ctx, pedido(await tokenDe(nina, true)), "GET", "/eu");
+  expect(resposta.status).toBe(200);
+  expect(await resposta.json()).toEqual({ id: nina.id, nome: nina.nome, email: nina.email, papel: "negocio", escrita: true });
+  expect(await (await chamar(ctx, pedido(await tokenDe(nina)), "GET", "/eu")).json()).toMatchObject({ escrita: false });
+});
+
+test("caminho desconhecido dá 404; método não aceito dá 405 com Allow", async () => {
+  const nina = await usuarioDeNegocio("Nina");
+  const token = await tokenDe(nina, true);
+  for (const caminho of ["/inexistente", "/projetos/x/y/z", "/eu/mais"]) {
+    expect((await chamar(ctx, pedido(token), "GET", caminho)).status).toBe(404);
+  }
+  const recusada = await chamar(ctx, pedido(token), "DELETE", "/projetos/abc/chamados");
+  expect(recusada.status).toBe(405);
+  expect(recusada.headers.get("allow")).toBe("GET, POST");
+});
+
+test("toda rota que não é GET exige token de escrita", async () => {
+  const nina = await usuarioDeNegocio("Nina");
+  const leitura = await tokenDe(nina);
+  for (const rota of rotas.filter((r) => r.metodo !== "GET")) {
+    const caminho = rota.caminho.replace(/:\w+/g, "abc");
+    expect((await chamar(ctx, pedido(leitura, {}), rota.metodo, caminho)).status, `${rota.metodo} ${rota.caminho}`).toBe(403);
+  }
+});
+
+test("docs/api.md lista toda rota da tabela", () => {
+  const documentacao = readFileSync("docs/api.md", "utf8");
+  const faltando = rotas
+    .map((rota) => `${rota.metodo} /api/v1${rota.caminho.replace(/:(\w+)/g, "{$1}")}`)
+    .filter((linha) => !documentacao.includes(`\`${linha}\``));
+  expect(faltando).toEqual([]);
 });

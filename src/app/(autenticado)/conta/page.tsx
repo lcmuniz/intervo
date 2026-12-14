@@ -182,7 +182,7 @@ export default async function PaginaMinhaConta() {
             <Campo nome="nome" id="nome-do-token" titulo="Nome" dica="Para lembrar onde ele é usado, como “ERP da prefeitura”." required maxLength={80} />
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" name="escrita" value="sim" />
-              Permitir escrita: abrir Chamados e comentar
+              Permitir escrita: tudo que o seu papel faz na tela
             </label>
           </Formulario>
         </div>

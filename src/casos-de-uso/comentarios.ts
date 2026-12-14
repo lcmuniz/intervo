@@ -77,6 +77,7 @@ export async function comentar(
   } else {
     await notificarComentarioPublico(ctx, notificacao, citados);
   }
+  return comentarioId;
 }
 
 /**
