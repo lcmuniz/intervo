@@ -218,8 +218,7 @@ const SISTEMA = { email: "sistema@intervo.invalid", username: "sistema", nome: "
  * Devolve quantos avisos foram dados.
  */
 export async function avisarMetasDeAtendimento(ctx: Contexto) {
-  // shortcut: avalia todo Chamado não encerrado, inclusive os já concluídos; se o volume pesar,
-  // guardar o status calculado em coluna e filtrar só os que ainda contam prazo
+  // homologadoEm preenchido equivale a Concluído: comRecalculo o apaga quando o Chamado volta a ter trabalho
   const candidatos = await ctx.db
     .select({
       id: chamados.id,
@@ -231,7 +230,13 @@ export async function avisarMetasDeAtendimento(ctx: Contexto) {
     })
     .from(chamados)
     .innerJoin(projetos, eq(projetos.id, chamados.projetoId))
-    .where(and(isNull(projetos.arquivadoEm), notInArray(chamados.situacao, ["recusado", "cancelado"])));
+    .where(
+      and(
+        isNull(projetos.arquivadoEm),
+        notInArray(chamados.situacao, ["recusado", "cancelado"]),
+        isNull(chamados.homologadoEm),
+      ),
+    );
   if (!candidatos.length) return 0;
 
   const agora = ctx.agora();

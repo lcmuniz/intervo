@@ -1,6 +1,6 @@
 # Intervo: primeira versão
 
-Status: ready-for-agent
+Status: done
 
 Vocabulário conforme `GLOSSARY.md`. Decisão de status calculado conforme `docs/adr/0001-status-do-chamado-calculado-dos-itens.md`.
 

@@ -1,6 +1,6 @@
 # Intervo: terceira versão
 
-Status: needs-triage
+Status: done
 
 Vocabulário conforme `GLOSSARY.md`. Parte da segunda versão (`.scratch/intervo-v2/spec.md`), já entregue. Onde esta especificação contradiz as anteriores, vale esta.
 
