@@ -1,5 +1,3 @@
-import "server-only";
-
 /** Resposta HTTP de um arquivo enviado por usuário, com as proteções de que ele precisa. */
 export function respostaDeAnexo(anexo: {
   nome: string;

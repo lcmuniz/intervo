@@ -41,14 +41,14 @@ Ações respondem 200 com `{}`; criações respondem 201 com `{id}`. Corpos de `
 | Método e caminho | Escopo | O que faz |
 |---|---|---|
 | `GET /api/v1/projetos/{projetoId}/chamados` | leitura | Chamados do Projeto, do mais novo ao mais antigo. Filtros opcionais: `status` (vários separados por vírgula, como `aberto,em_analise`), `tipo` (`problema` ou `funcionalidade`) e `busca` |
-| `POST /api/v1/projetos/{projetoId}/chamados` | escrita | Abre um Chamado. Corpo: `{titulo, descricao, tipo, urgencia}`, com `urgencia` `baixa`, `media` ou `alta`. Só Usuário de negócio abre Chamados. Responde 201 com `{id, numero}` |
-| `GET /api/v1/chamados/{chamadoId}` | leitura | Um Chamado, com status, previsão, os Itens vinculados e a `linhaDoTempo` |
+| `POST /api/v1/projetos/{projetoId}/chamados` | escrita | Abre um Chamado, com anexos opcionais (veja Anexos no envio). Corpo: `{titulo, descricao, tipo, urgencia}`, com `urgencia` `baixa`, `media` ou `alta`. Só Usuário de negócio abre Chamados. Responde 201 com `{id, numero}` |
+| `GET /api/v1/chamados/{chamadoId}` | leitura | Um Chamado, com status, previsão, os Itens vinculados, a `linhaDoTempo` e os `anexos` da abertura |
 | `PATCH /api/v1/chamados/{chamadoId}` | escrita | Edita. Corpo: `{titulo?, descricao?, urgencia?}`. Só o Solicitante |
 | `POST /api/v1/chamados/{chamadoId}/cancelar` | escrita | Cancela. Corpo: `{motivo}` |
 | `POST /api/v1/chamados/{chamadoId}/homologacao/aceitar` | escrita | Aceita a homologação. Corpo: `{nota?, comentario?}`, com `nota` inteira de 1 a 5. Só o Solicitante, com o Chamado Em homologação |
 | `POST /api/v1/chamados/{chamadoId}/homologacao/reprovar` | escrita | Reprova a homologação. Corpo: `{motivo}` |
 | `GET /api/v1/chamados/{chamadoId}/comentarios` | leitura | Comentários, do mais antigo ao mais novo, com anexos. O negócio não vê os internos |
-| `POST /api/v1/chamados/{chamadoId}/comentarios` | escrita | Comenta. Corpo: `{texto, interno?, paraOSolicitante?}`; `interno: true` só para o Time, `paraOSolicitante: true` manda ao Solicitante externo. Responde 201 com `{id}` |
+| `POST /api/v1/chamados/{chamadoId}/comentarios` | escrita | Comenta, com anexos opcionais. Corpo: `{texto, interno?, paraOSolicitante?}`; `interno: true` só para o Time, `paraOSolicitante: true` manda ao Solicitante externo. Responde 201 com `{id}` |
 | `PATCH /api/v1/comentarios/{comentarioId}` | escrita | Corrige o texto do próprio comentário. Corpo: `{texto}` |
 | `GET /api/v1/chamados/{chamadoId}/alteracoes` | leitura | Registro de alterações do Chamado e dos comentários: `[{campo, valorAnterior, valorNovo, comentarioId, autor, em}]`. Só para o Time |
 
@@ -155,6 +155,29 @@ Só Administrador e Gerente do Projeto. A leitura da configuração de Sprints v
 | `DELETE /api/v1/webhooks/{webhookId}` | escrita | Apaga o Webhook de saída e suas Entregas |
 | `POST /api/v1/entregas/{entregaId}/reenviar` | escrita | Devolve à fila uma Entrega que falhou |
 | `GET /api/v1/painel` | leitura | Painel do gestor |
+
+### Notificações e anexos
+
+Cada pessoa vê e marca só as próprias notificações.
+
+| Método e caminho | Escopo | O que faz |
+|---|---|---|
+| `GET /api/v1/notificacoes` | leitura | `{naoLidas, notificacoes}`, da mais nova à mais antiga. Filtros opcionais: `naoLidas=true` e `limite` (até 200; padrão 100) |
+| `POST /api/v1/notificacoes/{notificacaoId}/lida` | escrita | Marca como lida |
+| `POST /api/v1/notificacoes/{notificacaoId}/nao-lida` | escrita | Marca como não lida |
+| `POST /api/v1/notificacoes/lidas` | escrita | Marca todas como lidas |
+| `GET /api/v1/anexos/{anexoId}` | leitura | Baixa o arquivo, com o mesmo acesso da tela: quem vê o Chamado vê os anexos dele, e anexo de comentário interno só o Time. Os ids vêm em `anexos` de `GET /chamados/{chamadoId}` e dos comentários |
+
+## Anexos no envio
+
+Abrir Chamado e comentar aceitam arquivos. Para mandá-los, use `multipart/form-data` com o corpo JSON de sempre na parte `dados` e cada arquivo numa parte `anexos`. Valem os limites da tela: até 5 arquivos, com o tamanho máximo e os tipos aceitos da instalação. A requisição precisa de `Content-Length`. Sem arquivos, as rotas seguem aceitando JSON.
+
+```bash
+curl -X POST https://intervo.exemplo/api/v1/projetos/<projetoId>/chamados \
+  -H "Authorization: Bearer intervo_..." \
+  -F 'dados={"titulo": "Guia não emite", "descricao": "Tela em branco.", "tipo": "problema", "urgencia": "alta"}' \
+  -F "anexos=@tela.png;type=image/png"
+```
 
 Os status de Chamado são `recebido`, `aberto`, `em_analise`, `planejado`, `em_desenvolvimento`, `em_homologacao`, `concluido`, `recusado` e `cancelado`.
 

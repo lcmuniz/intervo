@@ -1,4 +1,5 @@
 import { listarAlteracoesDoChamado, listarAlteracoesDoItem } from "@/casos-de-uso/alteracoes";
+import { obterAnexo } from "@/casos-de-uso/anexos";
 import { configurarAutomacao, listarAutomacoes } from "@/casos-de-uso/automacoes";
 import { adicionarBloqueio, removerBloqueio } from "@/casos-de-uso/bloqueios";
 import { cancelarChamado } from "@/casos-de-uso/cancelamento";
@@ -36,6 +37,12 @@ import { mesclarChamado } from "@/casos-de-uso/mesclagem";
 import { reabrirChamado } from "@/casos-de-uso/reabertura";
 import { configurarMetasDeAtendimento } from "@/casos-de-uso/metas";
 import { obterMetricas } from "@/casos-de-uso/metricas";
+import {
+  listarNotificacoes,
+  marcarNotificacaoComoLida,
+  marcarNotificacaoComoNaoLida,
+  marcarTodasComoLidas,
+} from "@/casos-de-uso/notificacoes";
 import { obterPainel } from "@/casos-de-uso/painel";
 import { configurarLimitesDeParado } from "@/casos-de-uso/parados";
 import { obterProgressoDasSprints } from "@/casos-de-uso/progresso";
@@ -69,7 +76,8 @@ import {
 import { aceitarChamado, listarChamadosAguardandoTriagem, recusarChamado } from "@/casos-de-uso/triagem";
 import type { Papel, StatusDoItem, TipoDeChamado, TipoDeItem, Urgencia } from "@/db/esquema";
 import type { Usuario } from "@/casos-de-uso/acesso";
-import { corpoJson, json, responderDaApi, textoDe } from "./api";
+import { corpoComAnexos, corpoJson, json, responderDaApi, textoDe } from "./api";
+import { respostaDeAnexo } from "./resposta-de-anexo";
 
 type Metodo = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -175,13 +183,14 @@ export const rotas: Rota[] = [
     caminho: "/projetos/:projetoId/chamados",
     criado: true,
     executar: async (ctx, ator, requisicao, { projetoId }) => {
-      const corpo = await corpoJson(requisicao);
+      const { corpo, anexos } = await corpoComAnexos(ctx, requisicao);
       const { id, numero } = await abrirChamado(ctx, ator, {
         projetoId,
         titulo: textoDe(corpo.titulo),
         descricao: textoDe(corpo.descricao),
         tipo: textoDe(corpo.tipo) as TipoDeChamado,
         urgencia: textoDe(corpo.urgencia) as Urgencia,
+        anexos,
       });
       return { id, numero };
     },
@@ -204,6 +213,7 @@ export const rotas: Rota[] = [
         previsao: c.previsao,
         itens: c.itens.map((item) => ({ id: item.id, titulo: item.titulo, status: item.status, cancelado: item.cancelado })),
         linhaDoTempo: c.linhaDoTempo,
+        anexos: c.anexos,
       };
     },
   },
@@ -212,11 +222,12 @@ export const rotas: Rota[] = [
     caminho: "/chamados/:chamadoId/comentarios",
     criado: true,
     executar: async (ctx, ator, requisicao, { chamadoId }) => {
-      const corpo = await corpoJson(requisicao);
+      const { corpo, anexos } = await corpoComAnexos(ctx, requisicao);
       const id = await comentar(ctx, ator, chamadoId, {
         texto: textoDe(corpo.texto),
         interno: corpo.interno === true,
         paraOSolicitante: corpo.paraOSolicitante === true,
+        anexos,
       });
       return { id };
     },
@@ -756,6 +767,32 @@ export const rotas: Rota[] = [
     },
   },
   acao("/entregas/:entregaId/reenviar", reenviarEntrega),
+  {
+    metodo: "GET",
+    caminho: "/notificacoes",
+    executar: (ctx, ator, requisicao) => {
+      const consulta = new URL(requisicao.url).searchParams;
+      return listarNotificacoes(ctx, ator, {
+        somenteNaoLidas: consulta.get("naoLidas") === "true",
+        limite: Number(consulta.get("limite")) || undefined,
+      });
+    },
+  },
+  acao("/notificacoes/:notificacaoId/lida", marcarNotificacaoComoLida),
+  acao("/notificacoes/:notificacaoId/nao-lida", marcarNotificacaoComoNaoLida),
+  {
+    metodo: "POST",
+    caminho: "/notificacoes/lidas",
+    executar: async (ctx, ator) => {
+      await marcarTodasComoLidas(ctx, ator);
+      return {};
+    },
+  },
+  {
+    metodo: "GET",
+    caminho: "/anexos/:anexoId",
+    executar: async (ctx, ator, _requisicao, { anexoId }) => respostaDeAnexo(await obterAnexo(ctx, ator, anexoId)),
+  },
 ];
 
 /** Os parâmetros do padrão, se o caminho casar com ele; senão null. */
