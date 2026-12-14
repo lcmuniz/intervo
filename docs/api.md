@@ -52,6 +52,19 @@ Ações respondem 200 com `{}`; criações respondem 201 com `{id}`. Corpos de `
 | `PATCH /api/v1/comentarios/{comentarioId}` | escrita | Corrige o texto do próprio comentário. Corpo: `{texto}` |
 | `GET /api/v1/chamados/{chamadoId}/alteracoes` | leitura | Registro de alterações do Chamado e dos comentários: `[{campo, valorAnterior, valorNovo, comentarioId, autor, em}]`. Só para o Time |
 
+### Triagem
+
+Só Administrador e Gerente, nos Projetos a que têm acesso, salvo o repasse.
+
+| Método e caminho | Escopo | O que faz |
+|---|---|---|
+| `GET /api/v1/triagem` | leitura | Chamados Abertos que aguardam Triagem, do mais antigo ao mais novo, com `paradoHaDias` |
+| `POST /api/v1/chamados/{chamadoId}/aceitar` | escrita | Aceita: o Chamado vai para Em análise |
+| `POST /api/v1/chamados/{chamadoId}/recusar` | escrita | Recusa. Corpo: `{motivo, duplicadoDeId?}`; o motivo fica visível ao negócio |
+| `POST /api/v1/chamados/{chamadoId}/repassar` | escrita | Leva um Chamado externo Recebido para a Triagem. Só Usuário de negócio |
+| `POST /api/v1/chamados/{chamadoId}/mesclar` | escrita | Mescla este Chamado, duplicado, no original. Corpo: `{originalId}` |
+| `POST /api/v1/chamados/{chamadoId}/reabrir` | escrita | Reabre um Chamado Concluído ou Recusado. Corpo: `{}` para Recusado; para Concluído, `{itemId}` (um Item Concluído do Chamado) ou `{novoItem: {titulo, tipo, descricao?}}` |
+
 ### Itens
 
 | Método e caminho | Escopo | O que faz |

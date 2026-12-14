@@ -6,9 +6,14 @@ Especificação: `.scratch/intervo-v5/spec.md` (história 4).
 
 **Blocked by:** 01
 
-**Status:** todo
+**Status:** done
 
-- [ ] `GET /triagem`
-- [ ] `POST /chamados/:id/aceitar`, `/recusar` (`{motivo, duplicadoDeId?}`), `/repassar`, `/mesclar` (`{originalId}`), `/reabrir` (`{motivo}`)
-- [ ] Testes de rota e de papel
-- [ ] `docs/api.md`
+- [x] `GET /triagem`
+- [x] `POST /chamados/:id/aceitar`, `/recusar` (`{motivo, duplicadoDeId?}`), `/repassar`, `/mesclar` (`{originalId}`), `/reabrir` (`{motivo}`)
+- [x] Testes de rota e de papel
+- [x] `docs/api.md`
+
+## Notas da implementação
+
+- `/reabrir` segue o caso de uso, não o `{motivo}` do ticket: `reabrirChamado` não tem motivo. O corpo é `{}` para Recusado e `{itemId}` ou `{novoItem: {titulo, tipo, descricao?}}` para Concluído, como as opções da tela.
+- Testes em `src/servidor/api-triagem.test.ts`: o ciclo do Gerente (aceitar, recusar, mesclar, reabrir), o repasse pelo negócio e os papéis que recebem 404.

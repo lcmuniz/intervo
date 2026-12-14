@@ -2,12 +2,16 @@ import { listarAlteracoesDoChamado } from "@/casos-de-uso/alteracoes";
 import { cancelarChamado } from "@/casos-de-uso/cancelamento";
 import { abrirChamado, buscarChamados, editarChamado, listarChamados, obterChamado } from "@/casos-de-uso/chamados";
 import { comentar, editarComentario, listarComentarios, listarPessoasMencionaveis } from "@/casos-de-uso/comentarios";
+import { repassarChamado } from "@/casos-de-uso/chamado-externo";
 import { aceitarHomologacao, reprovarHomologacao } from "@/casos-de-uso/homologacao";
 import type { Contexto } from "@/casos-de-uso/contexto";
 import { buscarItens, listarBacklog } from "@/casos-de-uso/itens";
 import { listarProjetos } from "@/casos-de-uso/projetos";
+import { mesclarChamado } from "@/casos-de-uso/mesclagem";
+import { reabrirChamado } from "@/casos-de-uso/reabertura";
 import { listarSprints } from "@/casos-de-uso/sprints";
-import type { TipoDeChamado, Urgencia } from "@/db/esquema";
+import { aceitarChamado, listarChamadosAguardandoTriagem, recusarChamado } from "@/casos-de-uso/triagem";
+import type { TipoDeChamado, TipoDeItem, Urgencia } from "@/db/esquema";
 import type { Usuario } from "@/casos-de-uso/acesso";
 import { corpoJson, json, responderDaApi, textoDe } from "./api";
 
@@ -202,6 +206,63 @@ export const rotas: Rota[] = [
       const termo = new URL(requisicao.url).searchParams.get("q") ?? "";
       const [chamados, itens] = await Promise.all([buscarChamados(ctx, ator, termo), buscarItens(ctx, ator, termo)]);
       return { chamados, itens };
+    },
+  },
+  {
+    metodo: "GET",
+    caminho: "/triagem",
+    executar: (ctx, ator) => listarChamadosAguardandoTriagem(ctx, ator),
+  },
+  {
+    metodo: "POST",
+    caminho: "/chamados/:chamadoId/aceitar",
+    executar: async (ctx, ator, _requisicao, { chamadoId }) => {
+      await aceitarChamado(ctx, ator, chamadoId);
+      return {};
+    },
+  },
+  {
+    metodo: "POST",
+    caminho: "/chamados/:chamadoId/recusar",
+    executar: async (ctx, ator, requisicao, { chamadoId }) => {
+      const corpo = await corpoJson(requisicao);
+      await recusarChamado(ctx, ator, chamadoId, {
+        motivo: textoDe(corpo.motivo),
+        duplicadoDeId: textoDe(corpo.duplicadoDeId),
+      });
+      return {};
+    },
+  },
+  {
+    metodo: "POST",
+    caminho: "/chamados/:chamadoId/repassar",
+    executar: async (ctx, ator, _requisicao, { chamadoId }) => {
+      await repassarChamado(ctx, ator, chamadoId);
+      return {};
+    },
+  },
+  {
+    metodo: "POST",
+    caminho: "/chamados/:chamadoId/mesclar",
+    executar: async (ctx, ator, requisicao, { chamadoId }) => {
+      const corpo = await corpoJson(requisicao);
+      await mesclarChamado(ctx, ator, chamadoId, textoDe(corpo.originalId));
+      return {};
+    },
+  },
+  {
+    metodo: "POST",
+    caminho: "/chamados/:chamadoId/reabrir",
+    executar: async (ctx, ator, requisicao, { chamadoId }) => {
+      const corpo = await corpoJson(requisicao);
+      const novoItem = corpo.novoItem && typeof corpo.novoItem === "object" ? (corpo.novoItem as Record<string, unknown>) : null;
+      await reabrirChamado(ctx, ator, chamadoId, {
+        itemId: textoDe(corpo.itemId) || undefined,
+        novoItem: novoItem
+          ? { titulo: textoDe(novoItem.titulo), descricao: textoDe(novoItem.descricao), tipo: textoDe(novoItem.tipo) as TipoDeItem }
+          : undefined,
+      });
+      return {};
     },
   },
   {
