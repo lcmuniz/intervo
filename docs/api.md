@@ -1,6 +1,6 @@
 # API do Intervo (v1)
 
-A API serve para outro sistema consultar e abrir Chamados em nome de uma pessoa. Cada pessoa cria os próprios tokens em **Minha conta → Tokens de API** e escolhe, na criação, se o token só lê ou também escreve. O token age com os acessos de quem o criou: vê os mesmos Projetos e Chamados e faz o que essa pessoa faria na tela. O token aparece uma única vez. Revogar vale na hora.
+A API serve para outro sistema, ou um agente de IA, trabalhar no Intervo em nome de uma pessoa, com o que o papel dela permite na tela. Cada pessoa cria os próprios tokens em **Minha conta → Tokens de API** e escolhe, na criação, se o token só lê ou também escreve. O token age com os acessos de quem o criou: vê os mesmos Projetos e Chamados e faz o que essa pessoa faria na tela. O token aparece uma única vez. Revogar vale na hora.
 
 ## Autenticação
 
@@ -25,14 +25,37 @@ Respostas e corpos são JSON. Datas vêm em ISO 8601 (UTC).
 
 Toda rota que não é `GET` exige token de escrita.
 
+Ações respondem 200 com `{}`; criações respondem 201 com `{id}`. Corpos de `PATCH` só precisam dos campos que mudam.
+
+### Conta e Projetos
+
 | Método e caminho | Escopo | O que faz |
 |---|---|---|
 | `GET /api/v1/eu` | leitura | Quem é o dono do token: `{id, nome, email, papel, escrita}` |
 | `GET /api/v1/projetos` | leitura | Projetos ativos que a pessoa alcança: `[{id, nome}]` |
+| `GET /api/v1/projetos/{projetoId}/pessoas-mencionaveis` | leitura | Quem pode ser citado com `@username` nos comentários do Projeto: `[{username, nome, negocio}]` |
+| `GET /api/v1/busca` | leitura | Busca como a da tela, por `q` (texto, `#123` ou `I-42`): `{chamados, itens}`. Itens só para o Time |
+
+### Chamados
+
+| Método e caminho | Escopo | O que faz |
+|---|---|---|
 | `GET /api/v1/projetos/{projetoId}/chamados` | leitura | Chamados do Projeto, do mais novo ao mais antigo. Filtros opcionais: `status` (vários separados por vírgula, como `aberto,em_analise`), `tipo` (`problema` ou `funcionalidade`) e `busca` |
 | `POST /api/v1/projetos/{projetoId}/chamados` | escrita | Abre um Chamado. Corpo: `{titulo, descricao, tipo, urgencia}`, com `urgencia` `baixa`, `media` ou `alta`. Só Usuário de negócio abre Chamados. Responde 201 com `{id, numero}` |
-| `GET /api/v1/chamados/{chamadoId}` | leitura | Um Chamado, com status, previsão e os Itens vinculados |
-| `POST /api/v1/chamados/{chamadoId}/comentarios` | escrita | Comenta. Corpo: `{texto, interno?}`; `interno: true` só para o Time. Responde 201 com `{id}` |
+| `GET /api/v1/chamados/{chamadoId}` | leitura | Um Chamado, com status, previsão, os Itens vinculados e a `linhaDoTempo` |
+| `PATCH /api/v1/chamados/{chamadoId}` | escrita | Edita. Corpo: `{titulo?, descricao?, urgencia?}`. Só o Solicitante |
+| `POST /api/v1/chamados/{chamadoId}/cancelar` | escrita | Cancela. Corpo: `{motivo}` |
+| `POST /api/v1/chamados/{chamadoId}/homologacao/aceitar` | escrita | Aceita a homologação. Corpo: `{nota?, comentario?}`, com `nota` inteira de 1 a 5. Só o Solicitante, com o Chamado Em homologação |
+| `POST /api/v1/chamados/{chamadoId}/homologacao/reprovar` | escrita | Reprova a homologação. Corpo: `{motivo}` |
+| `GET /api/v1/chamados/{chamadoId}/comentarios` | leitura | Comentários, do mais antigo ao mais novo, com anexos. O negócio não vê os internos |
+| `POST /api/v1/chamados/{chamadoId}/comentarios` | escrita | Comenta. Corpo: `{texto, interno?, paraOSolicitante?}`; `interno: true` só para o Time, `paraOSolicitante: true` manda ao Solicitante externo. Responde 201 com `{id}` |
+| `PATCH /api/v1/comentarios/{comentarioId}` | escrita | Corrige o texto do próprio comentário. Corpo: `{texto}` |
+| `GET /api/v1/chamados/{chamadoId}/alteracoes` | leitura | Registro de alterações do Chamado e dos comentários: `[{campo, valorAnterior, valorNovo, comentarioId, autor, em}]`. Só para o Time |
+
+### Itens
+
+| Método e caminho | Escopo | O que faz |
+|---|---|---|
 | `GET /api/v1/projetos/{projetoId}/itens` | leitura | Itens das Sprints e do Backlog. Só para o Time |
 
 Os status de Chamado são `recebido`, `aberto`, `em_analise`, `planejado`, `em_desenvolvimento`, `em_homologacao`, `concluido`, `recusado` e `cancelado`.

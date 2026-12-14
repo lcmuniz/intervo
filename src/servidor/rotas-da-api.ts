@@ -1,7 +1,10 @@
-import { abrirChamado, listarChamados, obterChamado } from "@/casos-de-uso/chamados";
-import { comentar } from "@/casos-de-uso/comentarios";
+import { listarAlteracoesDoChamado } from "@/casos-de-uso/alteracoes";
+import { cancelarChamado } from "@/casos-de-uso/cancelamento";
+import { abrirChamado, buscarChamados, editarChamado, listarChamados, obterChamado } from "@/casos-de-uso/chamados";
+import { comentar, editarComentario, listarComentarios, listarPessoasMencionaveis } from "@/casos-de-uso/comentarios";
+import { aceitarHomologacao, reprovarHomologacao } from "@/casos-de-uso/homologacao";
 import type { Contexto } from "@/casos-de-uso/contexto";
-import { listarBacklog } from "@/casos-de-uso/itens";
+import { buscarItens, listarBacklog } from "@/casos-de-uso/itens";
 import { listarProjetos } from "@/casos-de-uso/projetos";
 import { listarSprints } from "@/casos-de-uso/sprints";
 import type { TipoDeChamado, Urgencia } from "@/db/esquema";
@@ -104,6 +107,7 @@ export const rotas: Rota[] = [
         abertoEm: c.abertoEm,
         previsao: c.previsao,
         itens: c.itens.map((item) => ({ id: item.id, titulo: item.titulo, status: item.status, cancelado: item.cancelado })),
+        linhaDoTempo: c.linhaDoTempo,
       };
     },
   },
@@ -113,8 +117,91 @@ export const rotas: Rota[] = [
     criado: true,
     executar: async (ctx, ator, requisicao, { chamadoId }) => {
       const corpo = await corpoJson(requisicao);
-      const id = await comentar(ctx, ator, chamadoId, { texto: textoDe(corpo.texto), interno: corpo.interno === true });
+      const id = await comentar(ctx, ator, chamadoId, {
+        texto: textoDe(corpo.texto),
+        interno: corpo.interno === true,
+        paraOSolicitante: corpo.paraOSolicitante === true,
+      });
       return { id };
+    },
+  },
+  {
+    metodo: "PATCH",
+    caminho: "/chamados/:chamadoId",
+    executar: async (ctx, ator, requisicao, { chamadoId }) => {
+      const corpo = await corpoJson(requisicao);
+      const atual = await obterChamado(ctx, ator, chamadoId);
+      // PATCH: campo ausente fica como está; presente com tipo errado vira "" e o caso de uso recusa
+      const campo = (nome: "titulo" | "descricao" | "urgencia") =>
+        corpo[nome] === undefined ? atual[nome] : textoDe(corpo[nome]);
+      await editarChamado(ctx, ator, chamadoId, {
+        titulo: campo("titulo"),
+        descricao: campo("descricao"),
+        urgencia: campo("urgencia") as Urgencia,
+      });
+      return {};
+    },
+  },
+  {
+    metodo: "POST",
+    caminho: "/chamados/:chamadoId/cancelar",
+    executar: async (ctx, ator, requisicao, { chamadoId }) => {
+      const corpo = await corpoJson(requisicao);
+      await cancelarChamado(ctx, ator, chamadoId, { motivo: textoDe(corpo.motivo) });
+      return {};
+    },
+  },
+  {
+    metodo: "POST",
+    caminho: "/chamados/:chamadoId/homologacao/aceitar",
+    executar: async (ctx, ator, requisicao, { chamadoId }) => {
+      const corpo = await corpoJson(requisicao);
+      // nota que não é número vira NaN, e o caso de uso recusa
+      const nota = corpo.nota === undefined || corpo.nota === null ? null : typeof corpo.nota === "number" ? corpo.nota : Number.NaN;
+      await aceitarHomologacao(ctx, ator, chamadoId, { nota, comentario: textoDe(corpo.comentario) });
+      return {};
+    },
+  },
+  {
+    metodo: "POST",
+    caminho: "/chamados/:chamadoId/homologacao/reprovar",
+    executar: async (ctx, ator, requisicao, { chamadoId }) => {
+      const corpo = await corpoJson(requisicao);
+      await reprovarHomologacao(ctx, ator, chamadoId, { motivo: textoDe(corpo.motivo) });
+      return {};
+    },
+  },
+  {
+    metodo: "GET",
+    caminho: "/chamados/:chamadoId/comentarios",
+    executar: (ctx, ator, _requisicao, { chamadoId }) => listarComentarios(ctx, ator, chamadoId),
+  },
+  {
+    metodo: "PATCH",
+    caminho: "/comentarios/:comentarioId",
+    executar: async (ctx, ator, requisicao, { comentarioId }) => {
+      const corpo = await corpoJson(requisicao);
+      await editarComentario(ctx, ator, comentarioId, { texto: textoDe(corpo.texto) });
+      return {};
+    },
+  },
+  {
+    metodo: "GET",
+    caminho: "/chamados/:chamadoId/alteracoes",
+    executar: (ctx, ator, _requisicao, { chamadoId }) => listarAlteracoesDoChamado(ctx, ator, chamadoId),
+  },
+  {
+    metodo: "GET",
+    caminho: "/projetos/:projetoId/pessoas-mencionaveis",
+    executar: (ctx, ator, _requisicao, { projetoId }) => listarPessoasMencionaveis(ctx, ator, projetoId),
+  },
+  {
+    metodo: "GET",
+    caminho: "/busca",
+    executar: async (ctx, ator, requisicao) => {
+      const termo = new URL(requisicao.url).searchParams.get("q") ?? "";
+      const [chamados, itens] = await Promise.all([buscarChamados(ctx, ator, termo), buscarItens(ctx, ator, termo)]);
+      return { chamados, itens };
     },
   },
   {
