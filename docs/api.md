@@ -96,6 +96,24 @@ Só para o Time.
 | `POST /api/v1/epicos/{epicoId}/encerrar` | escrita | Encerra: o Épico não recebe Itens novos |
 | `POST /api/v1/epicos/{epicoId}/reabrir` | escrita | Reabre um Épico encerrado |
 
+### Sprints e Quadro
+
+Só para o Time, salvo o Progresso da sprint, que o negócio também vê.
+
+| Método e caminho | Escopo | O que faz |
+|---|---|---|
+| `GET /api/v1/projetos/{projetoId}/sprints` | leitura | Sprints do Projeto, com os Itens de cada uma |
+| `POST /api/v1/projetos/{projetoId}/sprints` | escrita | Cria uma Sprint planejada. Corpo: `{inicio?, fim?}` (AAAA-MM-DD); sem datas, segue a configuração de Sprints do Projeto. Responde 201 com `{id, numero, nome, inicio, fim}` |
+| `PATCH /api/v1/sprints/{sprintId}` | escrita | Renomeia e muda as datas. Corpo: `{nome?, inicio?, fim?}`; `inicio` e `fim` vão juntos |
+| `POST /api/v1/sprints/{sprintId}/iniciar` | escrita | Inicia; só uma Sprint ativa por Projeto |
+| `POST /api/v1/sprints/{sprintId}/encerrar` | escrita | Encerra; os Itens não concluídos voltam ao Backlog |
+| `POST /api/v1/sprints/{sprintId}/cancelar` | escrita | Cancela uma Sprint planejada; os Itens voltam ao Backlog |
+| `POST /api/v1/itens/{itemId}/sprint` | escrita | Põe o Item numa Sprint planejada ou ativa. Corpo: `{sprintId}`, ou `{sprintId: null}` para devolver ao Backlog |
+| `GET /api/v1/projetos/{projetoId}/quadro` | leitura | O Quadro da Sprint ativa: `{sprint, colunas, responsaveis, responsavelId}`, com uma coluna por status. Filtro opcional: `responsavelId` |
+| `POST /api/v1/itens/{itemId}/status` | escrita | Move o Item da Sprint ativa no Quadro. Corpo: `{status}`, com `a_fazer`, `em_andamento`, `em_revisao` ou `concluido`. Responde `{bloqueadoPor}`: mover é permitido, mas a lista avisa os bloqueadores pendentes |
+| `GET /api/v1/projetos/{projetoId}/progresso` | leitura | Progresso da sprint: a ativa e as encerradas, como a tela mostra ao negócio |
+| `GET /api/v1/projetos/{projetoId}/metricas` | leitura | Métricas do Projeto |
+
 Os status de Chamado são `recebido`, `aberto`, `em_analise`, `planejado`, `em_desenvolvimento`, `em_homologacao`, `concluido`, `recusado` e `cancelado`.
 
 ## Exemplo: abrir um Chamado

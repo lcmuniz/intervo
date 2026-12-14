@@ -6,7 +6,7 @@ import { comentar, editarComentario, listarComentarios, listarPessoasMencionavei
 import { repassarChamado } from "@/casos-de-uso/chamado-externo";
 import { criarEpico, editarEpico, encerrarEpico, listarEpicos, obterEpico } from "@/casos-de-uso/epicos";
 import { aceitarHomologacao, reprovarHomologacao } from "@/casos-de-uso/homologacao";
-import type { Contexto } from "@/casos-de-uso/contexto";
+import { type Contexto, ErroDeNegocio } from "@/casos-de-uso/contexto";
 import {
   buscarItens,
   cancelarItem,
@@ -22,9 +22,21 @@ import {
 import { listarProjetos } from "@/casos-de-uso/projetos";
 import { mesclarChamado } from "@/casos-de-uso/mesclagem";
 import { reabrirChamado } from "@/casos-de-uso/reabertura";
-import { listarSprints } from "@/casos-de-uso/sprints";
+import { obterMetricas } from "@/casos-de-uso/metricas";
+import { obterProgressoDasSprints } from "@/casos-de-uso/progresso";
+import { mudarStatusDoItem, obterQuadro } from "@/casos-de-uso/quadro";
+import {
+  cancelarSprint,
+  criarSprint,
+  editarDatasDaSprint,
+  encerrarSprint,
+  iniciarSprint,
+  listarSprints,
+  moverItemParaSprint,
+  renomearSprint,
+} from "@/casos-de-uso/sprints";
 import { aceitarChamado, listarChamadosAguardandoTriagem, recusarChamado } from "@/casos-de-uso/triagem";
-import type { TipoDeChamado, TipoDeItem, Urgencia } from "@/db/esquema";
+import type { StatusDoItem, TipoDeChamado, TipoDeItem, Urgencia } from "@/db/esquema";
 import type { Usuario } from "@/casos-de-uso/acesso";
 import { corpoJson, json, responderDaApi, textoDe } from "./api";
 
@@ -459,6 +471,103 @@ export const rotas: Rota[] = [
       await encerrarEpico(ctx, ator, epicoId, false);
       return {};
     },
+  },
+  {
+    metodo: "GET",
+    caminho: "/projetos/:projetoId/sprints",
+    executar: (ctx, ator, _requisicao, { projetoId }) => listarSprints(ctx, ator, projetoId),
+  },
+  {
+    metodo: "POST",
+    caminho: "/projetos/:projetoId/sprints",
+    criado: true,
+    executar: async (ctx, ator, requisicao, { projetoId }) => {
+      const corpo = await corpoJson(requisicao);
+      // sem datas, a Sprint segue a configuração do Projeto, como na tela
+      return criarSprint(ctx, ator, {
+        projetoId,
+        inicio: textoDe(corpo.inicio) || undefined,
+        fim: textoDe(corpo.fim) || undefined,
+      });
+    },
+  },
+  {
+    metodo: "PATCH",
+    caminho: "/sprints/:sprintId",
+    executar: async (ctx, ator, requisicao, { sprintId }) => {
+      const corpo = await corpoJson(requisicao);
+      const datas = corpo.inicio !== undefined || corpo.fim !== undefined;
+      if (datas && (corpo.inicio === undefined || corpo.fim === undefined)) {
+        throw new ErroDeNegocio("Informe início e fim juntos.");
+      }
+      if (corpo.nome !== undefined) await renomearSprint(ctx, ator, sprintId, { nome: textoDe(corpo.nome) });
+      if (datas) await editarDatasDaSprint(ctx, ator, sprintId, { inicio: textoDe(corpo.inicio), fim: textoDe(corpo.fim) });
+      return {};
+    },
+  },
+  {
+    metodo: "POST",
+    caminho: "/sprints/:sprintId/iniciar",
+    executar: async (ctx, ator, _requisicao, { sprintId }) => {
+      await iniciarSprint(ctx, ator, sprintId);
+      return {};
+    },
+  },
+  {
+    metodo: "POST",
+    caminho: "/sprints/:sprintId/encerrar",
+    executar: async (ctx, ator, _requisicao, { sprintId }) => {
+      await encerrarSprint(ctx, ator, sprintId);
+      return {};
+    },
+  },
+  {
+    metodo: "POST",
+    caminho: "/sprints/:sprintId/cancelar",
+    executar: async (ctx, ator, _requisicao, { sprintId }) => {
+      await cancelarSprint(ctx, ator, sprintId);
+      return {};
+    },
+  },
+  {
+    metodo: "POST",
+    caminho: "/itens/:itemId/sprint",
+    executar: async (ctx, ator, requisicao, { itemId }) => {
+      const corpo = await corpoJson(requisicao);
+      // `null` devolve ao Backlog; ausente ou de outro tipo é erro, para não tirar da Sprint por engano
+      if (corpo.sprintId !== null && typeof corpo.sprintId !== "string") {
+        throw new ErroDeNegocio("Informe sprintId, ou null para o Backlog.");
+      }
+      await moverItemParaSprint(ctx, ator, itemId, corpo.sprintId);
+      return {};
+    },
+  },
+  {
+    metodo: "GET",
+    caminho: "/projetos/:projetoId/quadro",
+    executar: (ctx, ator, requisicao, { projetoId }) =>
+      obterQuadro(ctx, ator, projetoId, {
+        responsavelId: new URL(requisicao.url).searchParams.get("responsavelId") ?? undefined,
+      }),
+  },
+  {
+    metodo: "POST",
+    caminho: "/itens/:itemId/status",
+    executar: async (ctx, ator, requisicao, { itemId }) => {
+      const corpo = await corpoJson(requisicao);
+      // mover é permitido mesmo bloqueado; `bloqueadoPor` avisa, como a tela
+      return mudarStatusDoItem(ctx, ator, itemId, textoDe(corpo.status) as StatusDoItem);
+    },
+  },
+  {
+    metodo: "GET",
+    caminho: "/projetos/:projetoId/progresso",
+    executar: (ctx, ator, _requisicao, { projetoId }) => obterProgressoDasSprints(ctx, ator, projetoId),
+  },
+  {
+    metodo: "GET",
+    caminho: "/projetos/:projetoId/metricas",
+    executar: (ctx, ator, _requisicao, { projetoId }) => obterMetricas(ctx, ator, projetoId),
   },
 ];
 
