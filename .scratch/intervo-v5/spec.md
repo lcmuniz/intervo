@@ -1,6 +1,6 @@
 # Intervo: quinta versão
 
-Status: needs-triage
+Status: done
 
 Vocabulário conforme `GLOSSARY.md`. Parte da quarta versão (`.scratch/intervo-v4/spec.md`), já entregue. Onde esta especificação contradiz as anteriores, vale esta.
 
