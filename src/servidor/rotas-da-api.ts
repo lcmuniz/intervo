@@ -1,4 +1,5 @@
 import { listarAlteracoesDoChamado, listarAlteracoesDoItem } from "@/casos-de-uso/alteracoes";
+import { configurarAutomacao, listarAutomacoes } from "@/casos-de-uso/automacoes";
 import { adicionarBloqueio, removerBloqueio } from "@/casos-de-uso/bloqueios";
 import { cancelarChamado } from "@/casos-de-uso/cancelamento";
 import { abrirChamado, buscarChamados, editarChamado, listarChamados, obterChamado } from "@/casos-de-uso/chamados";
@@ -6,7 +7,7 @@ import { comentar, editarComentario, listarComentarios, listarPessoasMencionavei
 import { repassarChamado } from "@/casos-de-uso/chamado-externo";
 import { criarEpico, editarEpico, encerrarEpico, listarEpicos, obterEpico } from "@/casos-de-uso/epicos";
 import { aceitarHomologacao, reprovarHomologacao } from "@/casos-de-uso/homologacao";
-import { type Contexto, ErroDeNegocio } from "@/casos-de-uso/contexto";
+import { type Contexto, ErroDeNegocio, NaoEncontrado } from "@/casos-de-uso/contexto";
 import {
   buscarItens,
   cancelarItem,
@@ -19,28 +20,58 @@ import {
   moverItemNoBacklog,
   obterItem,
 } from "@/casos-de-uso/itens";
-import { listarProjetos } from "@/casos-de-uso/projetos";
+import {
+  arquivarProjeto,
+  criarProjeto,
+  desarquivarProjeto,
+  desvincularUsuario,
+  editarProjeto,
+  listarProjetos,
+  listarProjetosArquivados,
+  listarVinculaveis,
+  obterProjeto,
+  vincularUsuario,
+} from "@/casos-de-uso/projetos";
 import { mesclarChamado } from "@/casos-de-uso/mesclagem";
 import { reabrirChamado } from "@/casos-de-uso/reabertura";
+import { configurarMetasDeAtendimento } from "@/casos-de-uso/metas";
 import { obterMetricas } from "@/casos-de-uso/metricas";
+import { obterPainel } from "@/casos-de-uso/painel";
+import { configurarLimitesDeParado } from "@/casos-de-uso/parados";
 import { obterProgressoDasSprints } from "@/casos-de-uso/progresso";
 import { mudarStatusDoItem, obterQuadro } from "@/casos-de-uso/quadro";
 import {
   cancelarSprint,
+  configurarSprints,
   criarSprint,
   editarDatasDaSprint,
   encerrarSprint,
   iniciarSprint,
   listarSprints,
   moverItemParaSprint,
+  obterConfiguracaoDeSprints,
   renomearSprint,
 } from "@/casos-de-uso/sprints";
+import {
+  convidarUsuario,
+  desativarUsuario,
+  editarUsuario,
+  listarUsuarios,
+  reativarUsuario,
+} from "@/casos-de-uso/usuarios";
+import {
+  apagarWebhookDeSaida,
+  criarWebhookDeSaida,
+  gerarNovoSegredoDoWebhookDeSaida,
+  listarWebhooksDeSaida,
+  reenviarEntrega,
+} from "@/casos-de-uso/webhooks-de-saida";
 import { aceitarChamado, listarChamadosAguardandoTriagem, recusarChamado } from "@/casos-de-uso/triagem";
-import type { StatusDoItem, TipoDeChamado, TipoDeItem, Urgencia } from "@/db/esquema";
+import type { Papel, StatusDoItem, TipoDeChamado, TipoDeItem, Urgencia } from "@/db/esquema";
 import type { Usuario } from "@/casos-de-uso/acesso";
 import { corpoJson, json, responderDaApi, textoDe } from "./api";
 
-type Metodo = "GET" | "POST" | "PATCH" | "DELETE";
+type Metodo = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 type Rota = {
   metodo: Metodo;
@@ -76,6 +107,22 @@ function dadosDoItem(corpo: Record<string, unknown>, atual: DadosDoItem = { titu
     epicoId: campo("epicoId", idOuNulo),
   };
 }
+
+// número que vem como texto ou some vira NaN, e o caso de uso recusa
+const numeroDe = (valor: unknown) => (typeof valor === "number" ? valor : Number.NaN);
+
+/** Ação sem corpo nem resposta: só chama o caso de uso com o id do caminho. */
+const acao = (
+  caminho: string,
+  executar: (ctx: Contexto, ator: Usuario, id: string) => Promise<unknown>,
+): Rota => ({
+  metodo: "POST",
+  caminho,
+  executar: async (ctx, ator, _requisicao, parametros) => {
+    await executar(ctx, ator, Object.values(parametros)[0]);
+    return {};
+  },
+});
 
 /**
  * As rotas de `/api/v1`. Cada uma só lê o corpo, chama o caso de uso e devolve um JSON enxuto;
@@ -258,14 +305,7 @@ export const rotas: Rota[] = [
     caminho: "/triagem",
     executar: (ctx, ator) => listarChamadosAguardandoTriagem(ctx, ator),
   },
-  {
-    metodo: "POST",
-    caminho: "/chamados/:chamadoId/aceitar",
-    executar: async (ctx, ator, _requisicao, { chamadoId }) => {
-      await aceitarChamado(ctx, ator, chamadoId);
-      return {};
-    },
-  },
+  acao("/chamados/:chamadoId/aceitar", aceitarChamado),
   {
     metodo: "POST",
     caminho: "/chamados/:chamadoId/recusar",
@@ -278,14 +318,7 @@ export const rotas: Rota[] = [
       return {};
     },
   },
-  {
-    metodo: "POST",
-    caminho: "/chamados/:chamadoId/repassar",
-    executar: async (ctx, ator, _requisicao, { chamadoId }) => {
-      await repassarChamado(ctx, ator, chamadoId);
-      return {};
-    },
-  },
+  acao("/chamados/:chamadoId/repassar", repassarChamado),
   {
     metodo: "POST",
     caminho: "/chamados/:chamadoId/mesclar",
@@ -374,14 +407,7 @@ export const rotas: Rota[] = [
       return {};
     },
   },
-  {
-    metodo: "POST",
-    caminho: "/itens/:itemId/cancelar",
-    executar: async (ctx, ator, _requisicao, { itemId }) => {
-      await cancelarItem(ctx, ator, itemId);
-      return {};
-    },
-  },
+  acao("/itens/:itemId/cancelar", cancelarItem),
   {
     metodo: "GET",
     caminho: "/itens/:itemId/alteracoes",
@@ -456,22 +482,8 @@ export const rotas: Rota[] = [
       return {};
     },
   },
-  {
-    metodo: "POST",
-    caminho: "/epicos/:epicoId/encerrar",
-    executar: async (ctx, ator, _requisicao, { epicoId }) => {
-      await encerrarEpico(ctx, ator, epicoId);
-      return {};
-    },
-  },
-  {
-    metodo: "POST",
-    caminho: "/epicos/:epicoId/reabrir",
-    executar: async (ctx, ator, _requisicao, { epicoId }) => {
-      await encerrarEpico(ctx, ator, epicoId, false);
-      return {};
-    },
-  },
+  acao("/epicos/:epicoId/encerrar", encerrarEpico),
+  acao("/epicos/:epicoId/reabrir", (ctx, ator, id) => encerrarEpico(ctx, ator, id, false)),
   {
     metodo: "GET",
     caminho: "/projetos/:projetoId/sprints",
@@ -505,30 +517,9 @@ export const rotas: Rota[] = [
       return {};
     },
   },
-  {
-    metodo: "POST",
-    caminho: "/sprints/:sprintId/iniciar",
-    executar: async (ctx, ator, _requisicao, { sprintId }) => {
-      await iniciarSprint(ctx, ator, sprintId);
-      return {};
-    },
-  },
-  {
-    metodo: "POST",
-    caminho: "/sprints/:sprintId/encerrar",
-    executar: async (ctx, ator, _requisicao, { sprintId }) => {
-      await encerrarSprint(ctx, ator, sprintId);
-      return {};
-    },
-  },
-  {
-    metodo: "POST",
-    caminho: "/sprints/:sprintId/cancelar",
-    executar: async (ctx, ator, _requisicao, { sprintId }) => {
-      await cancelarSprint(ctx, ator, sprintId);
-      return {};
-    },
-  },
+  acao("/sprints/:sprintId/iniciar", iniciarSprint),
+  acao("/sprints/:sprintId/encerrar", encerrarSprint),
+  acao("/sprints/:sprintId/cancelar", cancelarSprint),
   {
     metodo: "POST",
     caminho: "/itens/:itemId/sprint",
@@ -569,6 +560,202 @@ export const rotas: Rota[] = [
     caminho: "/projetos/:projetoId/metricas",
     executar: (ctx, ator, _requisicao, { projetoId }) => obterMetricas(ctx, ator, projetoId),
   },
+  {
+    metodo: "GET",
+    caminho: "/painel",
+    executar: (ctx, ator) => obterPainel(ctx, ator),
+  },
+  {
+    metodo: "POST",
+    caminho: "/projetos",
+    criado: true,
+    executar: async (ctx, ator, requisicao) => {
+      const corpo = await corpoJson(requisicao);
+      return criarProjeto(ctx, ator, { nome: textoDe(corpo.nome), descricao: textoDe(corpo.descricao) });
+    },
+  },
+  {
+    metodo: "GET",
+    caminho: "/projetos/arquivados",
+    executar: (ctx, ator) => listarProjetosArquivados(ctx, ator),
+  },
+  {
+    metodo: "GET",
+    caminho: "/projetos/:projetoId",
+    executar: (ctx, ator, _requisicao, { projetoId }) => obterProjeto(ctx, ator, projetoId),
+  },
+  {
+    metodo: "PATCH",
+    caminho: "/projetos/:projetoId",
+    executar: async (ctx, ator, requisicao, { projetoId }) => {
+      const corpo = await corpoJson(requisicao);
+      const atual = await obterProjeto(ctx, ator, projetoId);
+      await editarProjeto(ctx, ator, projetoId, {
+        nome: corpo.nome === undefined ? atual.nome : textoDe(corpo.nome),
+        descricao: corpo.descricao === undefined ? atual.descricao : textoDe(corpo.descricao),
+      });
+      return {};
+    },
+  },
+  acao("/projetos/:projetoId/arquivar", arquivarProjeto),
+  acao("/projetos/:projetoId/desarquivar", desarquivarProjeto),
+  {
+    metodo: "GET",
+    caminho: "/projetos/:projetoId/vinculaveis",
+    executar: (ctx, ator, _requisicao, { projetoId }) => listarVinculaveis(ctx, ator, projetoId),
+  },
+  {
+    metodo: "POST",
+    caminho: "/projetos/:projetoId/vinculos",
+    executar: async (ctx, ator, requisicao, { projetoId }) => {
+      const corpo = await corpoJson(requisicao);
+      await vincularUsuario(ctx, ator, { projetoId, usuarioId: textoDe(corpo.usuarioId) });
+      return {};
+    },
+  },
+  {
+    metodo: "DELETE",
+    caminho: "/projetos/:projetoId/vinculos/:usuarioId",
+    executar: async (ctx, ator, _requisicao, { projetoId, usuarioId }) => {
+      await desvincularUsuario(ctx, ator, { projetoId, usuarioId });
+      return {};
+    },
+  },
+  {
+    metodo: "GET",
+    caminho: "/usuarios",
+    executar: (ctx, ator) => listarUsuarios(ctx, ator),
+  },
+  {
+    metodo: "POST",
+    caminho: "/usuarios",
+    criado: true,
+    executar: async (ctx, ator, requisicao) => {
+      const corpo = await corpoJson(requisicao);
+      // convidar de novo quem não aceitou reenvia o convite, como na tela
+      return convidarUsuario(ctx, ator, {
+        email: textoDe(corpo.email),
+        nome: textoDe(corpo.nome),
+        username: textoDe(corpo.username) || undefined,
+        papel: textoDe(corpo.papel) as Papel,
+      });
+    },
+  },
+  {
+    metodo: "PATCH",
+    caminho: "/usuarios/:usuarioId",
+    executar: async (ctx, ator, requisicao, { usuarioId }) => {
+      const corpo = await corpoJson(requisicao);
+      const atual = (await listarUsuarios(ctx, ator)).find((usuario) => usuario.id === usuarioId);
+      if (!atual) throw new NaoEncontrado("Usuário");
+      const campo = (nome: "email" | "username" | "nome" | "papel") =>
+        corpo[nome] === undefined ? atual[nome] : textoDe(corpo[nome]);
+      await editarUsuario(ctx, ator, usuarioId, {
+        email: campo("email"),
+        username: campo("username"),
+        nome: campo("nome"),
+        papel: campo("papel") as Papel,
+      });
+      return {};
+    },
+  },
+  acao("/usuarios/:usuarioId/desativar", desativarUsuario),
+  acao("/usuarios/:usuarioId/reativar", reativarUsuario),
+  {
+    metodo: "GET",
+    caminho: "/projetos/:projetoId/configuracoes/sprints",
+    executar: (ctx, ator, _requisicao, { projetoId }) => obterConfiguracaoDeSprints(ctx, ator, projetoId),
+  },
+  {
+    metodo: "PUT",
+    caminho: "/projetos/:projetoId/configuracoes/sprints",
+    executar: async (ctx, ator, requisicao, { projetoId }) => {
+      const corpo = await corpoJson(requisicao);
+      await configurarSprints(ctx, ator, projetoId, {
+        duracaoEmSemanas: numeroDe(corpo.duracaoEmSemanas),
+        diaDeInicio: numeroDe(corpo.diaDeInicio),
+      });
+      return {};
+    },
+  },
+  {
+    metodo: "GET",
+    caminho: "/projetos/:projetoId/configuracoes/limites-de-parado",
+    executar: async (ctx, ator, _requisicao, { projetoId }) => (await obterProjeto(ctx, ator, projetoId)).limitesDeParado,
+  },
+  {
+    metodo: "PUT",
+    caminho: "/projetos/:projetoId/configuracoes/limites-de-parado",
+    executar: async (ctx, ator, requisicao, { projetoId }) => {
+      const corpo = await corpoJson(requisicao);
+      await configurarLimitesDeParado(ctx, ator, projetoId, {
+        entrada: numeroDe(corpo.entrada),
+        homologacao: numeroDe(corpo.homologacao),
+      });
+      return {};
+    },
+  },
+  {
+    metodo: "GET",
+    caminho: "/projetos/:projetoId/configuracoes/metas",
+    executar: async (ctx, ator, _requisicao, { projetoId }) => (await obterProjeto(ctx, ator, projetoId)).metasDeAtendimento,
+  },
+  {
+    metodo: "PUT",
+    caminho: "/projetos/:projetoId/configuracoes/metas",
+    executar: async (ctx, ator, requisicao, { projetoId }) => {
+      const corpo = await corpoJson(requisicao);
+      const meta = (urgencia: Urgencia) => {
+        const valor = corpo[urgencia] && typeof corpo[urgencia] === "object" ? (corpo[urgencia] as Record<string, unknown>) : {};
+        return { resposta: numeroDe(valor.resposta), entrega: numeroDe(valor.entrega) };
+      };
+      await configurarMetasDeAtendimento(ctx, ator, projetoId, { alta: meta("alta"), media: meta("media"), baixa: meta("baixa") });
+      return {};
+    },
+  },
+  {
+    metodo: "GET",
+    caminho: "/projetos/:projetoId/automacoes",
+    executar: (ctx, ator, _requisicao, { projetoId }) => listarAutomacoes(ctx, ator, projetoId),
+  },
+  {
+    metodo: "PUT",
+    caminho: "/projetos/:projetoId/automacoes/:regra",
+    executar: async (ctx, ator, requisicao, { projetoId, regra }) => {
+      const corpo = await corpoJson(requisicao);
+      const parametros = corpo.parametros && typeof corpo.parametros === "object" ? corpo.parametros : {};
+      await configurarAutomacao(ctx, ator, projetoId, regra, {
+        ligada: corpo.ligada === true,
+        parametros: Object.fromEntries(Object.entries(parametros).map(([nome, valor]) => [nome, numeroDe(valor)])),
+      });
+      return {};
+    },
+  },
+  {
+    metodo: "GET",
+    caminho: "/projetos/:projetoId/webhooks",
+    executar: (ctx, ator, _requisicao, { projetoId }) => listarWebhooksDeSaida(ctx, ator, projetoId),
+  },
+  {
+    metodo: "POST",
+    caminho: "/projetos/:projetoId/webhooks",
+    criado: true,
+    executar: async (ctx, ator, requisicao, { projetoId }) => {
+      const corpo = await corpoJson(requisicao);
+      const eventos = Array.isArray(corpo.eventos) ? corpo.eventos.map(textoDe) : [];
+      return { id: await criarWebhookDeSaida(ctx, ator, { projetoId, url: textoDe(corpo.url), eventos }) };
+    },
+  },
+  acao("/webhooks/:webhookId/segredo", gerarNovoSegredoDoWebhookDeSaida),
+  {
+    metodo: "DELETE",
+    caminho: "/webhooks/:webhookId",
+    executar: async (ctx, ator, _requisicao, { webhookId }) => {
+      await apagarWebhookDeSaida(ctx, ator, webhookId);
+      return {};
+    },
+  },
+  acao("/entregas/:entregaId/reenviar", reenviarEntrega),
 ];
 
 /** Os parâmetros do padrão, se o caminho casar com ele; senão null. */

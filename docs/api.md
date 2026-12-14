@@ -114,6 +114,48 @@ Só para o Time, salvo o Progresso da sprint, que o negócio também vê.
 | `GET /api/v1/projetos/{projetoId}/progresso` | leitura | Progresso da sprint: a ativa e as encerradas, como a tela mostra ao negócio |
 | `GET /api/v1/projetos/{projetoId}/metricas` | leitura | Métricas do Projeto |
 
+### Gestão: Projetos, vínculos e usuários
+
+Só Administrador, salvo `GET /projetos/{projetoId}`, que vale para quem alcança o Projeto. Trocar senha, verificação em duas etapas (inclusive a redefinição das duas etapas de outra pessoa) e Tokens de API ficam fora da API: um token vazado não mexe em credenciais.
+
+| Método e caminho | Escopo | O que faz |
+|---|---|---|
+| `POST /api/v1/projetos` | escrita | Cria um Projeto. Corpo: `{nome, descricao?}`. Responde 201 com `{id}` |
+| `GET /api/v1/projetos/arquivados` | leitura | Projetos arquivados |
+| `GET /api/v1/projetos/{projetoId}` | leitura | O Projeto, com limites de parado, Metas de atendimento e pessoas vinculadas |
+| `PATCH /api/v1/projetos/{projetoId}` | escrita | Edita. Corpo: `{nome?, descricao?}` |
+| `POST /api/v1/projetos/{projetoId}/arquivar` | escrita | Arquiva; nada é apagado |
+| `POST /api/v1/projetos/{projetoId}/desarquivar` | escrita | Desarquiva |
+| `GET /api/v1/projetos/{projetoId}/vinculaveis` | leitura | Pessoas que ainda podem ser vinculadas ao Projeto |
+| `POST /api/v1/projetos/{projetoId}/vinculos` | escrita | Vincula. Corpo: `{usuarioId}` |
+| `DELETE /api/v1/projetos/{projetoId}/vinculos/{usuarioId}` | escrita | Desvincula |
+| `GET /api/v1/usuarios` | leitura | Usuários, com `situacao` (`convidado`, `ativo` ou `desativado`) |
+| `POST /api/v1/usuarios` | escrita | Convida por e-mail. Corpo: `{email, nome, papel, username?}`, com `papel` `administrador`, `gerente`, `desenvolvedor` ou `negocio`. Convidar de novo quem não aceitou reenvia o convite. Responde 201 com `{id}` |
+| `PATCH /api/v1/usuarios/{usuarioId}` | escrita | Edita. Corpo: `{email?, username?, nome?, papel?}` |
+| `POST /api/v1/usuarios/{usuarioId}/desativar` | escrita | Desativa: a pessoa perde o acesso na hora, inclusive pelos tokens |
+| `POST /api/v1/usuarios/{usuarioId}/reativar` | escrita | Reativa |
+
+### Configurações do Projeto e Painel
+
+Só Administrador e Gerente do Projeto. A leitura da configuração de Sprints vale para todo o Time; os limites e as metas também aparecem em `GET /projetos/{projetoId}`.
+
+| Método e caminho | Escopo | O que faz |
+|---|---|---|
+| `GET /api/v1/projetos/{projetoId}/configuracoes/sprints` | leitura | `{duracaoEmSemanas, diaDeInicio}` |
+| `PUT /api/v1/projetos/{projetoId}/configuracoes/sprints` | escrita | Corpo: `{duracaoEmSemanas, diaDeInicio}`, com `diaDeInicio` de 0 (domingo) a 6 |
+| `GET /api/v1/projetos/{projetoId}/configuracoes/limites-de-parado` | leitura | `{entrada, homologacao}`, em dias |
+| `PUT /api/v1/projetos/{projetoId}/configuracoes/limites-de-parado` | escrita | Corpo: `{entrada, homologacao}` |
+| `GET /api/v1/projetos/{projetoId}/configuracoes/metas` | leitura | Metas de atendimento por Urgência: `{alta, media, baixa}`, cada uma `{resposta, entrega}` em horas |
+| `PUT /api/v1/projetos/{projetoId}/configuracoes/metas` | escrita | Corpo no mesmo formato da leitura |
+| `GET /api/v1/projetos/{projetoId}/automacoes` | leitura | O catálogo de Automações, com `ligada` e os `valores` dos parâmetros |
+| `PUT /api/v1/projetos/{projetoId}/automacoes/{regra}` | escrita | Liga, desliga e ajusta uma regra, como `lembrar_homologacao`. Corpo: `{ligada, parametros?}`, como `{"ligada": true, "parametros": {"dias": 5}}` |
+| `GET /api/v1/projetos/{projetoId}/webhooks` | leitura | Webhooks de saída, com o segredo e as últimas Entregas |
+| `POST /api/v1/projetos/{projetoId}/webhooks` | escrita | Cadastra. Corpo: `{url, eventos}`, com eventos `chamado_aberto` e `status_do_chamado`. Responde 201 com `{id}` |
+| `POST /api/v1/webhooks/{webhookId}/segredo` | escrita | Gera um segredo novo |
+| `DELETE /api/v1/webhooks/{webhookId}` | escrita | Apaga o Webhook de saída e suas Entregas |
+| `POST /api/v1/entregas/{entregaId}/reenviar` | escrita | Devolve à fila uma Entrega que falhou |
+| `GET /api/v1/painel` | leitura | Painel do gestor |
+
 Os status de Chamado são `recebido`, `aberto`, `em_analise`, `planejado`, `em_desenvolvimento`, `em_homologacao`, `concluido`, `recusado` e `cancelado`.
 
 ## Exemplo: abrir um Chamado
