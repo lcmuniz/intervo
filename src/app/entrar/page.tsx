@@ -32,25 +32,27 @@ export default async function PaginaDeLogin({
         </p>
       )}
       {usaKeycloak() ? (
-        <>
+        <div className="mb-4">
           {Object.hasOwn(erros, erro) && (
             <p role="alert" className="mb-4 rounded-lg bg-erro-fundo px-3 py-2 text-sm text-erro">
               {erros[erro]}
             </p>
           )}
-          <form action={acaoEntrarPeloKeycloak}>
-            <button type="submit" className={`w-full ${botaoDeAcao}`}>
-              Entrar com a conta institucional
-            </button>
-          </form>
-          {erro === "sem-acesso" && (
-            <form action={acaoSair} className="mt-3">
+          {/* com a sessão aberta no Keycloak, entrar de novo só repetiria a recusa */}
+          {erro === "sem-acesso" ? (
+            <form action={acaoSair}>
               <button type="submit" className={`w-full ${botaoSecundario}`}>
                 Usar outra conta
               </button>
             </form>
+          ) : (
+            <form action={acaoEntrarPeloKeycloak}>
+              <button type="submit" className={`w-full ${botaoDeAcao}`}>
+                Entrar com a conta institucional
+              </button>
+            </form>
           )}
-        </>
+        </div>
       ) : (
         <>
           <FormularioDeLogin />
@@ -61,7 +63,7 @@ export default async function PaginaDeLogin({
           </p>
         </>
       )}
-      <p className="mt-2 text-sm">
+      <p className={`mt-2 text-sm ${usaKeycloak() ? "text-center" : ""}`}>
         Não tem conta?{" "}
         <Link href="/abrir-chamado" className={link}>
           Abra um Chamado sem entrar
