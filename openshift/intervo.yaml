@@ -1,0 +1,342 @@
+# Intervo no OpenShift. Tudo tem o prefixo "intervo". Os segredos não ficam aqui: ver "OpenShift" no README.
+apiVersion: image.openshift.io/v1
+kind: ImageStream
+metadata:
+  name: intervo
+  labels: { app: intervo }
+spec:
+  # deixa os CronJobs usarem "intervo:latest" direto deste ImageStream
+  lookupPolicy: { local: true }
+---
+apiVersion: build.openshift.io/v1
+kind: BuildConfig
+metadata:
+  name: intervo
+  labels: { app: intervo }
+spec:
+  source:
+    type: Git
+    git: { uri: "https://github.com/lcmuniz/intervo", ref: main }
+  strategy:
+    type: Docker
+    dockerStrategy: { dockerfilePath: Dockerfile }
+  output:
+    to: { kind: ImageStreamTag, name: "intervo:latest" }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: intervo-banco
+  labels: { app: intervo }
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 10Gi } }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: intervo-anexos
+  labels: { app: intervo }
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 10Gi } }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: intervo-backups
+  labels: { app: intervo }
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 10Gi } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: intervo-banco
+  labels: { app: intervo, componente: banco }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: intervo, componente: banco } }
+  template:
+    metadata:
+      labels: { app: intervo, componente: banco }
+    spec:
+      containers:
+        - name: postgres
+          image: docker.io/library/postgres:17
+          env:
+            # subpasta: a raiz do volume tem lost+found, e o initdb exige pasta vazia
+            - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
+            - { name: POSTGRES_USER, value: intervo }
+            - { name: POSTGRES_DB, value: intervo }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: intervo-banco, key: senha } }
+          ports: [{ containerPort: 5432 }]
+          readinessProbe:
+            exec: { command: [pg_isready, -h, 127.0.0.1, -U, intervo, -d, intervo] }
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 1Gi }
+          volumeMounts: [{ name: dados, mountPath: /var/lib/postgresql/data }]
+      volumes:
+        - name: dados
+          persistentVolumeClaim: { claimName: intervo-banco }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: intervo-banco
+  labels: { app: intervo }
+spec:
+  selector: { app: intervo, componente: banco }
+  ports: [{ port: 5432 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: intervo
+  labels: { app: intervo, componente: web }
+  annotations:
+    # cada build novo troca a imagem e reinicia a aplicação
+    image.openshift.io/triggers: '[{"from":{"kind":"ImageStreamTag","name":"intervo:latest"},"fieldPath":"spec.template.spec.containers[?(@.name==\"web\")].image"}]'
+spec:
+  replicas: 1
+  # o volume de anexos só é montado em um nó por vez
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: intervo, componente: web } }
+  template:
+    metadata:
+      labels: { app: intervo, componente: web }
+    spec:
+      containers:
+        - name: web
+          image: intervo:latest
+          envFrom: [{ secretRef: { name: intervo } }]
+          ports: [{ containerPort: 3000 }]
+          # a subida aplica as migrações antes de atender
+          startupProbe:
+            httpGet: { path: /entrar, port: 3000 }
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /entrar, port: 3000 }
+            timeoutSeconds: 5
+          livenessProbe:
+            tcpSocket: { port: 3000 }
+            periodSeconds: 30
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 1Gi }
+          volumeMounts:
+            - { name: anexos, mountPath: /app/dados/anexos }
+            - { name: cache, mountPath: /app/.next/cache }
+      volumes:
+        - name: anexos
+          persistentVolumeClaim: { claimName: intervo-anexos }
+        - name: cache
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: intervo
+  labels: { app: intervo }
+spec:
+  selector: { app: intervo, componente: web }
+  ports: [{ port: 3000 }]
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: intervo
+  labels: { app: intervo }
+  annotations: { haproxy.router.openshift.io/timeout: 60s }
+spec:
+  to: { kind: Service, name: intervo }
+  port: { targetPort: 3000 }
+  tls: { termination: edge, insecureEdgeTerminationPolicy: Redirect }
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: intervo-webhooks
+  labels: { app: intervo }
+spec:
+  schedule: "*/5 * * * *"
+  timeZone: America/Sao_Paulo
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 600
+      template:
+        metadata:
+          labels: { app: intervo, componente: agendado }
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: webhooks
+              image: intervo:latest
+              command: [./node_modules/.bin/tsx, --conditions=react-server, scripts/webhooks.mts]
+              envFrom: [{ secretRef: { name: intervo } }]
+              resources:
+                requests: { cpu: 50m, memory: 128Mi }
+                limits: { memory: 512Mi }
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: intervo-metas
+  labels: { app: intervo }
+spec:
+  schedule: "0 * * * *"
+  timeZone: America/Sao_Paulo
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 600
+      template:
+        metadata:
+          labels: { app: intervo, componente: agendado }
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: metas
+              image: intervo:latest
+              command: [./node_modules/.bin/tsx, --conditions=react-server, scripts/metas.mts]
+              envFrom: [{ secretRef: { name: intervo } }]
+              resources:
+                requests: { cpu: 50m, memory: 128Mi }
+                limits: { memory: 512Mi }
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: intervo-automacoes
+  labels: { app: intervo }
+spec:
+  schedule: "30 * * * *"
+  timeZone: America/Sao_Paulo
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 600
+      template:
+        metadata:
+          labels: { app: intervo, componente: agendado }
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: automacoes
+              image: intervo:latest
+              command: [./node_modules/.bin/tsx, --conditions=react-server, scripts/automacoes.mts]
+              envFrom: [{ secretRef: { name: intervo } }]
+              resources:
+                requests: { cpu: 50m, memory: 128Mi }
+                limits: { memory: 512Mi }
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: intervo-resumo-diario
+  labels: { app: intervo }
+spec:
+  schedule: "0 7 * * *"
+  timeZone: America/Sao_Paulo
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 600
+      template:
+        metadata:
+          labels: { app: intervo, componente: agendado }
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: resumo-diario
+              image: intervo:latest
+              command: [./node_modules/.bin/tsx, --conditions=react-server, scripts/resumo-diario.mts]
+              envFrom: [{ secretRef: { name: intervo } }]
+              resources:
+                requests: { cpu: 50m, memory: 128Mi }
+                limits: { memory: 512Mi }
+---
+# Mesma regra do scripts/backup.sh: banco antes dos anexos, arquivo parcial com outro nome, 14 cópias.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: intervo-backup
+  labels: { app: intervo }
+spec:
+  schedule: "0 3 * * *"
+  timeZone: America/Sao_Paulo
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 3600
+      template:
+        metadata:
+          labels: { app: intervo, componente: backup }
+        spec:
+          restartPolicy: Never
+          # o volume de anexos só abre no nó onde a aplicação está
+          affinity:
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - topologyKey: kubernetes.io/hostname
+                  labelSelector: { matchLabels: { app: intervo, componente: web } }
+          containers:
+            - name: backup
+              image: docker.io/library/postgres:17
+              env:
+                - { name: PGHOST, value: intervo-banco }
+                - { name: PGUSER, value: intervo }
+                - { name: PGDATABASE, value: intervo }
+                - name: PGPASSWORD
+                  valueFrom: { secretKeyRef: { name: intervo-banco, key: senha } }
+              command:
+                - bash
+                - -euo
+                - pipefail
+                - -c
+                - |
+                  cd /backups
+                  nome="intervo_$(date +%Y-%m-%d_%H%M%S)"
+                  trap 'rm -f ./*.parcial' EXIT
+                  pg_dump -Fc > "$nome.dump.parcial"
+                  pg_restore --list "$nome.dump.parcial" > /dev/null
+                  tar -C /dados -czf "${nome}_anexos.tar.gz.parcial" anexos
+                  mv "${nome}_anexos.tar.gz.parcial" "${nome}_anexos.tar.gz"
+                  mv "$nome.dump.parcial" "$nome.dump"
+                  ls -1 intervo_*.dump | sort -r | tail -n +15 | while read -r antigo; do
+                    rm -f "$antigo" "${antigo%.dump}_anexos.tar.gz"
+                  done
+                  ls -lh
+              resources:
+                requests: { cpu: 50m, memory: 128Mi }
+                limits: { memory: 512Mi }
+              volumeMounts:
+                - { name: backups, mountPath: /backups }
+                - { name: anexos, mountPath: /dados/anexos, readOnly: true }
+          volumes:
+            - name: backups
+              persistentVolumeClaim: { claimName: intervo-backups }
+            - name: anexos
+              persistentVolumeClaim: { claimName: intervo-anexos }

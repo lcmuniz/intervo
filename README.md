@@ -141,6 +141,22 @@ Em Configurações do Projeto, o Gerente liga a integração e recebe o endereç
 
 Outros sistemas consultam e abrem Chamados por `/api/v1`, com tokens pessoais criados em Minha conta. As rotas, os escopos e os códigos de resposta estão em [docs/api.md](docs/api.md).
 
+## OpenShift
+
+`openshift/intervo.yaml` descreve a instalação no OpenShift: build a partir do `main` no GitHub, PostgreSQL 17, aplicação, rota HTTPS e os agendamentos (Webhooks, Metas, Automações, Resumo diário e backup). Lá os agendamentos são CronJobs e o cron do servidor não é usado. Os Webhooks saem a cada 5 minutos, e não a cada minuto, para não criar um pod por minuto.
+
+Os segredos ficam só no cluster e precisam existir antes do `apply`:
+
+- `intervo-banco`: chave `senha`.
+- `intervo`: as variáveis de ambiente da aplicação (`DATABASE_URL`, `ADMIN_*`, `SEGREDO_DA_APLICACAO`, `APP_URL`, `ANEXOS_DIR=/app/dados/anexos`, `CONFIAR_NO_PROXY=true` e `SMTP_URL` com `EMAIL_REMETENTE`). Sem SMTP, `EMAIL_OPCIONAL=true` deixa a aplicação subir, mas os e-mails, com os links de senha, vão para o log do pod.
+
+```bash
+oc apply -n <projeto> -f openshift/intervo.yaml
+oc start-build intervo -n <projeto> --follow    # publica o main atual; a aplicação reinicia sozinha e aplica as migrações
+```
+
+Antes de publicar uma versão com migração, faça um backup: `oc create job backup-manual --from=cronjob/intervo-backup -n <projeto>`. Os backups ficam no volume `intervo-backups`, no mesmo cluster; copie-os para fora dele. Depois de mudar o segredo `intervo`, rode `oc rollout restart deploy/intervo -n <projeto>`.
+
 ## Testes
 
 ```bash
