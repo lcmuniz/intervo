@@ -1,6 +1,6 @@
 import { and, eq, ne } from "drizzle-orm";
 import { sessoes, usuarios } from "@/db/esquema";
-import { chaveDeLoginDaPessoa, type Usuario } from "./acesso";
+import { chaveDeLoginDaPessoa, exigirLoginPorSenha, type Usuario } from "./acesso";
 import { type Contexto, ErroDeNegocio } from "./contexto";
 import { gerarHashDaSenha, hashDoToken, senhaConfere } from "./segredos";
 import { devolverTentativas, limites, reservarTentativas, zerarTentativas } from "./tentativas";
@@ -28,6 +28,7 @@ export async function trocarMinhaSenha(
   ator: Usuario,
   dados: { senhaAtual: string; novaSenha: string; tokenDaSessao: string },
 ) {
+  exigirLoginPorSenha(ctx);
   const chave = chaveDeLoginDaPessoa(ator.id);
   const [{ senhaHash }] = await ctx.db
     .select({ senhaHash: usuarios.senhaHash })

@@ -5,6 +5,7 @@ import { criarDb, type Db } from "@/db";
 import { armazenamentoEmDisco, limitesDeAnexo } from "./armazenamento";
 import { armazenamentoS3DaConfiguracao } from "./armazenamento-s3";
 import { criarCorreio } from "./correio";
+import { usaKeycloak } from "./keycloak";
 import { segredoDaAplicacao } from "./segredo-da-aplicacao";
 import { clienteDeWebhook } from "./webhooks";
 
@@ -41,5 +42,6 @@ export function contexto(): Contexto {
     segredoDaAplicacao: segredoDaAplicacao(),
     limitesDeTentativas,
     webhooks: clienteDeWebhook,
+    loginPeloKeycloak: usaKeycloak(),
   };
 }

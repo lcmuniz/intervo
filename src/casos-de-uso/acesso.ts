@@ -29,6 +29,18 @@ export class CredenciaisInvalidas extends ErroDeNegocio {
   }
 }
 
+/** Com o Keycloak ligado, nenhum caminho de senha fica aberto ao lado dele. */
+export function exigirLoginPorSenha(ctx: Contexto) {
+  if (ctx.loginPeloKeycloak) throw new ErroDeNegocio("O Intervo não usa senha própria: entre com a conta institucional.");
+}
+
+/** Quem o Keycloak autenticou, mas o Intervo não deixa entrar. */
+export class IdentidadeRecusada extends ErroDeNegocio {
+  constructor(readonly motivo: "sem-acesso" | "email-nao-verificado") {
+    super("Esta conta não tem acesso ao Intervo.");
+  }
+}
+
 /** Cria o Administrador inicial se o e-mail ainda não existir. Não altera um existente. */
 export async function garantirAdministradorInicial(
   ctx: Pick<Contexto, "db">,
@@ -48,6 +60,8 @@ export async function garantirAdministradorInicial(
     .onConflictDoNothing({ target: usuarios.email });
 }
 
+type SessaoAberta = { token: string; expiraEm: Date; aguardaCodigo: boolean };
+
 /**
  * Depois de várias senhas erradas para a mesma pessoa ou da mesma origem, recusa novas
  * tentativas por um tempo com o mesmo erro de credenciais, sem revelar o bloqueio nem a conta.
@@ -56,7 +70,8 @@ export async function garantirAdministradorInicial(
 export async function entrar(
   ctx: Contexto,
   dados: { email: string; senha: string; origem?: string },
-): Promise<{ token: string; expiraEm: Date; aguardaCodigo: boolean }> {
+): Promise<SessaoAberta> {
+  exigirLoginPorSenha(ctx);
   const identificador = normalizarEmail(dados.email);
   const [usuario] = await ctx.db
     .select()
@@ -83,7 +98,27 @@ export async function entrar(
   // login certo não conta: devolve a reserva da origem e zera as falhas da pessoa
   await devolverTentativas(ctx, reservadas);
   await zerarTentativas(ctx, chaveDaPessoa);
+  return abrirSessao(ctx, usuario);
+}
 
+/**
+ * O Keycloak só diz quem é a pessoa; ela precisa já ter conta aqui, achada pelo e-mail. Sem e-mail
+ * verificado, alguém poderia pôr o endereço de outra pessoa no próprio cadastro e entrar como ela.
+ */
+export async function entrarPeloKeycloak(
+  ctx: Contexto,
+  identidade: { email: string; emailVerificado: boolean },
+): Promise<SessaoAberta> {
+  const [usuario] = await ctx.db
+    .select()
+    .from(usuarios)
+    .where(eq(usuarios.email, normalizarEmail(identidade.email)));
+  if (!usuario?.ativo || usuario.papel === "externo") throw new IdentidadeRecusada("sem-acesso");
+  if (!identidade.emailVerificado) throw new IdentidadeRecusada("email-nao-verificado");
+  return abrirSessao(ctx, usuario);
+}
+
+async function abrirSessao(ctx: Contexto, usuario: typeof usuarios.$inferSelect): Promise<SessaoAberta> {
   // aproveita o login para limpar as sessões vencidas deste usuário
   await ctx.db
     .delete(sessoes)
@@ -91,7 +126,7 @@ export async function entrar(
       and(eq(sessoes.usuarioId, usuario.id), lte(sessoes.expiraEm, ctx.agora())),
     );
 
-  // com duas etapas, a senha certa só abre a espera pelo código
+  // com duas etapas, o login certo só abre a espera pelo código
   if (usuario.duasEtapasAtivadaEm) {
     return { ...(await criarSessao(ctx, usuario.id, { aguardaCodigo: true })), aguardaCodigo: true };
   }

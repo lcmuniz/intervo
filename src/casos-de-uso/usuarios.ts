@@ -1,6 +1,6 @@
 import { and, asc, eq, gt, isNotNull, ne, or } from "drizzle-orm";
 import { type Papel, sessoes, tokensDeSenha, usuarios } from "@/db/esquema";
-import { exigirAdministrador, type Usuario } from "./acesso";
+import { exigirAdministrador, exigirLoginPorSenha, type Usuario } from "./acesso";
 import { type Contexto, ehId, ErroDeNegocio, NaoEncontrado } from "./contexto";
 import {
   gerarHashDaSenha,
@@ -53,7 +53,8 @@ function validarCadastro(dados: Cadastro) {
 
 /**
  * Convida uma pessoa por e-mail. Convidar de novo quem ainda não definiu a
- * senha reenvia o convite com um link novo.
+ * senha reenvia o convite com um link novo. Com o Keycloak não há senha a definir: a pessoa já
+ * pode entrar, e o e-mail só avisa.
  */
 export async function convidarUsuario(
   ctx: Contexto,
@@ -63,7 +64,8 @@ export async function convidarUsuario(
   exigirAdministrador(ator);
   const { email, nome, username, papel } = validarCadastro(dados);
   let [usuario] = await ctx.db.select().from(usuarios).where(eq(usuarios.email, email));
-  if (usuario?.senhaHash || usuario?.ativo === false) {
+  const jaEntra = ctx.loginPeloKeycloak ? usuario && usuario.papel !== "externo" : usuario?.senhaHash;
+  if (jaEntra || usuario?.ativo === false) {
     throw new ErroDeNegocio("Já existe um usuário com este e-mail.");
   }
   const [conflitoDeUsername] = await ctx.db
@@ -80,17 +82,21 @@ export async function convidarUsuario(
     .onConflictDoUpdate({ target: usuarios.email, set: { nome, username, papel } })
     .returning();
 
-  const link = await gerarLinkDeSenha(ctx, usuario.id, VALIDADE_DO_CONVITE_MS);
+  const comoEntrar = ctx.loginPeloKeycloak
+    ? `Para entrar, use a sua conta institucional (${email}) em:\n\n${ctx.urlBase}/entrar`
+    : `Para definir sua senha e entrar, acesse:\n\n${await gerarLinkDeSenha(ctx, usuario.id, VALIDADE_DO_CONVITE_MS)}\n\nO link vale por 7 dias.`;
   try {
     await ctx.correio.enviar({
       para: email,
       assunto: "Convite para o Intervo",
-      texto: `Olá, ${nome}.\n\n${ator.nome} convidou você para o Intervo. Para definir sua senha e entrar, acesse:\n\n${link}\n\nO link vale por 7 dias.`,
+      texto: `Olá, ${nome}.\n\n${ator.nome} convidou você para o Intervo. ${comoEntrar}`,
     });
   } catch (erro) {
     console.error("Falha ao enviar convite", erro);
     throw new ErroDeNegocio(
-      "O convite foi registrado, mas o e-mail não pôde ser enviado. Use Reenviar convite.",
+      ctx.loginPeloKeycloak
+        ? "A pessoa foi cadastrada e já pode entrar, mas o e-mail de aviso não pôde ser enviado."
+        : "O convite foi registrado, mas o e-mail não pôde ser enviado. Use Reenviar convite.",
     );
   }  return { id: usuario.id };
 }
@@ -104,6 +110,7 @@ export async function pedirRedefinicaoDeSenha(
   ctx: Contexto,
   dados: { email: string; origem?: string },
 ) {
+  exigirLoginPorSenha(ctx);
   const identificador = normalizarEmail(dados.email);
   const [usuario] = await ctx.db
     .select()
@@ -150,6 +157,7 @@ export async function definirSenhaComToken(
   ctx: Contexto,
   dados: { token: string; senha: string },
 ) {
+  exigirLoginPorSenha(ctx);
   validarNovaSenha(dados.senha);
   const senhaHash = await gerarHashDaSenha(dados.senha);
 
@@ -195,7 +203,7 @@ export async function listarUsuarios(ctx: Contexto, ator: Usuario) {
     papel: u.papel,
     situacao: (!u.ativo
       ? "desativado"
-      : u.senhaHash
+      : u.senhaHash || ctx.loginPeloKeycloak
         ? "ativo"
         : "convidado") as SituacaoDoUsuario,
     duasEtapas: u.duasEtapasAtivadaEm !== null,
@@ -216,7 +224,7 @@ export async function desativarUsuario(ctx: Contexto, ator: Usuario, usuarioId: 
   });
 }
 
-/** Outro Administrador que consegue entrar: ativo e com senha definida (convite pendente não conta). */
+/** Outro Administrador que consegue entrar: ativo e, sem o Keycloak, com senha definida (convite pendente não conta). */
 async function haOutroAdministradorAtivo(ctx: Contexto, usuarioId: string) {
   const [outro] = await ctx.db
     .select({ id: usuarios.id })
@@ -225,7 +233,7 @@ async function haOutroAdministradorAtivo(ctx: Contexto, usuarioId: string) {
       and(
         eq(usuarios.papel, "administrador"),
         eq(usuarios.ativo, true),
-        isNotNull(usuarios.senhaHash),
+        ctx.loginPeloKeycloak ? undefined : isNotNull(usuarios.senhaHash),
         ne(usuarios.id, usuarioId),
       ),
     )

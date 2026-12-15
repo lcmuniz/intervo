@@ -9,7 +9,6 @@ import {
   confirmarLoginComCodigo,
   desativarDuasEtapas,
   EsperaPeloCodigoVencida,
-  precisaAtivarDuasEtapas,
   prepararAtivacao,
   redefinirDuasEtapas,
   situacaoDasDuasEtapas,
@@ -51,7 +50,6 @@ test("a ativação pede o primeiro código do aplicativo e devolve dez códigos 
   expect(codigos[0]).toMatch(/^[A-Z2-7]{4}-[A-Z2-7]{4}$/);
   expect(await situacaoDasDuasEtapas(ctx, davi)).toEqual({
     ativa: true,
-    obrigatoria: false,
     codigosDeRecuperacaoRestantes: 10,
   });
 });
@@ -130,30 +128,15 @@ test("a espera pelo código vence em dez minutos", async () => {
   );
 });
 
-test("Administrador e Gerente precisam ativar; os demais, não", async () => {
-  const ana = await administrador();
+test("qualquer papel desativa com um código, inclusive o Gerente", async () => {
   const gil = await gerente("Gil");
-  const davi = await desenvolvedor("Davi");
+  const { chave } = await ativar(gil);
 
-  expect(await precisaAtivarDuasEtapas(ctx, ana)).toBe(true);
-  expect(await precisaAtivarDuasEtapas(ctx, gil)).toBe(true);
-  expect(await precisaAtivarDuasEtapas(ctx, davi)).toBe(false);
-  await ativar(gil);
-  expect(await precisaAtivarDuasEtapas(ctx, gil)).toBe(false);
-});
+  await expect(desativarDuasEtapas(ctx, gil, "000000")).rejects.toThrow(CodigoInvalido);
+  await desativarDuasEtapas(ctx, gil, codigoDoAplicativo(chave));
 
-test("quem não é obrigado desativa com um código; o Gerente não desativa", async () => {
-  const davi = await desenvolvedor("Davi");
-  const gil = await gerente("Gil");
-  const { chave } = await ativar(davi);
-  const daGil = await ativar(gil);
-
-  await expect(desativarDuasEtapas(ctx, gil, codigoDoAplicativo(daGil.chave))).rejects.toThrow(/obrigatória/);
-  await expect(desativarDuasEtapas(ctx, davi, "000000")).rejects.toThrow(CodigoInvalido);
-  await desativarDuasEtapas(ctx, davi, codigoDoAplicativo(chave));
-
-  expect((await situacaoDasDuasEtapas(ctx, davi)).ativa).toBe(false);
-  expect((await loginComSenha(davi)).aguardaCodigo).toBe(false);
+  expect((await situacaoDasDuasEtapas(ctx, gil)).ativa).toBe(false);
+  expect((await loginComSenha(gil)).aguardaCodigo).toBe(false);
 });
 
 test("o Administrador redefine a verificação: sessões encerradas, códigos anulados e aviso por e-mail", async () => {
@@ -170,6 +153,6 @@ test("o Administrador redefine a verificação: sessões encerradas, códigos an
   await expect(confirmarLoginComCodigo(ctx, { token: espera.token, codigo: codigos[0] })).rejects.toThrow(
     EsperaPeloCodigoVencida,
   );
-  expect(await precisaAtivarDuasEtapas(ctx, gil)).toBe(true);
+  expect((await situacaoDasDuasEtapas(ctx, gil)).ativa).toBe(false);
   expect((await loginComSenha(gil)).aguardaCodigo).toBe(false);
 });

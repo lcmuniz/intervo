@@ -26,6 +26,20 @@ A busca de texto completo usa a extensão `unaccent` do PostgreSQL, que vem no p
 
 O Administrador inicial só é criado uma vez. Alterar `ADMIN_SENHA` depois não troca a senha de um usuário já existente.
 
+### Login pelo Keycloak
+
+Com `KEYCLOAK_URL` (o endereço do realm, como `https://keycloak.exemplo.com/realms/meu-realm`), `KEYCLOAK_CLIENT_ID` e `KEYCLOAK_CLIENT_SECRET`, o login passa a ser pelo Keycloak e tudo o que envolve senha no Intervo fica desligado. Sem `KEYCLOAK_URL`, o login é por e-mail e senha.
+
+O Keycloak só autentica. A pessoa precisa já estar cadastrada no Intervo com o mesmo e-mail, e papel, situação e vínculos com Projetos vêm do Intervo; nenhuma conta é criada no login. Antes de ligar, confira que o e-mail do Administrador (`ADMIN_EMAIL`, na primeira subida) é o da conta dele no Keycloak, senão ninguém administra o sistema.
+
+No Keycloak, crie um cliente OpenID Connect com:
+
+- **Client authentication** ligado e **Standard flow** ativo;
+- **Valid redirect URIs**: `<APP_URL>/entrar/keycloak`;
+- **Valid post logout redirect URIs**: `<APP_URL>/entrar`.
+
+O e-mail precisa estar verificado no Keycloak (`email_verified`); sem isso o Intervo recusa a entrada. Com usuários vindos de LDAP, ligue **Trust Email** na federação. Desativar alguém só no Keycloak impede novos logins, mas não encerra a sessão aberta no Intervo, que dura até 7 dias: desative a pessoa também no Intervo.
+
 ### E-mail
 
 Convites, redefinições de senha e avisos ao Solicitante (mudança de status do Chamado e Comentário público de outra pessoa) saem por e-mail. Uma falha no envio de um aviso não desfaz a operação: fica registrada no log do servidor. Em desenvolvimento, sem `SMTP_URL` no `.env`, o e-mail não é enviado: o texto, com o link, é impresso no terminal do servidor. Para enviar de verdade, defina `SMTP_URL`, `EMAIL_REMETENTE` e `APP_URL` (o endereço público usado nos links). Em produção, `SMTP_URL` é obrigatória.
@@ -156,7 +170,7 @@ pnpm ajuda:capturas    # recria o banco intervo_exemplo e regrava public/ajuda/*
 Os segredos ficam só no cluster e precisam existir antes do `apply`:
 
 - `intervo-banco`: chave `senha`.
-- `intervo`: as variáveis de ambiente da aplicação (`DATABASE_URL`, `ADMIN_*`, `SEGREDO_DA_APLICACAO`, `APP_URL`, `ANEXOS_DIR=/app/dados/anexos`, `CONFIAR_NO_PROXY=true` e `SMTP_URL` com `EMAIL_REMETENTE`). Sem SMTP, `EMAIL_OPCIONAL=true` deixa a aplicação subir, mas os e-mails, com os links de senha, vão para o log do pod.
+- `intervo`: as variáveis de ambiente da aplicação (`DATABASE_URL`, `ADMIN_*`, `SEGREDO_DA_APLICACAO`, `APP_URL`, `ANEXOS_DIR=/app/dados/anexos`, `CONFIAR_NO_PROXY=true`, `SMTP_URL` com `EMAIL_REMETENTE` e, para o login pelo Keycloak, `KEYCLOAK_*`). Sem SMTP, `EMAIL_OPCIONAL=true` deixa a aplicação subir, mas os e-mails, com os links de senha, vão para o log do pod.
 
 ```bash
 oc apply -n <projeto> -f openshift/intervo.yaml

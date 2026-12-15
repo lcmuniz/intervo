@@ -35,7 +35,7 @@ O conjunto de **Administradores**, **Gerentes** e **Desenvolvedores**, em oposi�
 _Avoid_: Equipe técnica, TI
 
 **Verificação em duas etapas**:
-O código de 6 dígitos de um aplicativo autenticador pedido no login depois da senha certa. Obrigatória para **Administrador** e **Gerente**, opcional para os demais. Quem a ativa recebe dez códigos de recuperação, de uso único, para quando perder o celular; o **Administrador** pode redefini-la.
+O código de 6 dígitos de um aplicativo autenticador pedido no login. Opcional para todos os papéis: cada pessoa liga e desliga a sua. Quem a ativa recebe dez códigos de recuperação, de uso único, para quando perder o celular; o **Administrador** pode redefini-la.
 _Avoid_: 2FA, autenticação em dois fatores, token
 
 ### Estrutura

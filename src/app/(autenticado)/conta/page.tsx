@@ -12,6 +12,7 @@ import { Formulario } from "@/componentes/formulario";
 import { CabecalhoDePagina } from "@/componentes/pagina";
 import { nomeDoPapel } from "@/componentes/papeis";
 import { contexto } from "@/servidor/contexto";
+import { usaKeycloak } from "@/servidor/keycloak";
 import { exigirUsuario } from "@/servidor/sessao";
 import {
   acaoAlterarMeuNome,
@@ -75,38 +76,40 @@ export default async function PaginaMinhaConta() {
         </section>
       )}
 
-      <section aria-labelledby="secao-senha" className="mt-10">
-        <h2 id="secao-senha" className={tituloDeSecao}>
-          Senha
-        </h2>
-        <div className="mt-3">
-          <Formulario acao={acaoTrocarMinhaSenha} enviar="Trocar senha">
-            <Campo
-              nome="senhaAtual"
-              titulo="Senha atual"
-              type="password"
-              autoComplete="current-password"
-              required
-            />
-            <Campo
-              nome="novaSenha"
-              titulo="Nova senha"
-              type="password"
-              autoComplete="new-password"
-              minLength={TAMANHO_MINIMO_DA_SENHA}
-              required
-              dica={`Pelo menos ${TAMANHO_MINIMO_DA_SENHA} caracteres. As suas outras sessões serão encerradas.`}
-            />
-            <Campo
-              nome="confirmacao"
-              titulo="Repita a nova senha"
-              type="password"
-              autoComplete="new-password"
-              required
-            />
-          </Formulario>
-        </div>
-      </section>
+      {!usaKeycloak() && (
+        <section aria-labelledby="secao-senha" className="mt-10">
+          <h2 id="secao-senha" className={tituloDeSecao}>
+            Senha
+          </h2>
+          <div className="mt-3">
+            <Formulario acao={acaoTrocarMinhaSenha} enviar="Trocar senha">
+              <Campo
+                nome="senhaAtual"
+                titulo="Senha atual"
+                type="password"
+                autoComplete="current-password"
+                required
+              />
+              <Campo
+                nome="novaSenha"
+                titulo="Nova senha"
+                type="password"
+                autoComplete="new-password"
+                minLength={TAMANHO_MINIMO_DA_SENHA}
+                required
+                dica={`Pelo menos ${TAMANHO_MINIMO_DA_SENHA} caracteres. As suas outras sessões serão encerradas.`}
+              />
+              <Campo
+                nome="confirmacao"
+                titulo="Repita a nova senha"
+                type="password"
+                autoComplete="new-password"
+                required
+              />
+            </Formulario>
+          </div>
+        </section>
+      )}
 
       <section aria-labelledby="secao-duas-etapas" className="mt-10">
         <h2 id="secao-duas-etapas" className={tituloDeSecao}>
@@ -119,23 +122,21 @@ export default async function PaginaMinhaConta() {
               {duasEtapas.codigosDeRecuperacaoRestantes < 3 &&
                 " Se acabarem, um Administrador pode redefinir a verificação."}
             </p>
-            {!duasEtapas.obrigatoria && (
-              <div className="mt-3">
-                <Formulario acao={acaoDesativarDuasEtapas} enviar="Desativar" classeDoBotao={botaoSecundario}>
-                  <Campo
-                    nome="codigo"
-                    titulo="Código do aplicativo ou de recuperação"
-                    autoComplete="one-time-code"
-                    required
-                  />
-                </Formulario>
-              </div>
-            )}
+            <div className="mt-3">
+              <Formulario acao={acaoDesativarDuasEtapas} enviar="Desativar" classeDoBotao={botaoSecundario}>
+                <Campo
+                  nome="codigo"
+                  titulo="Código do aplicativo ou de recuperação"
+                  autoComplete="one-time-code"
+                  required
+                />
+              </Formulario>
+            </div>
           </>
         ) : (
           <>
             <p className="mt-2 text-sm text-apoio">
-              Além da senha, o login passa a pedir um código do aplicativo autenticador do seu celular.
+              Opcional. Depois de ativada, o login passa a pedir também um código do aplicativo autenticador do seu celular.
             </p>
             <Link href="/duas-etapas" className={`mt-3 inline-flex ${botaoSecundario}`}>
               Ativar

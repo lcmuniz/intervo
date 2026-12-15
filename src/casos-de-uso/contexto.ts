@@ -56,6 +56,8 @@ export type Contexto = {
   limitesDeTentativas?: LimitesDeTentativas;
   /** Ausente onde não se entregam Webhooks de saída, como os scripts de preparo. */
   webhooks?: ClienteDeWebhook;
+  /** O Keycloak autentica no lugar da senha do Intervo, e nada que envolva senha funciona. Papel e vínculos seguem aqui. */
+  loginPeloKeycloak?: boolean;
 };
 
 /** Erro esperado, com mensagem que pode ser mostrada ao usuário. */
