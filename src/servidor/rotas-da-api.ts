@@ -582,7 +582,11 @@ export const rotas: Rota[] = [
     criado: true,
     executar: async (ctx, ator, requisicao) => {
       const corpo = await corpoJson(requisicao);
-      return criarProjeto(ctx, ator, { nome: textoDe(corpo.nome), descricao: textoDe(corpo.descricao) });
+      return criarProjeto(ctx, ator, {
+        nome: textoDe(corpo.nome),
+        descricao: textoDe(corpo.descricao),
+        publico: corpo.publico === true,
+      });
     },
   },
   {
@@ -604,6 +608,7 @@ export const rotas: Rota[] = [
       await editarProjeto(ctx, ator, projetoId, {
         nome: corpo.nome === undefined ? atual.nome : textoDe(corpo.nome),
         descricao: corpo.descricao === undefined ? atual.descricao : textoDe(corpo.descricao),
+        publico: corpo.publico === undefined ? undefined : corpo.publico === true,
       });
       return {};
     },

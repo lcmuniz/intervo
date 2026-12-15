@@ -29,6 +29,7 @@ export async function acaoCriarProjeto(_: EstadoDaAcao, formulario: FormData) {
     ({ id } = await criarProjeto(contexto(), ator, {
       nome: texto(formulario, "nome"),
       descricao: texto(formulario, "descricao"),
+      publico: texto(formulario, "publico") === "sim",
     }));
   });
   if (estado.erro) return estado;
@@ -52,6 +53,7 @@ export async function acaoEditarProjeto(_: EstadoDaAcao, formulario: FormData) {
       editarProjeto(contexto(), ator, projetoId, {
         nome: texto(formulario, "nome"),
         descricao: texto(formulario, "descricao"),
+        publico: texto(formulario, "publico") === "sim",
       }),
     "Projeto salvo.",
   );

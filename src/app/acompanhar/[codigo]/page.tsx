@@ -10,6 +10,7 @@ import type { StatusDoChamado } from "@/casos-de-uso/derivacao";
 import { dataEHora, nomeDoTipo } from "@/componentes/chamados";
 import { botaoPrimario, campo, cartao, rotulo, tituloDePagina, tituloDeSecao } from "@/componentes/estilos";
 import { Formulario } from "@/componentes/formulario";
+import { AjudaDaTela } from "@/componentes/ajuda-da-tela";
 import { Logo } from "@/componentes/logo";
 import { SeloDeStatus } from "@/componentes/status";
 import { contexto } from "@/servidor/contexto";
@@ -51,10 +52,16 @@ export default async function PaginaDeAcompanhamento({
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-10">
-      <p translate="no" className="flex items-center gap-3 text-2xl font-bold tracking-tight text-teal-escuro">
-        <Logo className="size-10" />
-        Intervo
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p translate="no" className="flex items-center gap-3 text-2xl font-bold tracking-tight text-teal-escuro">
+          <Logo className="size-10" />
+          Intervo
+        </p>
+        <AjudaDaTela
+          papel="externo"
+          className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-teal-escuro hover:underline"
+        />
+      </div>
 
       {novo && (
         <p role="status" className="rounded-lg bg-sucesso-fundo px-4 py-3 text-sucesso">

@@ -63,7 +63,7 @@ const davi = await convidar(pessoas.davi, "desenvolvedor");
 const nina = await convidar(pessoas.nina, "negocio");
 
 for (const nome of Object.values(projetos)) {
-  const projeto = await criarProjeto(ctx, admin, { nome, descricao: "" });
+  const projeto = await criarProjeto(ctx, admin, { nome, descricao: "", publico: true });
   for (const pessoa of [davi, nina]) {
     await vincularUsuario(ctx, admin, { usuarioId: pessoa.id, projetoId: projeto.id });
   }

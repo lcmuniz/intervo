@@ -27,7 +27,7 @@ O **Usuário de negócio** que abriu um determinado **Chamado**.
 _Avoid_: Autor, requerente, dono do chamado
 
 **Solicitante externo**:
-Pessoa de fora da organização, usuária final de um sistema, que abre um **Chamado** pelo formulário público sem entrar no Intervo, informando o **Projeto**, nome e e-mail. Acompanha o Chamado por um link enviado por e-mail, onde lê os comentários dirigidos a ela e responde. Recebe o desfecho (Concluído, Recusado ou Cancelado) por e-mail.
+Pessoa de fora da organização, usuária final de um sistema, que abre um **Chamado** pelo formulário público sem entrar no Intervo, informando o **Projeto público**, nome e e-mail. Acompanha o Chamado por um link enviado por e-mail, onde lê os comentários dirigidos a ela e responde. Recebe o desfecho (Concluído, Recusado ou Cancelado) por e-mail.
 _Avoid_: Cliente, usuário anônimo, visitante
 
 **Time**:
@@ -43,6 +43,10 @@ _Avoid_: 2FA, autenticação em dois fatores, token
 **Projeto**:
 Um sistema ou produto em desenvolvimento, que reúne seus próprios **Chamados**, **Backlog** e **Sprints**.
 _Avoid_: Sistema, produto, squad
+
+**Projeto público**:
+Um **Projeto** que aceita **Chamados** de **Solicitantes externos** pelo formulário público. Só isso é público: o conteúdo do Projeto continua restrito a quem tem acesso a ele. Quando deixa de ser público, não recebe novos Chamados externos, mas os já abertos seguem até o desfecho.
+_Avoid_: Projeto interno, projeto externo, projeto aberto
 
 **Chamado**:
 Um pedido registrado por um **Usuário de negócio** em um **Projeto**, na linguagem do negócio. É atendido por zero ou mais **Itens**.

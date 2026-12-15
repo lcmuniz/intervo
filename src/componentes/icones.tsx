@@ -3,6 +3,12 @@
  * sempre decorativos: o nome vem em texto ao lado.
  */
 const desenhos = {
+  ajuda: (
+    <>
+      <circle cx="10" cy="10" r="7" />
+      <path d="M7.9 8a2.1 2.1 0 1 1 3.2 1.800c-.7.45-1.1.9-1.1 1.700M10 13.800v.05" />
+    </>
+  ),
   busca: (
     <>
       <circle cx="8.75" cy="8.75" r="5.25" />

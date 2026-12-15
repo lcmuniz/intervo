@@ -4,6 +4,7 @@ import { ehGestor } from "@/casos-de-uso/acesso";
 import { contarNotificacoesNaoLidas } from "@/casos-de-uso/notificacoes";
 import { listarChamadosAguardandoTriagem } from "@/casos-de-uso/triagem";
 import { Suspense } from "react";
+import { AjudaDaTela } from "@/componentes/ajuda-da-tela";
 import { Avatar } from "@/componentes/avatar";
 import { BuscaGlobal } from "@/componentes/busca-global";
 import { Icone } from "@/componentes/icones";
@@ -76,6 +77,10 @@ export default async function LayoutAutenticado({
             ]}
           />
         </div>
+        <AjudaDaTela
+          papel={usuario.papel}
+          className="inline-flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-sm font-medium text-white/80 transition-colors duration-150 hover:bg-white/10 hover:text-white focus-visible:outline-white motion-reduce:transition-none"
+        />
         <div className="ml-auto flex items-center gap-2.5 lg:ml-0 lg:flex-wrap lg:border-t lg:border-white/15 lg:px-1 lg:pt-4">
           <Link
             href="/conta"

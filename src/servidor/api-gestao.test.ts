@@ -15,7 +15,10 @@ test("o Administrador gere Projetos, vínculos e usuários pela API", async () =
   const { status, corpo: projeto } = await chamar(token, "POST", "/projetos", { nome: "Portal", descricao: "" });
   expect(status).toBe(201);
   expect((await chamar(token, "PATCH", `/projetos/${projeto.id}`, { descricao: "Portal do cliente" })).status).toBe(200);
-  expect((await chamar(token, "GET", `/projetos/${projeto.id}`)).corpo).toMatchObject({ nome: "Portal", descricao: "Portal do cliente" });
+  expect((await chamar(token, "GET", `/projetos/${projeto.id}`)).corpo).toMatchObject({ nome: "Portal", descricao: "Portal do cliente", publico: false });
+  expect((await chamar(token, "PATCH", `/projetos/${projeto.id}`, { publico: true })).status).toBe(200);
+  expect((await chamar(token, "PATCH", `/projetos/${projeto.id}`, { nome: "Portal" })).status).toBe(200);
+  expect((await chamar(token, "GET", `/projetos/${projeto.id}`)).corpo).toMatchObject({ descricao: "Portal do cliente", publico: true });
 
   const convite = await chamar(token, "POST", "/usuarios", { email: "bot@exemplo.com", nome: "Agente", papel: "desenvolvedor" });
   expect(convite).toEqual({ status: 201, corpo: { id: expect.any(String) } });

@@ -120,10 +120,10 @@ Só Administrador, salvo `GET /projetos/{projetoId}`, que vale para quem alcanç
 
 | Método e caminho | Escopo | O que faz |
 |---|---|---|
-| `POST /api/v1/projetos` | escrita | Cria um Projeto. Corpo: `{nome, descricao?}`. Responde 201 com `{id}` |
+| `POST /api/v1/projetos` | escrita | Cria um Projeto. Corpo: `{nome, descricao?, publico?}`; só com `publico: true` ele aceita Chamados pelo formulário público. Responde 201 com `{id}` |
 | `GET /api/v1/projetos/arquivados` | leitura | Projetos arquivados |
-| `GET /api/v1/projetos/{projetoId}` | leitura | O Projeto, com limites de parado, Metas de atendimento e pessoas vinculadas |
-| `PATCH /api/v1/projetos/{projetoId}` | escrita | Edita. Corpo: `{nome?, descricao?}` |
+| `GET /api/v1/projetos/{projetoId}` | leitura | O Projeto, com `publico`, limites de parado, Metas de atendimento e pessoas vinculadas |
+| `PATCH /api/v1/projetos/{projetoId}` | escrita | Edita. Corpo: `{nome?, descricao?, publico?}`; `publico: false` barra novos Chamados externos, e os já abertos seguem |
 | `POST /api/v1/projetos/{projetoId}/arquivar` | escrita | Arquiva; nada é apagado |
 | `POST /api/v1/projetos/{projetoId}/desarquivar` | escrita | Desarquiva |
 | `GET /api/v1/projetos/{projetoId}/vinculaveis` | leitura | Pessoas que ainda podem ser vinculadas ao Projeto |

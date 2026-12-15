@@ -248,7 +248,7 @@ test("só o Administrador edita e desarquiva; Projeto arquivado não é editado"
 test("desarquivar devolve o Projeto às listas, a quem continua vinculado e ao formulário público", async () => {
   const admin = await administrador();
   const nina = await usuarioDeNegocio("Nina");
-  const { id } = await criarProjeto(ctx, admin, { nome: "Portal", descricao: "" });
+  const { id } = await criarProjeto(ctx, admin, { nome: "Portal", descricao: "", publico: true });
   await vincularUsuario(ctx, admin, { usuarioId: nina.id, projetoId: id });
   await arquivarProjeto(ctx, admin, id);
   expect(nomes(await listarProjetosArquivados(ctx, admin))).toEqual(["Portal"]);
@@ -260,4 +260,22 @@ test("desarquivar devolve o Projeto às listas, a quem continua vinculado e ao f
   expect(nomes(await listarProjetos(ctx, nina))).toEqual(["Portal"]);
   expect(nomes(await listarProjetosParaChamadoExterno(ctx))).toEqual(["Portal"]);
   expect(await obterProjeto(ctx, nina, id)).toMatchObject({ arquivado: false });
+});
+
+test("o Projeto nasce não público, e o Administrador muda isso depois", async () => {
+  const admin = await administrador();
+  const dados = { nome: "Portal", descricao: "" };
+  const { id } = await criarProjeto(ctx, admin, dados);
+  expect(await obterProjeto(ctx, admin, id)).toMatchObject({ publico: false });
+  expect(await listarProjetosParaChamadoExterno(ctx)).toEqual([]);
+
+  await editarProjeto(ctx, admin, id, { ...dados, publico: true });
+  expect(nomes(await listarProjetosParaChamadoExterno(ctx))).toEqual(["Portal"]);
+
+  // sem o campo, a edição mantém o que estava
+  await editarProjeto(ctx, admin, id, dados);
+  expect(await obterProjeto(ctx, admin, id)).toMatchObject({ publico: true });
+
+  await editarProjeto(ctx, admin, id, { ...dados, publico: false });
+  expect(await listarProjetosParaChamadoExterno(ctx)).toEqual([]);
 });

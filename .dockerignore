@@ -12,6 +12,7 @@ temp
 .claude
 design-system
 e2e
+capturas
 testes
 playwright.config.ts
 vitest.config.mts

@@ -12,12 +12,17 @@ import {
 
 type Vinculo = { usuarioId: string; projetoId: string };
 
-type DadosDoProjeto = { nome: string; descricao: string };
+type DadosDoProjeto = {
+  nome: string;
+  descricao: string;
+  /** Ausente: não público ao criar, sem mudança ao editar. */
+  publico?: boolean;
+};
 
 function validarProjeto(dados: DadosDoProjeto) {
   const nome = dados.nome.trim();
   if (!nome) throw new ErroDeNegocio("Informe o nome do Projeto.");
-  return { nome, descricao: dados.descricao.trim() };
+  return { nome, descricao: dados.descricao.trim(), publico: dados.publico };
 }
 
 export async function criarProjeto(ctx: Contexto, ator: Usuario, dados: DadosDoProjeto) {
@@ -78,6 +83,7 @@ export async function obterProjeto(ctx: Contexto, ator: Usuario, projetoId: stri
     id: projeto.id,
     nome: projeto.nome,
     descricao: projeto.descricao,
+    publico: projeto.publico,
     arquivado: projeto.arquivadoEm !== null,
     limitesDeParado: {
       entrada: projeto.diasAteParadoNaEntrada,
@@ -98,7 +104,7 @@ export async function arquivarProjeto(ctx: Contexto, ator: Usuario, projetoId: s
     .where(and(eq(projetos.id, projetoId), isNull(projetos.arquivadoEm)));
 }
 
-/** Corrige nome e descrição. Projeto arquivado não aceita alterações: desarquive antes. */
+/** Corrige nome e descrição e define se o Projeto é público. Projeto arquivado não aceita alterações: desarquive antes. */
 export async function editarProjeto(
   ctx: Contexto,
   ator: Usuario,

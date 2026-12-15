@@ -26,3 +26,28 @@ test("o Administrador cria, renomeia, arquiva e desarquiva um Projeto", async ({
   await admin.getByRole("button", { name: "Desarquivar Projeto renomeado" }).click();
   await abrirProjeto(admin, "Projeto renomeado");
 });
+
+test("Projeto só aparece no formulário público enquanto for público", async ({ browser, page }) => {
+  const opcao = page.getByLabel("Projeto").getByRole("option", { name: "Folha interna" });
+  const admin = await entrarComo(browser, pessoas.admin);
+  await admin.getByRole("button", { name: "Novo Projeto" }).click();
+  await admin.getByLabel("Nome").fill("Folha interna");
+  await expect(admin.getByLabel(/^Projeto público/)).not.toBeChecked();
+  await admin.getByRole("button", { name: "Criar Projeto" }).click();
+  await expect(admin).toHaveURL(/\/projetos\/[\w-]+/);
+  const configuracoes = `${new URL(admin.url()).pathname.match(/^\/projetos\/[\w-]+/)![0]}/configuracoes`;
+
+  await page.goto("/abrir-chamado");
+  await expect(opcao).toHaveCount(0);
+
+  for (const publico of [true, false]) {
+    await admin.goto(configuracoes);
+    await admin.getByLabel(/^Projeto público/).setChecked(publico);
+    await admin.getByRole("button", { name: "Salvar Projeto" }).click();
+    await expect(admin.getByText("Projeto salvo.")).toBeVisible();
+    await admin.reload();
+    await expect(admin.getByLabel(/^Projeto público/)).toBeChecked({ checked: publico });
+    await page.reload();
+    await expect(opcao).toHaveCount(publico ? 1 : 0);
+  }
+});

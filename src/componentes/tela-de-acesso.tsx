@@ -1,3 +1,4 @@
+import { AjudaDaTela } from "./ajuda-da-tela";
 import { Logo } from "./logo";
 import { cartao } from "./estilos";
 
@@ -25,6 +26,13 @@ export function TelaDeAcesso({
           <h1 className="text-xl font-bold tracking-tight">{titulo}</h1>
           {descricao && <p className="mt-1 text-sm text-pretty text-apoio">{descricao}</p>}
           <div className="mt-6">{children}</div>
+        </div>
+        <div className="mt-3">
+          {/* quem está aqui ainda não entrou: vale o que serve a qualquer pessoa */}
+          <AjudaDaTela
+            papel="externo"
+            className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-teal-escuro hover:underline"
+          />
         </div>
       </div>
     </main>

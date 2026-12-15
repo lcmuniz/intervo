@@ -4,6 +4,7 @@ import { nomeDoStatus, statusDoChamado } from "@/casos-de-uso/derivacao";
 import { obterProgressoDasSprints } from "@/casos-de-uso/progresso";
 import { listarProjetos, listarProjetosArquivados } from "@/casos-de-uso/projetos";
 import { Campo } from "@/componentes/campo";
+import { CampoProjetoPublico } from "@/componentes/campo-projeto-publico";
 import { dia } from "@/componentes/chamados";
 import { BarraDeStatus, contarPorStatus } from "@/componentes/distribuicao";
 import { botaoDeAcao, botaoSecundario, campo, cartao, rotulo, tituloDeSecao } from "@/componentes/estilos";
@@ -60,6 +61,7 @@ export default async function PaginaDeProjetos() {
                 </label>
                 <textarea id="descricao" name="descricao" rows={3} className={campo} />
               </div>
+              <CampoProjetoPublico />
             </Formulario>
           </Janela>
         )}
