@@ -111,6 +111,8 @@ export const projetos = pgTable("projetos", {
    * o próprio segredo: um hash não bastaria para conferi-la. Nulo enquanto a integração não foi ligada.
    */
   segredoDoWebhook: text("segredo_do_webhook"),
+  /** Aceita Chamados de Solicitantes externos pelo formulário público. */
+  publico: boolean().notNull().default(false),
   arquivadoEm: instante("arquivado_em"),
   criadoEm: instante("criado_em").notNull().defaultNow(),
 });

@@ -8,10 +8,10 @@ import { aceitarChamado } from "../src/casos-de-uso/triagem";
 /** Montagem de situações comuns, sempre pelos casos de uso. */
 export function cenario(ctx: Contexto, administrador: () => Promise<Usuario>) {
   return {
-    /** Um Projeto com as pessoas dadas vinculadas a ele. */
+    /** Um Projeto público com as pessoas dadas vinculadas a ele. */
     async projetoCom(nome: string, ...pessoas: Usuario[]) {
       const admin = await administrador();
-      const projeto = await criarProjeto(ctx, admin, { nome, descricao: "" });
+      const projeto = await criarProjeto(ctx, admin, { nome, descricao: "", publico: true });
       for (const pessoa of pessoas) {
         await vincularUsuario(ctx, admin, { usuarioId: pessoa.id, projetoId: projeto.id });
       }

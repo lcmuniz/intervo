@@ -33,43 +33,47 @@ export default async function PaginaAbrirChamadoExterno({
       titulo="Abrir Chamado"
       descricao="Conte o que precisa. A equipe responsável analisa o pedido, e você acompanha tudo por um link enviado ao seu e-mail."
     >
-      <Formulario
-        acao={acaoAbrirChamadoExterno}
-        enviar="Enviar Chamado"
-        classeDoBotao={`${botaoDeAcao} self-start`}
-      >
-        <input type="hidden" name={CAMPO_CARIMBO} value={carimboDeAgora()} />
-        {/* isca para robôs: fora da tela, da leitura e do Tab; pessoas nunca a preenchem */}
-        <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
-          <label htmlFor={CAMPO_ISCA}>Deixe em branco</label>
-          <input id={CAMPO_ISCA} name={CAMPO_ISCA} type="text" tabIndex={-1} autoComplete="off" />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="projetoId" className={rotulo}>
-            Projeto
-          </label>
-          <select id="projetoId" name="projetoId" required defaultValue={escolhido} className={campo}>
-            <option value="" disabled>
-              Escolha…
-            </option>
-            {projetos.map((projeto) => (
-              <option key={projeto.id} value={projeto.id}>
-                {projeto.nome}
+      {projetos.length === 0 ? (
+        <p>Nenhum Projeto aceita Chamados externos no momento.</p>
+      ) : (
+        <Formulario
+          acao={acaoAbrirChamadoExterno}
+          enviar="Enviar Chamado"
+          classeDoBotao={`${botaoDeAcao} self-start`}
+        >
+          <input type="hidden" name={CAMPO_CARIMBO} value={carimboDeAgora()} />
+          {/* isca para robôs: fora da tela, da leitura e do Tab; pessoas nunca a preenchem */}
+          <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
+            <label htmlFor={CAMPO_ISCA}>Deixe em branco</label>
+            <input id={CAMPO_ISCA} name={CAMPO_ISCA} type="text" tabIndex={-1} autoComplete="off" />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="projetoId" className={rotulo}>
+              Projeto
+            </label>
+            <select id="projetoId" name="projetoId" required defaultValue={escolhido} className={campo}>
+              <option value="" disabled>
+                Escolha…
               </option>
-            ))}
-          </select>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Campo nome="nome" titulo="Seu nome" required maxLength={200} autoComplete="name" />
-          <Campo nome="email" titulo="Seu e-mail" type="email" required autoComplete="email" />
-        </div>
-        <CamposDoChamado comTipo />
-        <CampoDeAnexos
-          limites={LIMITES_DO_SOLICITANTE_EXTERNO}
-          titulo="Imagens (opcional)"
-          tipos="Capturas de tela ou fotos: PNG, JPG, GIF ou WebP."
-        />
-      </Formulario>
+              {projetos.map((projeto) => (
+                <option key={projeto.id} value={projeto.id}>
+                  {projeto.nome}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Campo nome="nome" titulo="Seu nome" required maxLength={200} autoComplete="name" />
+            <Campo nome="email" titulo="Seu e-mail" type="email" required autoComplete="email" />
+          </div>
+          <CamposDoChamado comTipo />
+          <CampoDeAnexos
+            limites={LIMITES_DO_SOLICITANTE_EXTERNO}
+            titulo="Imagens (opcional)"
+            tipos="Capturas de tela ou fotos: PNG, JPG, GIF ou WebP."
+          />
+        </Formulario>
+      )}
       <p className="mt-5 text-sm">
         Tem conta no Intervo?{" "}
         <Link href="/entrar" className={link}>

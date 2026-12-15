@@ -20,6 +20,7 @@ import {
   type EventoDeWebhook,
 } from "@/casos-de-uso/webhooks-de-saida";
 import { Campo } from "@/componentes/campo";
+import { CampoProjetoPublico } from "@/componentes/campo-projeto-publico";
 import { dataEHora, dia } from "@/componentes/chamados";
 import { botaoSecundario, campo, cartao, rotulo, tituloDeSecao } from "@/componentes/estilos";
 import { Formulario } from "@/componentes/formulario";
@@ -97,6 +98,7 @@ export default async function PaginaDeConfiguracoes({
                 className={campo}
               />
             </div>
+            <CampoProjetoPublico publico={projeto.publico} />
           </Formulario>
         </section>
       )}

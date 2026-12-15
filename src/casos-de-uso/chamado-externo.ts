@@ -37,12 +37,14 @@ const TAMANHO_MAXIMO_DO_NOME = 200;
 const ENCERRADOS: StatusDoChamado[] = ["concluido", "recusado", "cancelado"];
 const FORMATO_DO_CODIGO = /^[\w-]{20,100}$/;
 
-/** Projetos que aceitam Chamado externo: os que não foram arquivados. */
+/** Projetos que aceitam Chamado externo: os públicos que não foram arquivados. */
+const aceitaChamadoExterno = and(eq(projetos.publico, true), isNull(projetos.arquivadoEm));
+
 export async function listarProjetosParaChamadoExterno(ctx: Contexto) {
   return ctx.db
     .select({ id: projetos.id, nome: projetos.nome })
     .from(projetos)
-    .where(isNull(projetos.arquivadoEm))
+    .where(aceitaChamadoExterno)
     .orderBy(asc(projetos.nome));
 }
 
@@ -113,7 +115,7 @@ export async function abrirChamadoExterno(
   const [projeto] = await ctx.db
     .select({ id: projetos.id })
     .from(projetos)
-    .where(and(eq(projetos.id, dados.projetoId), isNull(projetos.arquivadoEm)));
+    .where(and(eq(projetos.id, dados.projetoId), aceitaChamadoExterno));
   if (!projeto) throw new ErroDeNegocio("Escolha o Projeto.");
   const conteudo = validarConteudo(dados);
   const tipo = validarTipo(dados.tipo);

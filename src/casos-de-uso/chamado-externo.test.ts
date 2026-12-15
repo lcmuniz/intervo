@@ -17,6 +17,7 @@ import { listarChamados, obterChamado } from "./chamados";
 import { comentar, listarComentarios } from "./comentarios";
 import { AcessoNegado } from "./contexto";
 import { criarItem } from "./itens";
+import { editarProjeto } from "./projetos";
 import { mudarStatusDoItem } from "./quadro";
 import { criarSprint, encerrarSprint, iniciarSprint, moverItemParaSprint } from "./sprints";
 import { aceitarChamado, listarChamadosAguardandoTriagem, recusarChamado } from "./triagem";
@@ -348,4 +349,20 @@ test("envio recusado por dados inválidos não conta para o limite", async () =>
   for (let i = 0; i < 3; i++) await expect(pedido(projeto.id, { nome: "" })).rejects.toThrow();
 
   await expect(pedido(projeto.id)).resolves.toBeDefined();
+});
+
+test("Projeto que deixa de ser público recusa Chamado novo, e os já abertos seguem", async () => {
+  const nina = await usuarioDeNegocio("Nina");
+  const projeto = await projetoCom("Portal", nina);
+  const { codigo } = await pedido(projeto.id);
+
+  await editarProjeto(ctx, await administrador(), projeto.id, { nome: "Portal", descricao: "", publico: false });
+
+  await expect(pedido(projeto.id)).rejects.toThrow("Escolha o Projeto.");
+  expect(await obterAcompanhamento(ctx, codigo)).toMatchObject({ status: "recebido", podeResponder: true });
+  await responderPeloAcompanhamento(ctx, codigo, { texto: "Alguma novidade?" });
+  const abertos = await listarChamados(ctx, nina, projeto.id);
+  expect(abertos).toHaveLength(1);
+  await repassarChamado(ctx, nina, abertos[0].id);
+  expect(await obterAcompanhamento(ctx, codigo)).toMatchObject({ status: "aberto" });
 });
