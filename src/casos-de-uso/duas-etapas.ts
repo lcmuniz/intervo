@@ -1,7 +1,7 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { and, count, eq, gt, isNull, lt, or } from "drizzle-orm";
 import { codigosDeRecuperacao, sessoes, usuarios } from "@/db/esquema";
-import { criarSessao, ehGestor, exigirAdministrador, type Usuario } from "./acesso";
+import { criarSessao, exigirAdministrador, type Usuario } from "./acesso";
 import { type Contexto, ehId, ErroDeNegocio, NaoEncontrado } from "./contexto";
 import {
   cifrar,
@@ -23,12 +23,9 @@ export class CodigoInvalido extends ErroDeNegocio {
 
 export class EsperaPeloCodigoVencida extends ErroDeNegocio {
   constructor() {
-    super("O tempo para informar o código acabou. Entre de novo com a senha.");
+    super("O tempo para informar o código acabou. Entre de novo.");
   }
 }
-
-/** Para Administrador e Gerente a verificação é obrigatória; para os demais, opcional. */
-export const duasEtapasObrigatorias = ehGestor;
 
 // separada da chave das senhas erradas: acertar a senha não pode zerar as tentativas de código
 const chaveDosCodigos = (usuarioId: string) => `duas-etapas:${usuarioId}`;
@@ -59,15 +56,8 @@ export async function situacaoDasDuasEtapas(ctx: Contexto, ator: Usuario) {
     .where(and(eq(codigosDeRecuperacao.usuarioId, ator.id), isNull(codigosDeRecuperacao.usadoEm)));
   return {
     ativa: usuario.ativadaEm !== null,
-    obrigatoria: duasEtapasObrigatorias(ator.papel),
     codigosDeRecuperacaoRestantes: restantes,
   };
-}
-
-/** Administrador ou Gerente sem a verificação ativa não usa o sistema até ativá-la. */
-export async function precisaAtivarDuasEtapas(ctx: Contexto, ator: Usuario) {
-  if (!duasEtapasObrigatorias(ator.papel)) return false;
-  return (await lerUsuario(ctx, ator.id)).ativadaEm === null;
 }
 
 /**
@@ -210,11 +200,8 @@ export async function confirmarLoginComCodigo(ctx: Contexto, dados: { token: str
   return criarSessao(ctx, espera.usuarioId);
 }
 
-/** Desliga a verificação de quem não é obrigado a tê-la, mediante um código válido. */
+/** Desliga a verificação, mediante um código válido. */
 export async function desativarDuasEtapas(ctx: Contexto, ator: Usuario, codigo: string) {
-  if (duasEtapasObrigatorias(ator.papel)) {
-    throw new ErroDeNegocio("Para Administrador e Gerente a verificação em duas etapas é obrigatória.");
-  }
   await consumirCodigo(ctx, ator.id, codigo);
   await apagarDuasEtapas(ctx, ator.id);
 }
@@ -231,7 +218,7 @@ async function apagarDuasEtapas(ctx: Contexto, usuarioId: string) {
 
 /**
  * O Administrador desfaz a verificação de quem perdeu o celular e os códigos. As sessões da
- * pessoa são encerradas; no próximo login ela ativa de novo, se for obrigatória para ela.
+ * pessoa são encerradas; ela entra sem código e pode ativar de novo.
  */
 export async function redefinirDuasEtapas(ctx: Contexto, ator: Usuario, usuarioId: string) {
   exigirAdministrador(ator);
@@ -244,7 +231,7 @@ export async function redefinirDuasEtapas(ctx: Contexto, ator: Usuario, usuarioI
     await ctx.correio.enviar({
       para: usuario.email,
       assunto: "Verificação em duas etapas redefinida",
-      texto: `Olá, ${usuario.nome}.\n\n${ator.nome} redefiniu a verificação em duas etapas da sua conta no Intervo. Os códigos de recuperação antigos não valem mais.\n\nSe a verificação for obrigatória para você, ela será pedida de novo no próximo login. Se você não pediu isso, avise o Administrador.`,
+      texto: `Olá, ${usuario.nome}.\n\n${ator.nome} redefiniu a verificação em duas etapas da sua conta no Intervo. Os códigos de recuperação antigos não valem mais.\n\nPara voltar a usá-la, ative de novo em Minha conta. Se você não pediu isso, avise o Administrador.`,
     });
   } catch (erro) {
     // a redefinição já valeu; o aviso é cortesia

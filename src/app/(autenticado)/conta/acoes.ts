@@ -67,7 +67,7 @@ export async function acaoCriarTokenDeApi(_: EstadoDaAcao, formulario: FormData)
     })).token;
   });
   revalidatePath("/conta");
-  return estado.erro ? estado : { ok: `Token criado. Copie agora, ele não aparece de novo: ${token}` };
+  return estado.erro ? estado : { ok: "Token criado. Copie agora, ele não aparece de novo:", copiar: token };
 }
 
 export async function acaoRevogarTokenDeApi(_: EstadoDaAcao, formulario: FormData) {

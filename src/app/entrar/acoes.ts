@@ -1,13 +1,15 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { CredenciaisInvalidas, entrar } from "@/casos-de-uso/acesso";
 import { ErroDeNegocio } from "@/casos-de-uso/contexto";
 import { confirmarLoginComCodigo } from "@/casos-de-uso/duas-etapas";
 import { type EstadoDaAcao, texto } from "@/servidor/acao";
 import { contexto } from "@/servidor/contexto";
+import { COOKIE_DO_PEDIDO, enderecoDeSaida, iniciarLogin } from "@/servidor/keycloak";
 import { origemDaRequisicao } from "@/servidor/origem";
-import { encerrarSessao, iniciarSessao, tokenDaSessaoAtual } from "@/servidor/sessao";
+import { encerrarSessao, iniciarSessao, opcoesDoCookie, tokenDaSessaoAtual } from "@/servidor/sessao";
 
 export type EstadoDoLogin = { erro: string; email: string };
 
@@ -33,6 +35,18 @@ export async function acaoEntrar(
   redirect(sessao.aguardaCodigo ? "/entrar/codigo" : "/");
 }
 
+export async function acaoEntrarPeloKeycloak() {
+  let login;
+  try {
+    login = await iniciarLogin(contexto().urlBase);
+  } catch (erro) {
+    console.error("Falha ao iniciar o login pelo Keycloak", erro);
+    redirect("/entrar?erro=keycloak");
+  }
+  (await cookies()).set(COOKIE_DO_PEDIDO, login.pedido, { ...opcoesDoCookie(), maxAge: 10 * 60 });
+  redirect(login.destino);
+}
+
 /** Segunda etapa: o cookie guarda a sessão que aguarda código, trocada aqui pela sessão completa. */
 export async function acaoConfirmarCodigo(_: EstadoDaAcao, formulario: FormData): Promise<EstadoDaAcao> {
   let sessao;
@@ -51,5 +65,5 @@ export async function acaoConfirmarCodigo(_: EstadoDaAcao, formulario: FormData)
 
 export async function acaoSair() {
   await encerrarSessao();
-  redirect("/entrar");
+  redirect(await enderecoDeSaida(contexto().urlBase));
 }

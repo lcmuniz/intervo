@@ -1,7 +1,12 @@
 import "server-only";
 import { ErroDeNegocio } from "@/casos-de-uso/contexto";
 
-export type EstadoDaAcao = { erro?: string; ok?: string };
+export type EstadoDaAcao = {
+  erro?: string;
+  ok?: string;
+  /** Valor mostrado junto da mensagem de sucesso, com botão de copiar. */
+  copiar?: string;
+};
 
 /**
  * Executa um caso de uso dentro de uma ação de servidor e converte erros de

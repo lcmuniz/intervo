@@ -3,11 +3,10 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import QRCode from "qrcode";
 import { prepararAtivacao, situacaoDasDuasEtapas } from "@/casos-de-uso/duas-etapas";
-import { botaoSecundario, link } from "@/componentes/estilos";
+import { link } from "@/componentes/estilos";
 import { TelaDeAcesso } from "@/componentes/tela-de-acesso";
 import { contexto } from "@/servidor/contexto";
 import { usuarioAtual } from "@/servidor/sessao";
-import { acaoSair } from "../entrar/acoes";
 import { Ativacao } from "./ativacao";
 
 export const metadata: Metadata = { title: "Verificação em duas etapas" };
@@ -23,11 +22,7 @@ export default async function PaginaDeAtivacao() {
   return (
     <TelaDeAcesso
       titulo="Verificação em duas etapas"
-      descricao={
-        situacao.obrigatoria
-          ? "Para Administrador e Gerente ela é obrigatória: ative para continuar."
-          : "Além da senha, o login pede um código do seu celular."
-      }
+      descricao="Opcional. Depois de ativada, o login pede também um código do seu celular."
     >
       <ol className="flex list-decimal flex-col gap-3 pl-5 text-sm">
         <li>Instale um aplicativo autenticador, como Google Authenticator, Microsoft Authenticator ou 1Password.</li>
@@ -48,18 +43,11 @@ export default async function PaginaDeAtivacao() {
       <div className="mt-5">
         <Ativacao />
       </div>
-      <div className="mt-5 flex items-center gap-4 text-sm">
-        {!situacao.obrigatoria && (
-          <Link href="/conta" className={link}>
-            Voltar a Minha conta
-          </Link>
-        )}
-        <form action={acaoSair}>
-          <button type="submit" className={botaoSecundario}>
-            Sair
-          </button>
-        </form>
-      </div>
+      <p className="mt-5 text-sm">
+        <Link href="/conta" className={link}>
+          Voltar a Minha conta
+        </Link>
+      </p>
     </TelaDeAcesso>
   );
 }

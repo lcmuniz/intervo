@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { TAMANHO_MINIMO_DA_SENHA } from "@/casos-de-uso/usuarios";
 import { Campo } from "@/componentes/campo";
 import { Formulario } from "@/componentes/formulario";
 import { TelaDeAcesso } from "@/componentes/tela-de-acesso";
+import { usaKeycloak } from "@/servidor/keycloak";
 import { acaoDefinirSenha } from "./acoes";
 
 // o token está no endereço: não deve vazar para outros sites pelo cabeçalho Referer
@@ -13,6 +15,7 @@ export default async function PaginaDefinirSenha({
 }: {
   searchParams: Promise<{ token?: string }>;
 }) {
+  if (usaKeycloak()) redirect("/entrar");
   const { token = "" } = await searchParams;
 
   return (

@@ -32,7 +32,7 @@ const conteudo = {
       {
         titulo: "Com sua conta",
         passos: [
-          "Informe seu e-mail ou username e sua senha e clique em **Entrar**.",
+          "Informe seu e-mail ou username e sua senha e clique em **Entrar**. Se a tela mostrar **Entrar com a conta institucional**, clique nele e use o login da instituição.",
           "Se você usa a verificação em duas etapas, informe o código de 6 dígitos do aplicativo autenticador. Sem o celular, use um dos códigos de recuperação.",
           "Depois de várias tentativas erradas, o acesso fica bloqueado por alguns minutos. Espere e tente de novo.",
         ],
@@ -51,6 +51,7 @@ const conteudo = {
       {
         titulo: "Como fazer",
         passos: [
+          "Se você entra com a conta institucional, o Intervo não tem senha própria: troque ou recupere a senha na instituição.",
           "No primeiro acesso, abra o link do convite. Ele vale por 7 dias.",
           "Se esqueceu a senha, peça um link novo em **Esqueci minha senha**. Ele vale por 1 hora.",
           "Cada link funciona uma única vez. Se expirou, peça outro ou fale com um Administrador.",
@@ -60,7 +61,7 @@ const conteudo = {
   },
   "duas-etapas": {
     titulo: "Verificação em duas etapas",
-    resumo: "Além da senha, o login pede um código do seu celular.",
+    resumo: "Opcional: depois de ativada, o login pede também um código do seu celular.",
     papeis: COM_CONTA,
     secoes: [
       {
@@ -73,9 +74,8 @@ const conteudo = {
         ],
       },
       {
-        titulo: "É obrigatória para você",
-        papeis: GESTORES,
-        texto: "Administrador e Gerente só usam o Intervo depois de ativá-la.",
+        titulo: "Desativar",
+        texto: "Em **Minha conta**, informe um código do aplicativo ou de recuperação e clique em **Desativar**.",
       },
     ],
   },
@@ -491,7 +491,7 @@ const conteudo = {
         titulo: "Convidar uma pessoa",
         passos: [
           "Clique em **Convidar pessoa** e informe nome, e-mail e papel.",
-          "A pessoa recebe um link para criar a senha, que vale por 7 dias. Se expirar, use **Reenviar convite**.",
+          "A pessoa recebe um link para criar a senha, que vale por 7 dias. Se expirar, use **Reenviar convite**. Com a conta institucional não há link: cadastre o mesmo e-mail dela e a pessoa já pode entrar.",
           "Vincule-a aos Projetos, na aba **Pessoas** de cada um.",
         ],
         imagem: { arquivo: "usuarios", alt: "Lista de usuários com papel, situação e ações" },
@@ -546,7 +546,7 @@ const conteudo = {
       {
         titulo: "O que você pode mudar",
         passos: [
-          "Nome de exibição e senha. Para mudar e-mail, username ou papel, fale com um Administrador.",
+          "Nome de exibição e senha (quem entra com a conta institucional troca a senha na instituição). Para mudar e-mail, username ou papel, fale com um Administrador.",
           "Verificação em duas etapas, que protege a conta mesmo se a senha vazar.",
           "Tokens de API, para outro sistema agir em seu nome. O token aparece uma única vez. Revogue o que não usa mais.",
         ],

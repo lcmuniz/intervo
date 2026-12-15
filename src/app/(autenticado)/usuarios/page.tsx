@@ -12,6 +12,7 @@ import { nomeDoPapel } from "@/componentes/papeis";
 import { Selo } from "@/componentes/status";
 import { type Papel, papel } from "@/db/esquema";
 import { contexto } from "@/servidor/contexto";
+import { usaKeycloak } from "@/servidor/keycloak";
 import { exigirUsuario } from "@/servidor/sessao";
 import {
   acaoConvidar,
@@ -153,10 +154,18 @@ function CamposDoUsuario({
         required
         spellCheck={false}
         placeholder="ex.: joao.silva"
-        dica="Também pode ser usado no lugar do e-mail para entrar."
+        dica={usaKeycloak() ? undefined : "Também pode ser usado no lugar do e-mail para entrar."}
         defaultValue={valores?.username}
       />
-      <Campo nome="email" id={id("email")} titulo="E-mail" type="email" required defaultValue={valores?.email} />
+      <Campo
+        nome="email"
+        id={id("email")}
+        titulo="E-mail"
+        type="email"
+        required
+        dica={usaKeycloak() ? "O mesmo da conta institucional: é por ele que a pessoa entra." : undefined}
+        defaultValue={valores?.email}
+      />
       <div className="flex flex-col gap-1.5">
         <label htmlFor={id("papel")} className={rotulo}>
           Papel

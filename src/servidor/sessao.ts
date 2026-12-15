@@ -2,20 +2,20 @@ import "server-only";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { sair, type Usuario, usuarioDaSessao } from "@/casos-de-uso/acesso";
-import { precisaAtivarDuasEtapas } from "@/casos-de-uso/duas-etapas";
+import { sair, usuarioDaSessao } from "@/casos-de-uso/acesso";
 import { contexto } from "./contexto";
 
 const COOKIE_DA_SESSAO = "intervo_sessao";
 
+export const opcoesDoCookie = () => ({
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production" && (process.env.APP_URL?.startsWith("https://") ?? false),
+  sameSite: "lax" as const,
+  path: "/",
+});
+
 export async function iniciarSessao(sessao: { token: string; expiraEm: Date }) {
-  (await cookies()).set(COOKIE_DA_SESSAO, sessao.token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production" && (process.env.APP_URL?.startsWith("https://") ?? false),
-    sameSite: "lax",
-    path: "/",
-    expires: sessao.expiraEm,
-  });
+  (await cookies()).set(COOKIE_DA_SESSAO, sessao.token, { ...opcoesDoCookie(), expires: sessao.expiraEm });
 }
 
 export async function encerrarSessao() {
@@ -36,15 +36,9 @@ export const usuarioAtual = cache(async () => {
   return token ? usuarioDaSessao(contexto(), token) : null;
 });
 
-const precisaAtivar = cache((usuario: Usuario) => precisaAtivarDuasEtapas(contexto(), usuario));
-
-/**
- * Toda página e ação autenticada chama isto: o layout sozinho não protege as rotas filhas.
- * Administrador e Gerente sem verificação em duas etapas só chegam à tela de ativação.
- */
+/** Toda página e ação autenticada chama isto: o layout sozinho não protege as rotas filhas. */
 export async function exigirUsuario() {
   const usuario = await usuarioAtual();
   if (!usuario) redirect("/entrar");
-  if (await precisaAtivar(usuario)) redirect("/duas-etapas");
   return usuario;
 }
