@@ -2,6 +2,7 @@
 
 import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import type { EstadoDaAcao } from "@/servidor/acao";
+import { CopiarTexto } from "./copiar-texto";
 import { botaoDePerigo, botaoPrimario, botaoSecundario } from "./estilos";
 import { useFecharJanela } from "./janela";
 
@@ -64,9 +65,10 @@ export function Formulario({
         </p>
       )}
       {estado.ok && (
-        <p role="status" className="rounded-lg bg-sucesso-fundo px-3 py-2 text-sm text-sucesso">
+        <div role="status" className="rounded-lg bg-sucesso-fundo px-3 py-2 text-sm text-sucesso">
           {estado.ok}
-        </p>
+          {estado.copiar && <CopiarTexto key={estado.copiar} texto={estado.copiar} />}
+        </div>
       )}
     </>
   );

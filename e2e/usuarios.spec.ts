@@ -73,6 +73,7 @@ test("o Desenvolvedor desliga o Resumo diário em Minha conta", async ({ browser
 
 test("a pessoa cria um token de API, usa na API e revoga", async ({ browser, request }) => {
   const nina = await entrarComo(browser, pessoas.nina);
+  await nina.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await nina.goto("/conta");
   const secao = nina.getByRole("region", { name: "Tokens de API" });
   await secao.getByLabel("Nome").fill("ERP da prefeitura");
@@ -80,6 +81,9 @@ test("a pessoa cria um token de API, usa na API e revoga", async ({ browser, req
   const aviso = secao.getByRole("status");
   await expect(aviso).toContainText("Copie agora");
   const token = (await aviso.innerText()).match(/intervo_\S+/)![0];
+  await aviso.getByRole("button", { name: "Copiar" }).click();
+  await expect(aviso).toContainText("Copiado");
+  expect(await nina.evaluate(() => navigator.clipboard.readText())).toBe(token);
   await expect(secao.getByText("Só leitura")).toBeVisible();
 
   const autorizado = { headers: { authorization: `Bearer ${token}` } };
