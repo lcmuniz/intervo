@@ -6,15 +6,25 @@
 // Uso: pnpm db:exemplo
 // Depois: DATABASE_URL=<o mesmo, terminando em /intervo_exemplo> pnpm exec next dev
 // Todas as pessoas entram com a senha em SENHA (ou EXEMPLO_SENHA, se definida).
+//
+// Com EXEMPLO_SESSOES=<arquivo>, também ativa as duas etapas de quem é obrigado e grava ali
+// uma sessão pronta de cada papel: é como as capturas da ajuda (pnpm ajuda:capturas) entram.
+import { mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import { Client } from "pg";
-import { entrar, garantirAdministradorInicial, usuarioDaSessao } from "../src/casos-de-uso/acesso";
-import { abrirChamado } from "../src/casos-de-uso/chamados";
+import { criarSessao, entrar, garantirAdministradorInicial, type Usuario, usuarioDaSessao } from "../src/casos-de-uso/acesso";
+import { adicionarBloqueio } from "../src/casos-de-uso/bloqueios";
+import { abrirChamadoExterno, repassarChamado } from "../src/casos-de-uso/chamado-externo";
+import { abrirChamado, listarChamados } from "../src/casos-de-uso/chamados";
 import { comentar } from "../src/casos-de-uso/comentarios";
 import type { Contexto, Mensagem } from "../src/casos-de-uso/contexto";
+import { confirmarAtivacao, prepararAtivacao } from "../src/casos-de-uso/duas-etapas";
+import { criarEpico } from "../src/casos-de-uso/epicos";
 import { aceitarHomologacao } from "../src/casos-de-uso/homologacao";
 import { criarItem } from "../src/casos-de-uso/itens";
 import { criarProjeto, vincularUsuario } from "../src/casos-de-uso/projetos";
 import { mudarStatusDoItem } from "../src/casos-de-uso/quadro";
+import { codigoTotp, deBase32, PASSO_DO_TOTP_MS } from "../src/casos-de-uso/segredos";
 import {
   criarSprint,
   encerrarSprint,
@@ -65,13 +75,14 @@ const admin = (await usuarioDaSessao(
   (await entrar(ctx, { email: ADMIN.email, senha: SENHA })).token,
 ))!;
 
-async function convidar(nome: string, email: string, papel: "desenvolvedor" | "negocio") {
+async function convidar(nome: string, email: string, papel: "gerente" | "desenvolvedor" | "negocio") {
   await convidarUsuario(ctx, admin, { nome, email, papel });
   const token = enviados.at(-1)!.texto.match(/token=([\w-]+)/)![1];
   await definirSenhaComToken(ctx, { token, senha: SENHA });
   const sessao = await entrar(ctx, { email, senha: SENHA });
   return (await usuarioDaSessao(ctx, sessao.token))!;
 }
+const sergio = await convidar("Sérgio Amaral", "sergio.amaral@exemplo.com", "gerente");
 const rafael = await convidar("Rafael Nogueira", "rafael.nogueira@exemplo.com", "desenvolvedor");
 const camila = await convidar("Camila Tavares", "camila.tavares@exemplo.com", "desenvolvedor");
 const marta = await convidar("Marta Figueiredo", "marta.figueiredo@exemplo.com", "negocio");
@@ -86,20 +97,22 @@ await convidarUsuario(ctx, admin, {
 const guias = await criarProjeto(ctx, admin, {
   nome: "Emissão de guias",
   descricao: "Guias de ITCD, IPVA e taxas emitidas pelo contribuinte.",
+  publico: true,
 });
 const portal = await criarProjeto(ctx, admin, {
   nome: "Portal do Contribuinte",
   descricao: "Consulta de débitos, certidões e parcelamentos.",
+  publico: true,
 });
 // Projeto ainda sem nada, para os estados vazios
 const atendimento = await criarProjeto(ctx, admin, {
   nome: "Atendimento interno",
   descricao: "",
 });
-for (const pessoa of [rafael, camila, marta, otavio]) {
+for (const pessoa of [sergio, rafael, camila, marta, otavio]) {
   await vincularUsuario(ctx, admin, { usuarioId: pessoa.id, projetoId: guias.id });
 }
-for (const pessoa of [rafael, marta]) {
+for (const pessoa of [sergio, rafael, marta]) {
   await vincularUsuario(ctx, admin, { usuarioId: pessoa.id, projetoId: portal.id });
 }
 await vincularUsuario(ctx, admin, { usuarioId: otavio.id, projetoId: atendimento.id });
@@ -117,7 +130,7 @@ const item = (
   projetoId: string,
   tipo: "historia" | "defeito" | "tarefa_tecnica",
   titulo: string,
-  extras: { chamadoId?: string; responsavelId?: string; pontos?: number } = {},
+  extras: { chamadoId?: string; responsavelId?: string; pontos?: number; epicoId?: string } = {},
 ) => criarItem(ctx, rafael, { projetoId, tipo, titulo, descricao: "", ...extras });
 
 // ---- Sprint 23, já encerrada: um Chamado concluído de ponta a ponta
@@ -274,15 +287,23 @@ const pix = await chamado(
 );
 em("2026-12-03", "12:15");
 await aceitarChamado(ctx, admin, pix.id);
+const pagamentoDigital = await criarEpico(ctx, admin, {
+  projetoId: guias.id,
+  titulo: "Pagamento digital",
+  descricao: "Pagar a guia sem sair do celular e com baixa no mesmo dia.",
+});
 const qr = await item(guias.id, "historia", "Gerar QR Code Pix na guia", {
+  epicoId: pagamentoDigital.id,
   chamadoId: pix.id,
   responsavelId: camila.id,
   pontos: 5,
 });
 const baixa = await item(guias.id, "historia", "Dar baixa no pagamento recebido por Pix", {
+  epicoId: pagamentoDigital.id,
   chamadoId: pix.id,
   pontos: 8,
 });
+await adicionarBloqueio(ctx, rafael, baixa.id, qr.numero);
 em("2026-12-09", "20:00");
 const sprint25 = await criarSprint(ctx, admin, {
   projetoId: guias.id,
@@ -345,7 +366,7 @@ await chamado(
   "Depois de emitir, o contribuinte poderia receber a guia em PDF no e-mail cadastrado, para não depender de baixar na hora.",
 );
 
-// ---- Portal do Contribuinte: pouco movimento, sem Sprint ativa
+// ---- Portal do Contribuinte: pouco movimento
 em("2026-12-01", "14:00");
 const certidao = await chamado(
   marta,
@@ -357,7 +378,7 @@ const certidao = await chamado(
 );
 em("2026-12-02", "12:00");
 await aceitarChamado(ctx, admin, certidao.id);
-await item(portal.id, "defeito", "Investigar a lentidão na consulta de débitos da certidão", {
+const lentidao = await item(portal.id, "defeito", "Investigar a lentidão na consulta de débitos da certidão", {
   chamadoId: certidao.id,
   responsavelId: rafael.id,
   pontos: 3,
@@ -371,6 +392,83 @@ await chamado(
   "Simular parcelamento antes de aderir",
   "O contribuinte só vê o valor das parcelas depois de aderir ao parcelamento.\n\nGostaríamos de uma simulação com entrada, número de parcelas e valor de cada uma antes da adesão.",
 );
+
+// um Chamado à espera da Homologação
+em("2026-12-04", "19:00");
+const sprintDoPortal = await criarSprint(ctx, admin, {
+  projetoId: portal.id,
+  inicio: "2026-12-07",
+  fim: "2026-12-18",
+});
+await moverItemParaSprint(ctx, admin, lentidao.id, sprintDoPortal.id);
+em("2026-12-07", "12:00");
+await iniciarSprint(ctx, admin, sprintDoPortal.id);
+em("2026-12-07", "13:00");
+await mudarStatusDoItem(ctx, rafael, lentidao.id, "em_andamento");
+em("2026-12-10", "14:00");
+await mudarStatusDoItem(ctx, rafael, lentidao.id, "concluido");
+
+// ---- Chamados do formulário público: um já repassado, com pergunta respondida, e um à espera do Repasse
+const externo = async (projetoId: string, nome: string, email: string, titulo: string, descricao: string) => {
+  const aberto = (await abrirChamadoExterno(ctx, {
+    projetoId, nome, email, titulo, descricao, tipo: "problema", urgencia: "media",
+  }))!;
+  const { id } = (await listarChamados(ctx, admin, projetoId)).find((c) => c.numero === aberto.numero)!;
+  return { id, codigo: aberto.codigo };
+};
+em("2026-12-09", "12:10");
+const pendente = await externo(
+  guias.id,
+  "Paula Ribeiro",
+  "paula.ribeiro@exemplo.com",
+  "Guia paga continua como pendente",
+  "Paguei a guia de ITCD na segunda-feira e ela ainda aparece como pendente na consulta.",
+);
+em("2026-12-09", "13:40");
+await repassarChamado(ctx, marta, pendente.id);
+em("2026-12-09", "14:30");
+await aceitarChamado(ctx, sergio, pendente.id);
+await comentar(ctx, sergio, pendente.id, {
+  texto: "Olá, Paula. O pagamento foi feito por qual banco? Se puder, envie uma imagem do comprovante.",
+  paraOSolicitante: true,
+});
+em("2026-12-10", "15:20");
+const recebido = await externo(
+  portal.id,
+  "Jonas Meireles",
+  "jonas.meireles@exemplo.com",
+  "Não consigo baixar a segunda via da certidão",
+  "Clico em Baixar e aparece uma página em branco. Já tentei em dois navegadores.",
+);
+
+if (process.env.EXEMPLO_SESSOES) {
+  em("2026-12-10", "19:50");
+  const sessaoDe = async (pessoa: Usuario) => (await criarSessao(ctx, pessoa.id)).token;
+  for (const pessoa of [admin, sergio]) {
+    const { chave } = await prepararAtivacao(ctx, pessoa);
+    await confirmarAtivacao(ctx, pessoa, codigoTotp(deBase32(chave), Math.floor(agora.getTime() / PASSO_DO_TOTP_MS)));
+  }
+  mkdirSync(path.dirname(process.env.EXEMPLO_SESSOES), { recursive: true });
+  writeFileSync(
+    process.env.EXEMPLO_SESSOES,
+    JSON.stringify({
+      sessoes: {
+        administrador: await sessaoDe(admin),
+        gerente: await sessaoDe(sergio),
+        desenvolvedor: await sessaoDe(rafael),
+        negocio: await sessaoDe(marta),
+      },
+      guias: guias.id,
+      portal: portal.id,
+      emDesenvolvimento: itcd.id,
+      emHomologacao: certidao.id,
+      recebido: recebido.id,
+      item: baixa.id,
+      codigoDeAcompanhamento: pendente.codigo,
+    }),
+    { mode: 0o600 },
+  );
+}
 
 await db.$client.end();
 console.log(`Banco de exemplo pronto em ${URL_DO_BANCO.replace(/:[^:@/]+@/, ":***@")}.`);

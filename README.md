@@ -141,6 +141,14 @@ Em Configurações do Projeto, o Gerente liga a integração e recebe o endereç
 
 Outros sistemas consultam e abrem Chamados por `/api/v1`, com tokens pessoais criados em Minha conta. As rotas, os escopos e os códigos de resposta estão em [docs/api.md](docs/api.md).
 
+### Ajuda
+
+O botão "Ajuda desta tela" mostra o tópico da tela atual para o papel da pessoa; `/ajuda` reúne os tópicos no guia de cada papel. Os textos estão em `src/ajuda/topicos.ts`, e a tela de cada tópico em `src/ajuda/da-tela.ts`. Ao mudar uma tela, revise o texto e refaça as imagens:
+
+```bash
+pnpm ajuda:capturas    # recria o banco intervo_exemplo e regrava public/ajuda/*.png
+```
+
 ## OpenShift
 
 `openshift/intervo.yaml` descreve a instalação no OpenShift: build a partir do `main` no GitHub, PostgreSQL 17, aplicação, rota HTTPS e os agendamentos (Webhooks, Metas, Automações, Resumo diário e backup). Lá os agendamentos são CronJobs e o cron do servidor não é usado. Os Webhooks saem a cada 5 minutos, e não a cada minuto, para não criar um pod por minuto.
