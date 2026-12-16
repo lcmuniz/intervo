@@ -61,7 +61,7 @@ Para testar com um S3 local, `docker compose --profile s3 up -d` sobe o RustFS e
 
 ### Limite de tentativas
 
-O login bloqueia por 15 minutos uma pessoa depois de 5 senhas erradas, e uma origem depois de 20. A redefinição de senha aceita 3 pedidos por hora por pessoa e 10 por origem. Acima do limite, o login responde com o mesmo erro de senha errada e a redefinição termina sem enviar nada. Os números são ajustáveis pelas variáveis `LIMITE_*` do `.env.example`.
+O login bloqueia por 15 minutos uma pessoa depois de 5 senhas erradas, e uma origem depois de 20. Definir a senha pelo link do e-mail desfaz o bloqueio da pessoa. A redefinição de senha aceita 3 pedidos por hora por pessoa e 10 por origem. Acima do limite, o login responde com o mesmo erro de senha errada e a redefinição termina sem enviar nada. Os números são ajustáveis pelas variáveis `LIMITE_*` do `.env.example`.
 
 O formulário público de Chamado aceita 3 envios por hora por e-mail e 5 por origem, e acima disso recusa com uma mensagem clara. Ele também descarta, sem gravar nada e com aparência de sucesso, o envio que preenche o campo isca escondido ou que chega menos de 3 segundos depois de o formulário ser entregue. Esse tempo vem de um carimbo assinado com `SEGREDO_DA_APLICACAO`, obrigatória em produção (gere com `openssl rand -base64 32`). Trocar o segredo invalida os formulários abertos naquele momento.
 
