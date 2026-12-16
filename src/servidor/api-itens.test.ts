@@ -6,7 +6,7 @@ import { contextoDeTeste } from "../../testes/contexto";
 
 const { ctx, enviados } = contextoDeTeste();
 const { administrador, gerente, desenvolvedor, usuarioDeNegocio } = atores(ctx, enviados);
-const { projetoCom, chamadoAceito } = cenario(ctx, administrador);
+const { projetoCom, chamadoAceito, item } = cenario(ctx, administrador);
 const { tokenDe, chamar } = clienteDaApi(ctx);
 
 test("o Time cria, edita e cancela Itens, com Épico e Bloqueio, pela API", async () => {
@@ -89,4 +89,25 @@ test("o Gerente ordena o Backlog; Desenvolvedor não ordena e negócio não vê 
   expect((await chamar(daNina, "GET", `/projetos/${projeto.id}/backlog`)).status).toBe(404);
   expect((await chamar(daNina, "POST", `/projetos/${projeto.id}/itens`, { titulo: "X", tipo: "tarefa_tecnica" })).status).toBe(404);
   expect((await chamar(daNina, "GET", `/projetos/${projeto.id}/epicos`)).status).toBe(404);
+});
+
+test("o Time comenta no Item e corrige o comentário pela API; o negócio não alcança", async () => {
+  const nina = await usuarioDeNegocio("Nina");
+  const davi = await desenvolvedor("Davi");
+  const projeto = await projetoCom("Portal", nina, davi);
+  const caminho = `/itens/${await item(projeto.id, "Corrigir boleto")}/comentarios`;
+  const token = await tokenDe(davi);
+
+  const criado = await chamar(token, "POST", caminho, { texto: "Falta indice." });
+  expect(criado).toEqual({ status: 201, corpo: { id: expect.any(String) } });
+  expect((await chamar(token, "PATCH", `/comentarios/${criado.corpo.id}`, { texto: "Falta índice." })).status).toBe(200);
+  expect((await chamar(token, "GET", caminho)).corpo).toEqual([
+    expect.objectContaining({ id: criado.corpo.id, texto: "Falta índice.", autor: "Davi", interno: true }),
+  ]);
+  expect((await chamar(token, "POST", caminho, {})).status).toBe(422);
+
+  const daNina = await tokenDe(nina);
+  expect((await chamar(daNina, "GET", caminho)).status).toBe(404);
+  expect((await chamar(daNina, "POST", caminho, { texto: "Oi" })).status).toBe(404);
+  expect((await chamar(daNina, "PATCH", `/comentarios/${criado.corpo.id}`, { texto: "Oi" })).status).toBe(404);
 });

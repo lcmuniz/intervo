@@ -10,6 +10,7 @@ import {
   type Movimento,
   moverItemNoBacklog,
 } from "@/casos-de-uso/itens";
+import { comentarNoItem } from "@/casos-de-uso/comentarios";
 import type { TipoDeItem } from "@/db/esquema";
 import { type EstadoDaAcao, executar, texto } from "@/servidor/acao";
 import { contexto } from "@/servidor/contexto";
@@ -61,6 +62,16 @@ export async function acaoCancelarItem(_: EstadoDaAcao, formulario: FormData) {
   const ator = await exigirUsuario();
   const estado = await executar(() =>
     cancelarItem(contexto(), ator, texto(formulario, "itemId")),
+  );
+  revalidatePath("/", "layout");
+  return estado;
+}
+
+export async function acaoComentarNoItem(_: EstadoDaAcao, formulario: FormData) {
+  const ator = await exigirUsuario();
+  const estado = await executar(
+    () => comentarNoItem(contexto(), ator, texto(formulario, "itemId"), { texto: texto(formulario, "texto") }),
+    "Comentário publicado.",
   );
   revalidatePath("/", "layout");
   return estado;

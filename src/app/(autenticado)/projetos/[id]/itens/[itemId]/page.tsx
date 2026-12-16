@@ -4,20 +4,43 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { listarAlteracoesDoItem } from "@/casos-de-uso/alteracoes";
 import { textoDoBloqueio } from "@/casos-de-uso/bloqueios";
+import {
+  listarComentariosDoItem,
+  listarPessoasMencionaveis,
+  TAMANHO_MAXIMO_DO_COMENTARIO,
+} from "@/casos-de-uso/comentarios";
 import { codigoDoEpico } from "@/casos-de-uso/epicos";
 import { obterItem } from "@/casos-de-uso/itens";
 import { EstaNaAba } from "@/componentes/abas";
 import { SecaoDeAlteracoes } from "@/componentes/alteracoes";
 import { ListaDeAnexos } from "@/componentes/anexos";
+import { CampoDeComentario } from "@/componentes/campo-de-comentario";
 import { CamposDoItem } from "@/componentes/campos-do-item";
 import { nomeDaUrgencia } from "@/componentes/chamados";
-import { botaoSecundario, cartao, link, tituloDePagina, tituloDeSecao } from "@/componentes/estilos";
+import { ListaDeComentarios } from "@/componentes/comentarios";
+import {
+  botaoPrimario,
+  botaoSecundario,
+  campo,
+  cartao,
+  link,
+  rotulo,
+  tituloDePagina,
+  tituloDeSecao,
+} from "@/componentes/estilos";
 import { Formulario } from "@/componentes/formulario";
 import { nomeDoStatusDoItem, nomeDoTipoDeItem, tomDoStatusDoItem } from "@/componentes/itens";
 import { Selo } from "@/componentes/status";
 import { contexto } from "@/servidor/contexto";
 import { carregarProjeto, ou404 } from "@/servidor/projeto";
-import { acaoAdicionarBloqueio, acaoCancelarItem, acaoEditarItem, acaoRemoverBloqueio } from "../acoes";
+import { acaoEditarComentario } from "../../chamados/acoes";
+import {
+  acaoAdicionarBloqueio,
+  acaoCancelarItem,
+  acaoComentarNoItem,
+  acaoEditarItem,
+  acaoRemoverBloqueio,
+} from "../acoes";
 import { Campo } from "@/componentes/campo";
 import { opcoesDoItem } from "../opcoes";
 
@@ -41,7 +64,46 @@ export default async function PaginaDoItem({
       : item.sprint.situacao === "ativa"
         ? { titulo: "Quadro", href: `${base}/quadro` }
         : { titulo: "Sprints", href: `${base}/sprints` };
-  const alteracoes = await listarAlteracoesDoItem(contexto(), usuario, item.id);
+  const [alteracoes, comentarios, pessoas] = await Promise.all([
+    listarAlteracoesDoItem(contexto(), usuario, item.id),
+    listarComentariosDoItem(contexto(), usuario, item.id),
+    listarPessoasMencionaveis(contexto(), usuario, projeto.id),
+  ]);
+  const secaoDeComentarios = (
+    <section aria-labelledby="comentarios" className={cartao}>
+      <h2 id="comentarios" className={tituloDeSecao}>
+        Comentários
+      </h2>
+      <p className="mt-1 text-sm text-apoio">
+        Só o Time vê. Para falar com o negócio, comente no Chamado.
+      </p>
+      <ListaDeComentarios comentarios={comentarios} acaoEditar={acaoEditarComentario} />
+      <div className="mt-5 border-t border-linha pt-4">
+        <Formulario acao={acaoComentarNoItem} enviar="Comentar" classeDoBotao={`${botaoPrimario} self-start`}>
+          <input type="hidden" name="itemId" value={item.id} />
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="texto" className={rotulo}>
+              Novo comentário
+            </label>
+            <CampoDeComentario
+              pessoas={pessoas}
+              sempreInterno
+              id="texto"
+              name="texto"
+              rows={3}
+              required
+              maxLength={TAMANHO_MAXIMO_DO_COMENTARIO}
+              aria-describedby="dica-do-comentario"
+              className={campo}
+            />
+            <p id="dica-do-comentario" className="text-sm text-apoio">
+              Digite @ para citar alguém do Time; a pessoa citada é notificada.
+            </p>
+          </div>
+        </Formulario>
+      </div>
+    </section>
+  );
   const origem = item.chamado && (
     <p className="mt-2 text-sm">
       Chamado de origem:{" "}
@@ -93,6 +155,7 @@ export default async function PaginaDoItem({
           {anexosDoItem}
           {item.descricao && <p className="mt-4 max-w-prose whitespace-pre-wrap">{item.descricao}</p>}
         </article>
+        {secaoDeComentarios}
         <SecaoDeAlteracoes alteracoes={alteracoes} />
       </div>
     );
@@ -150,6 +213,8 @@ export default async function PaginaDoItem({
           </Formulario>
         </div>
       </div>
+
+      {secaoDeComentarios}
 
       <section aria-labelledby="bloqueios" className={cartao}>
         <h2 id="bloqueios" className={tituloDeSecao}>

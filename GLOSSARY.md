@@ -176,7 +176,7 @@ Uma mensagem em um **Chamado** visível ao **Time** e aos **Usuários de negóci
 _Avoid_: Resposta, mensagem
 
 **Comentário interno**:
-Uma mensagem em um **Chamado** visível apenas ao **Time**.
+Uma mensagem em um **Chamado** ou em um **Item** visível apenas ao **Time**. No Item, todo comentário é interno.
 _Avoid_: Nota, observação privada
 
 **Menção**:

@@ -412,7 +412,7 @@ function normalizarFiltroDeStatus(valor: FiltroDeChamados["status"]) {
 }
 
 // % e _ digitados pelo usuário são texto, não curingas
-const padraoDeBusca = (busca: string) => `%${busca.replace(/[\\%_]/g, "\\$&")}%`;
+export const padraoDeBusca = (busca: string) => `%${busca.replace(/[\\%_]/g, "\\$&")}%`;
 
 /** O número em "123" ou "#123", se couber na coluna; senão, null. */
 function numeroBuscado(busca: string | undefined) {

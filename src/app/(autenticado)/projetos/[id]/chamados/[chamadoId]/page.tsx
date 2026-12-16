@@ -32,8 +32,8 @@ import {
   tituloDeSecao,
 } from "@/componentes/estilos";
 import { CampoDeComentario } from "@/componentes/campo-de-comentario";
+import { ListaDeComentarios } from "@/componentes/comentarios";
 import { Formulario } from "@/componentes/formulario";
-import { TextoComMencoes } from "@/componentes/texto-com-mencoes"; import { Janela } from "@/componentes/janela";
 import { previsaoVencida } from "@/componentes/linha-de-chamado";
 import { CampoDeAnexos, ListaDeAnexos } from "@/componentes/anexos";
 import { Campo } from "@/componentes/campo";
@@ -598,78 +598,7 @@ export default async function PaginaDoChamado(props: ParametrosDoChamado) {
         <h2 id="comentarios" className={tituloDeSecao}>
           Comentários
         </h2>
-        {comentarios.length === 0 ? (
-          <p className="mt-2 text-apoio">Nenhum comentário ainda.</p>
-        ) : (
-          <ol className="mt-3 flex flex-col gap-3">
-            {comentarios.map((comentario) => (
-              <li
-                key={comentario.id}
-                className={`rounded-lg border p-3 ${
-                  comentario.interno
-                    ? "border-aviso/40 bg-aviso-fundo"
-                    : "border-linha bg-fundo"
-                }`}
-              >
-                <p className="text-sm">
-                  <span className="font-medium">{comentario.autor}</span>
-                  {comentario.doTime && <span className="text-apoio"> (Time)</span>}
-                  {comentario.doSolicitanteExterno && (
-                    <span className="text-apoio"> (Solicitante externo)</span>
-                  )}{" "}
-                  <span className="text-apoio tabular-nums">em {dataEHora(comentario.criadoEm)}</span>
-                  {comentario.editadoEm && (
-                    <span className="text-apoio" title={`Editado em ${dataEHora(comentario.editadoEm)}`}>
-                      {" "}
-                      (editado)
-                    </span>
-                  )}
-                  {comentario.paraOSolicitante && (
-                    <span className="ml-2 rounded-full bg-papel px-2 py-0.5 text-xs font-semibold text-teal-escuro">
-                      Enviado ao Solicitante
-                    </span>
-                  )}
-                  {comentario.interno && (
-                    <span className="ml-2 rounded-full bg-papel px-2 py-0.5 text-xs font-semibold text-aviso">
-                      Interno: só o Time vê
-                    </span>
-                  )}
-                </p>
-                <p className="mt-1 max-w-prose break-words whitespace-pre-wrap">
-                  <TextoComMencoes texto={comentario.texto} />
-                </p>
-                <ListaDeAnexos anexos={comentario.anexos} />
-                {comentario.doAtor && (
-                  <div className="mt-2">
-                    <Janela abrir="Editar" titulo="Editar comentário" classeDoBotao={botaoSecundario}>
-                      <Formulario
-                        acao={acaoEditarComentario}
-                        enviar="Salvar comentário"
-                        classeDoBotao={`${botaoPrimario} self-start`}
-                      >
-                        <input type="hidden" name="comentarioId" value={comentario.id} />
-                        <div className="flex flex-col gap-1.5">
-                          <label htmlFor={`texto-${comentario.id}`} className={rotulo}>
-                            Texto
-                          </label>
-                          <textarea
-                            id={`texto-${comentario.id}`}
-                            name="texto"
-                            rows={4}
-                            required
-                            maxLength={TAMANHO_MAXIMO_DO_COMENTARIO}
-                            defaultValue={comentario.texto}
-                            className={campo}
-                          />
-                        </div>
-                      </Formulario>
-                    </Janela>
-                  </div>
-                )}
-              </li>
-            ))}
-          </ol>
-        )}
+        <ListaDeComentarios comentarios={comentarios} acaoEditar={acaoEditarComentario} />
 
         <div className="mt-5 border-t border-linha pt-4">
           <Formulario acao={acaoComentar} enviar="Comentar" classeDoBotao={`${botaoPrimario} self-start`}>

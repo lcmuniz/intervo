@@ -1,9 +1,10 @@
-import { eq } from "drizzle-orm";
-import { anexos, comentarios } from "@/db/esquema";
+import { and, desc, eq, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
+import { anexos, chamados, comentarios, usuarios } from "@/db/esquema";
 import { ehDoTime, type Usuario } from "./acesso";
-import { ehImagem } from "./anexos-armazenados";
-import { exigirAcessoAoChamado } from "./chamados";
+import { ehImagem, IMAGENS, PDF, resumo } from "./anexos-armazenados";
+import { exigirAcessoAoChamado, padraoDeBusca, TAMANHO_MAXIMO_DA_BUSCA } from "./chamados";
 import { AcessoNegado, type Contexto, ehId } from "./contexto";
+import { exigirAcessoAoProjeto } from "./projetos";
 
 export type { ArquivoRecebido } from "./anexos-armazenados";
 
@@ -36,5 +37,61 @@ export async function obterAnexo(ctx: Contexto, ator: Usuario, anexoId: string) 
     tamanho: anexo.tamanho,
     ehImagem: ehImagem(anexo.tipo),
     dados: await ctx.armazenamento.ler(anexo.chave),
+  };
+}
+
+export const ARQUIVOS_POR_PAGINA = 30;
+
+/**
+ * Os anexos de todos os Chamados do Projeto, do mais novo ao mais antigo. Como em `obterAnexo`,
+ * o de Comentário interno só aparece para o Time. `tipo` fora de imagem, pdf e outros não filtra.
+ */
+export async function listarArquivosDoProjeto(
+  ctx: Contexto,
+  ator: Usuario,
+  projetoId: string,
+  { busca = "", tipo = "", pagina = 1 }: { busca?: string; tipo?: string; pagina?: number } = {},
+) {
+  await exigirAcessoAoProjeto(ctx, ator, projetoId);
+  // NFC: o macOS manda nomes de arquivo com o acento separado da letra
+  const termo = busca.trim().slice(0, TAMANHO_MAXIMO_DA_BUSCA).normalize("NFC");
+  const linhas = await ctx.db
+    .select({
+      anexo: anexos,
+      autor: usuarios.nome,
+      interno: comentarios.interno,
+      chamado: { id: chamados.id, numero: chamados.numero, titulo: chamados.titulo },
+    })
+    .from(anexos)
+    .innerJoin(chamados, eq(chamados.id, anexos.chamadoId))
+    .innerJoin(usuarios, eq(usuarios.id, anexos.autorId))
+    .leftJoin(comentarios, eq(comentarios.id, anexos.comentarioId))
+    .where(
+      and(
+        eq(chamados.projetoId, projetoId),
+        // sem comentário: anexo da abertura do Chamado
+        ehDoTime(ator.papel) ? undefined : or(isNull(anexos.comentarioId), eq(comentarios.interno, false)),
+        termo
+          ? sql`unaccent(normalize(${anexos.nomeOriginal}, NFC)) ILIKE unaccent(${padraoDeBusca(termo)})`
+          : undefined,
+        tipo === "imagem" ? inArray(anexos.tipo, IMAGENS) : undefined,
+        tipo === "pdf" ? eq(anexos.tipo, PDF) : undefined,
+        tipo === "outros" ? notInArray(anexos.tipo, [...IMAGENS, PDF]) : undefined,
+      ),
+    )
+    .orderBy(desc(anexos.sequencia))
+    .offset((pagina - 1) * ARQUIVOS_POR_PAGINA)
+    // um a mais, só para saber se há outra página
+    .limit(ARQUIVOS_POR_PAGINA + 1);
+
+  return {
+    arquivos: linhas.slice(0, ARQUIVOS_POR_PAGINA).map(({ anexo, autor, interno, chamado }) => ({
+      ...resumo(anexo),
+      autor,
+      enviadoEm: anexo.criadoEm,
+      interno: interno ?? false,
+      chamado,
+    })),
+    temMais: linhas.length > ARQUIVOS_POR_PAGINA,
   };
 }

@@ -10,6 +10,7 @@ const REGRAS: [RegExp, IdDoTopico][] = [
   [/^\/usuarios$/, "usuarios"],
   [/^\/conta$/, "conta"],
   [/^\/projetos\/[^/]+$/, "chamados"],
+  [/^\/projetos\/[^/]+\/arquivos$/, "arquivos"],
   [/^\/projetos\/[^/]+\/chamados\/(novo|[^/]+\/editar)$/, "abrir-chamado"],
   [/^\/projetos\/[^/]+\/chamados\/[^/]+$/, "chamado"],
   [/^\/projetos\/[^/]+\/progresso$/, "progresso"],

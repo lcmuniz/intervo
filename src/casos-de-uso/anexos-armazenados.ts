@@ -12,13 +12,17 @@ export const MAXIMO_DE_ARQUIVOS = 5;
 const TAMANHO_MAXIMO_DO_NOME = 200;
 
 // Só estes são mostrados dentro da página. SVG fica de fora de propósito: pode carregar script.
-const IMAGENS = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+export const IMAGENS = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 export const ehImagem = (tipo: string) => IMAGENS.includes(tipo);
 
-/** O Solicitante externo envia só imagens pequenas, como capturas de tela, qualquer que seja a configuração do servidor. */
+export const PDF = "application/pdf";
+export const ehPdf = (tipo: string) => tipo === PDF;
+
+/** O Solicitante externo envia só imagens pequenas, como capturas de tela, e PDF, qualquer que seja a configuração do servidor. */
 export const LIMITES_DO_SOLICITANTE_EXTERNO: LimitesDeAnexo = {
   tamanhoMaximoEmBytes: 1_000_000,
-  tiposAceitos: IMAGENS,
+  tamanhoMaximoDoPdfEmBytes: 5_000_000,
+  tiposAceitos: [...IMAGENS, PDF],
 };
 
 /** 1500 vira "1,5 KB". Unidades decimais, como os sistemas mostram ao usuário. */
@@ -48,16 +52,17 @@ export function validarAnexos(
   if (arquivos.length > MAXIMO_DE_ARQUIVOS) {
     throw new ErroDeNegocio(`Envie no máximo ${MAXIMO_DE_ARQUIVOS} arquivos por vez.`);
   }
-  const { tamanhoMaximoEmBytes, tiposAceitos } = limites;
+  const { tamanhoMaximoEmBytes, tamanhoMaximoDoPdfEmBytes = tamanhoMaximoEmBytes, tiposAceitos } = limites;
   return arquivos.map((arquivo) => {
     const nome = limparNome(arquivo.nome);
     if (!tiposAceitos.includes(arquivo.tipo)) {
       throw new ErroDeNegocio(`O tipo do arquivo “${nome}” não é aceito.`);
     }
     if (arquivo.dados.byteLength === 0) throw new ErroDeNegocio(`O arquivo “${nome}” está vazio.`);
-    if (arquivo.dados.byteLength > tamanhoMaximoEmBytes) {
+    const maximo = ehPdf(arquivo.tipo) ? tamanhoMaximoDoPdfEmBytes : tamanhoMaximoEmBytes;
+    if (arquivo.dados.byteLength > maximo) {
       throw new ErroDeNegocio(
-        `O arquivo “${nome}” passa do tamanho máximo de ${tamanhoLegivel(tamanhoMaximoEmBytes)}.`,
+        `O arquivo “${nome}” passa do tamanho máximo de ${tamanhoLegivel(maximo)}.`,
       );
     }
     return { nome, tipo: arquivo.tipo, dados: arquivo.dados };
@@ -91,7 +96,7 @@ export async function guardarAnexos(
   }
 }
 
-const resumo = (anexo: { id: string; nomeOriginal: string; tipo: string; tamanho: number }) => ({
+export const resumo = (anexo: { id: string; nomeOriginal: string; tipo: string; tamanho: number }) => ({
   id: anexo.id,
   nome: anexo.nomeOriginal,
   tipo: anexo.tipo,

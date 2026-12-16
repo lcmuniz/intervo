@@ -399,6 +399,30 @@ export async function notificarMudancaDeStatus(ctx: Contexto, mudanca: MudancaDe
   }
 }
 
+/** Das pessoas citadas, as ativas, com um desses papéis e que alcançam o Projeto (vínculo ou Administrador). */
+async function citadosQuePodemVer(ctx: Contexto, usernames: string[], projetoId: string, papeis: Papel[]) {
+  const citados = await ctx.db
+    .select({ id: usuarios.id })
+    .from(usuarios)
+    .where(
+      and(
+        inArray(usuarios.username, usernames),
+        eq(usuarios.ativo, true),
+        inArray(usuarios.papel, papeis),
+        or(
+          eq(usuarios.papel, "administrador"),
+          exists(
+            ctx.db
+              .select({ um: vinculos.usuarioId })
+              .from(vinculos)
+              .where(and(eq(vinculos.usuarioId, usuarios.id), eq(vinculos.projetoId, projetoId))),
+          ),
+        ),
+      ),
+    );
+  return new Set(citados.map((citado) => citado.id));
+}
+
 /**
  * Notifica quem foi citado com @username no comentário. Só alcança quem está ativo, pode
  * ver o Chamado (vinculado ao Projeto ou Administrador) e pode ver o comentário: o Usuário
@@ -419,26 +443,8 @@ export async function notificarMencoes(
     if (!chamado) return new Set<string>();
 
     const papeis: Papel[] = comentario.interno ? PAPEIS_DO_TIME : [...PAPEIS_DO_TIME, "negocio"];
-    const citados = await ctx.db
-      .select({ id: usuarios.id })
-      .from(usuarios)
-      .where(
-        and(
-          inArray(usuarios.username, usernames),
-          eq(usuarios.ativo, true),
-          inArray(usuarios.papel, papeis),
-          or(
-            eq(usuarios.papel, "administrador"),
-            exists(
-              ctx.db
-                .select({ um: vinculos.usuarioId })
-                .from(vinculos)
-                .where(and(eq(vinculos.usuarioId, usuarios.id), eq(vinculos.projetoId, chamado.projetoId))),
-            ),
-          ),
-        ),
-      );
-    const ids = new Set(citados.map((citado) => citado.id).filter((id) => id !== comentario.autorId));
+    const ids = await citadosQuePodemVer(ctx, usernames, chamado.projetoId, papeis);
+    ids.delete(comentario.autorId);
     await gravarNotificacoes(ctx, ids, {
       projetoId: chamado.projetoId,
       chamadoId: comentario.chamadoId,
@@ -586,6 +592,73 @@ export async function notificarComentarioInterno(
     });
   } catch (erro) {
     console.error(`Falha ao gravar notificação de comentário interno no Chamado ${comentario.chamadoId}`, erro);
+  }
+}
+
+/**
+ * Comentário em Item: avisa quem foi citado, o responsável e quem já comentou nele. Não o Time
+ * inteiro, como no Comentário interno do Chamado: a conversa é de quem trabalha naquele Item.
+ */
+export async function notificarComentarioNoItem(
+  ctx: Contexto,
+  comentario: { itemId: string; autorId: string; autor: string; texto: string },
+) {
+  try {
+    const [item] = await ctx.db
+      .select({ projetoId: itens.projetoId, numero: itens.numero, responsavelId: itens.responsavelId })
+      .from(itens)
+      .where(eq(itens.id, comentario.itemId));
+    if (!item) return;
+
+    const usernames = extrairMencoes(comentario.texto);
+    const citados = usernames.length
+      ? await citadosQuePodemVer(ctx, usernames, item.projetoId, PAPEIS_DO_TIME)
+      : new Set<string>();
+    const envolvidos = await ctx.db
+      .selectDistinct({ id: usuarios.id })
+      .from(usuarios)
+      .leftJoin(comentarios, and(eq(comentarios.autorId, usuarios.id), eq(comentarios.itemId, comentario.itemId)))
+      .where(
+        and(
+          eq(usuarios.ativo, true),
+          inArray(usuarios.papel, PAPEIS_DO_TIME),
+          or(isNotNull(comentarios.id), item.responsavelId ? eq(usuarios.id, item.responsavelId) : undefined),
+          // quem comentou pode ter sido desvinculado do Projeto depois
+          or(
+            eq(usuarios.papel, "administrador"),
+            exists(
+              ctx.db
+                .select({ um: vinculos.usuarioId })
+                .from(vinculos)
+                .where(and(eq(vinculos.usuarioId, usuarios.id), eq(vinculos.projetoId, item.projetoId))),
+            ),
+          ),
+        ),
+      );
+    const avisados = new Set(envolvidos.map((pessoa) => pessoa.id).filter((id) => !citados.has(id)));
+    citados.delete(comentario.autorId);
+    avisados.delete(comentario.autorId);
+
+    const aviso = {
+      projetoId: item.projetoId,
+      itemId: comentario.itemId,
+      autorId: comentario.autorId,
+      detalhe: resumirTexto(comentario.texto),
+      link: `/projetos/${item.projetoId}/itens/${comentario.itemId}`,
+    };
+    const codigo = `I-${item.numero}`;
+    await gravarNotificacoes(ctx, citados, {
+      ...aviso,
+      tipo: "mencao",
+      titulo: `${comentario.autor} citou você no Item ${codigo}`,
+    });
+    await gravarNotificacoes(ctx, avisados, {
+      ...aviso,
+      tipo: "comentario_interno",
+      titulo: `${comentario.autor} comentou no Item ${codigo}`,
+    });
+  } catch (erro) {
+    console.error(`Falha ao gravar notificação de comentário no Item ${comentario.itemId}`, erro);
   }
 }
 

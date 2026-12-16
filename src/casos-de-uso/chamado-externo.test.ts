@@ -204,28 +204,35 @@ test("o Solicitante externo que ganha conta mantém seus Chamados", async () => 
 
 const png = (bytes = 10) => ({ nome: "tela.png", tipo: "image/png", dados: new Uint8Array(bytes).fill(1) });
 
-test("anexa imagens de até 1 MB na abertura e nas respostas; outros tipos e tamanhos são recusados", async () => {
+test("anexa imagens de até 1 MB e PDF de até 5 MB na abertura e nas respostas; outros tipos e tamanhos são recusados", async () => {
   const nina = await usuarioDeNegocio("Nina");
   const projeto = await projetoCom("Portal", nina);
 
   await expect(pedido(projeto.id, { anexos: [png(1_000_001)] })).rejects.toThrow(
     "passa do tamanho máximo de 1 MB",
   );
+  const pdf = (bytes: number) => ({ nome: "x.pdf", tipo: "application/pdf", dados: new Uint8Array(bytes) });
+  await expect(pedido(projeto.id, { anexos: [pdf(5_000_001)] })).rejects.toThrow(
+    "passa do tamanho máximo de 5 MB",
+  );
   await expect(
-    pedido(projeto.id, { anexos: [{ nome: "x.pdf", tipo: "application/pdf", dados: new Uint8Array(5) }] }),
+    pedido(projeto.id, { anexos: [{ nome: "x.txt", tipo: "text/plain", dados: new Uint8Array(5) }] }),
   ).rejects.toThrow("não é aceito");
 
   // maior que o limite geral do servidor de teste (1000 bytes): o do Solicitante externo é outro
   const { codigo } = await pedido(projeto.id, { anexos: [png(1_000_000)] });
-  await responderPeloAcompanhamento(ctx, codigo, { texto: "Mais uma tela.", anexos: [png()] });
+  await responderPeloAcompanhamento(ctx, codigo, { texto: "Mais uma tela.", anexos: [png(), pdf(5_000_000)] });
 
   const acompanhamento = await obterAcompanhamento(ctx, codigo);
   expect(acompanhamento.anexos).toEqual([expect.objectContaining({ nome: "tela.png", tamanho: 1_000_000 })]);
-  expect(acompanhamento.comentarios[0].anexos).toEqual([expect.objectContaining({ ehImagem: true })]);
+  expect(acompanhamento.comentarios[0].anexos).toEqual([
+    expect.objectContaining({ ehImagem: true }),
+    expect.objectContaining({ nome: "x.pdf", tamanho: 5_000_000 }),
+  ]);
 
   const [{ id }] = await listarChamados(ctx, nina, projeto.id);
   expect((await obterChamado(ctx, nina, id)).anexos).toHaveLength(1);
-  expect((await listarComentarios(ctx, nina, id))[0].anexos).toHaveLength(1);
+  expect((await listarComentarios(ctx, nina, id))[0].anexos).toHaveLength(2);
 
   const arquivo = await obterAnexoDoAcompanhamento(ctx, codigo, acompanhamento.anexos[0].id);
   expect(arquivo.dados.byteLength).toBe(1_000_000);

@@ -4,7 +4,14 @@ import { configurarAutomacao, listarAutomacoes } from "@/casos-de-uso/automacoes
 import { adicionarBloqueio, removerBloqueio } from "@/casos-de-uso/bloqueios";
 import { cancelarChamado } from "@/casos-de-uso/cancelamento";
 import { abrirChamado, buscarChamados, editarChamado, listarChamados, obterChamado } from "@/casos-de-uso/chamados";
-import { comentar, editarComentario, listarComentarios, listarPessoasMencionaveis } from "@/casos-de-uso/comentarios";
+import {
+  comentar,
+  comentarNoItem,
+  editarComentario,
+  listarComentarios,
+  listarComentariosDoItem,
+  listarPessoasMencionaveis,
+} from "@/casos-de-uso/comentarios";
 import { repassarChamado } from "@/casos-de-uso/chamado-externo";
 import { criarEpico, editarEpico, encerrarEpico, listarEpicos, obterEpico } from "@/casos-de-uso/epicos";
 import { aceitarHomologacao, reprovarHomologacao } from "@/casos-de-uso/homologacao";
@@ -394,6 +401,20 @@ export const rotas: Rota[] = [
     metodo: "GET",
     caminho: "/itens/:itemId",
     executar: (ctx, ator, _requisicao, { itemId }) => obterItem(ctx, ator, itemId),
+  },
+  {
+    metodo: "GET",
+    caminho: "/itens/:itemId/comentarios",
+    executar: (ctx, ator, _requisicao, { itemId }) => listarComentariosDoItem(ctx, ator, itemId),
+  },
+  {
+    metodo: "POST",
+    caminho: "/itens/:itemId/comentarios",
+    criado: true,
+    executar: async (ctx, ator, requisicao, { itemId }) => {
+      const corpo = await corpoJson(requisicao);
+      return { id: await comentarNoItem(ctx, ator, itemId, { texto: textoDe(corpo.texto) }) };
+    },
   },
   {
     metodo: "PATCH",
