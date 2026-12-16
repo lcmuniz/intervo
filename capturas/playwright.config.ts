@@ -27,6 +27,8 @@ export default defineConfig({
       ANEXOS_DIR: "./dados/anexos-ajuda",
       SMTP_URL: "smtp://127.0.0.1:1",
       SEGREDO_DA_APLICACAO: "segredo-das-capturas",
+      // vazio vence o .env local: aqui a entrada é por senha
+      KEYCLOAK_URL: "",
     },
   },
 });

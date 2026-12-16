@@ -380,6 +380,7 @@ const conteudo = {
           "Para pular ou voltar colunas sem arrastar, abra **Outra coluna** no cartão.",
           "Filtre por responsável para ver só os seus Itens.",
           "Ao concluir o último Item de um Chamado, ele vai sozinho para Em homologação, e o negócio confere.",
+          "Em Concluído, o cartão mostra o status do Chamado. Com ele Em homologação, só o Gerente ou o Administrador tira o Item da coluna. Depois do aceite, o Item não sai mais da coluna: para retomá-lo, o Gerente ou o Administrador reabre o Chamado.",
         ],
         imagem: { arquivo: "quadro", alt: "Quadro da Sprint ativa com as colunas de status" },
       },

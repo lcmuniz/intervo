@@ -49,6 +49,11 @@ test("percurso do negócio: abrir um Chamado e acompanhá-lo até Concluído", a
   await nina.getByRole("radio", { name: "5" }).check();
   await nina.getByRole("button", { name: "Aceitar entrega" }).click();
   await esperarStatus(nina, "Concluído");
+  // aceito pelo negócio, o Item não sai mais de Concluído no Quadro
+  await irParaAba(admin, "Quadro");
+  const entregue = admin.getByRole("listitem").filter({ hasText: "Corrigir gerador de PDF" });
+  await expect(entregue).toContainText("Concluído");
+  await expect(entregue.getByText("Outra coluna")).toHaveCount(0);
   const linhaDoTempo = nina.getByRole("region", { name: "Linha do tempo" });
   await expect(linhaDoTempo).toContainText("Chamado aberto");
   await expect(linhaDoTempo).toContainText("De Aberto para Em análise");
@@ -93,6 +98,11 @@ test("percurso do Time: Triagem, Itens, Sprint, Quadro e encerramento", async ({
   await expect(davi.getByRole("button", { name: "Encerrar Sprint #1" })).toBeVisible();
 
   await moverNoQuadro(davi, "Consulta de arrecadação", "Em andamento");
+  // o Item da Sprint ativa abre na aba Quadro, não no Backlog
+  await davi.getByRole("link", { name: "Consulta de arrecadação" }).click();
+  await expect(davi.getByRole("heading", { name: "Consulta de arrecadação" })).toBeVisible();
+  await expect(temAba(davi, "Quadro")).toHaveAttribute("aria-current", "page");
+  await expect(temAba(davi, "Backlog")).not.toHaveAttribute("aria-current", "page");
   await moverNoQuadro(davi, "Consulta de arrecadação", "Concluído");
   await moverNoQuadro(davi, "Tela do relatório", "Concluído");
 

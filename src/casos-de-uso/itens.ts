@@ -434,7 +434,7 @@ export async function obterItem(ctx: Contexto, ator: Usuario, itemId: string) {
     : [];
   const [sprint] = item.sprintId
     ? await ctx.db
-        .select({ id: sprints.id, nome: sprints.nome })
+        .select({ id: sprints.id, nome: sprints.nome, situacao: sprints.situacao })
         .from(sprints)
         .where(eq(sprints.id, item.sprintId))
     : [];

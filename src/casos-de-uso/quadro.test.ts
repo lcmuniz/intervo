@@ -9,10 +9,11 @@ import { aceitarHomologacao } from "./homologacao";
 import { cancelarItem, editarItem } from "./itens";
 import { arquivarProjeto } from "./projetos";
 import { mudarStatusDoItem, obterQuadro } from "./quadro";
+import { reabrirChamado } from "./reabertura";
 import { criarSprint, iniciarSprint, moverItemParaSprint } from "./sprints";
 
 const { ctx, enviados } = contextoDeTeste();
-const { administrador, desenvolvedor, usuarioDeNegocio } = atores(ctx, enviados);
+const { administrador, desenvolvedor, gerente, usuarioDeNegocio } = atores(ctx, enviados);
 const { projetoCom, chamadoAceito, item } = cenario(ctx, administrador);
 
 const datas = { inicio: "2026-02-02", fim: "2026-02-13" };
@@ -193,13 +194,20 @@ test("o Chamado acompanha os Itens até a homologação, sem ação de ninguém"
 test("mover um Item de volta rebaixa o status do Chamado", async () => {
   const nina = await usuarioDeNegocio("Nina");
   const davi = await desenvolvedor("Davi");
-  const projeto = await projetoCom("Portal", nina, davi);
+  const gil = await gerente("Gil");
+  const projeto = await projetoCom("Portal", nina, davi, gil);
   const chamadoId = await chamadoAceito(nina, projeto.id);
   const a = await item(projeto.id, "A", chamadoId);
   await sprintAtivaCom(projeto.id, a);
   await mudarStatusDoItem(ctx, davi, a, "concluido");
 
-  await mudarStatusDoItem(ctx, davi, a, "em_revisao");
+  // o negócio está conferindo: o Desenvolvedor não puxa o Item de volta, o gestor sim
+  await expect(mudarStatusDoItem(ctx, davi, a, "em_revisao")).rejects.toThrow(
+    "O negócio está conferindo a entrega deste Item. Para retomá-lo, peça ao Gerente ou ao Administrador.",
+  );
+  expect((await obterChamado(ctx, nina, chamadoId)).status).toBe("em_homologacao");
+
+  await mudarStatusDoItem(ctx, gil, a, "em_revisao");
   expect(await obterChamado(ctx, nina, chamadoId)).toMatchObject({
     status: "em_desenvolvimento",
     previsao: "2026-02-13",
@@ -227,6 +235,32 @@ test("mudar um Item de coluna sem mudar o status do Chamado não acrescenta nada
   await mudarStatusDoItem(ctx, davi, a, "em_revisao");
 
   expect(await mudancas(nina, chamadoId)).toEqual(antes);
+});
+
+test("depois do aceite, o Item só sai de Concluído pela Reabertura", async () => {
+  const nina = await usuarioDeNegocio("Nina");
+  const davi = await desenvolvedor("Davi");
+  const admin = await administrador();
+  const projeto = await projetoCom("Portal", nina, davi);
+  const chamadoId = await chamadoAceito(nina, projeto.id);
+  const a = await item(projeto.id, "A", chamadoId);
+  await sprintAtivaCom(projeto.id, a);
+  await mudarStatusDoItem(ctx, davi, a, "concluido");
+  const concluidos = async () => (await obterQuadro(ctx, davi, projeto.id)).colunas.concluido;
+  expect(await concluidos()).toMatchObject([{ chamado: { status: "em_homologacao" } }]);
+
+  await aceitarHomologacao(ctx, nina, chamadoId, { nota: 5 });
+
+  expect(await concluidos()).toMatchObject([{ chamado: { status: "concluido" } }]);
+  for (const ator of [davi, admin]) {
+    await expect(mudarStatusDoItem(ctx, ator, a, "em_andamento")).rejects.toThrow(
+      "O negócio já aceitou a entrega deste Item. Para retomá-lo, reabra o Chamado.",
+    );
+  }
+  expect((await obterChamado(ctx, nina, chamadoId)).status).toBe("concluido");
+
+  await reabrirChamado(ctx, admin, chamadoId, { itemId: a });
+  expect((await colunas(davi, projeto.id)).a_fazer).toEqual(["A"]);
 });
 
 test("um Chamado Concluído não recebe mais Itens", async () => {

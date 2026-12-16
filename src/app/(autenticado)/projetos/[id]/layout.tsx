@@ -1,5 +1,5 @@
 import { ehDoTime } from "@/casos-de-uso/acesso";
-import { Abas } from "@/componentes/abas";
+import { Abas, ProvedorDeAbas } from "@/componentes/abas";
 import { Selo } from "@/componentes/status";
 import { carregarProjeto } from "@/servidor/projeto";
 
@@ -14,7 +14,7 @@ export default async function LayoutDoProjeto({
   const base = `/projetos/${projeto.id}`;
 
   return (
-    <>
+    <ProvedorDeAbas>
       <div className="mx-auto max-w-6xl">
         <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
           <p className="text-xl font-bold tracking-tight">{projeto.nome}</p>
@@ -41,6 +41,6 @@ export default async function LayoutDoProjeto({
         />
       </div>
       <div className="mt-6">{children}</div>
-    </>
+    </ProvedorDeAbas>
   );
 }

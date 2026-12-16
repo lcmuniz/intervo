@@ -91,7 +91,7 @@ test("o Time move Itens do Backlog para a Sprint e de volta", async () => {
 
   expect(titulos(await listarBacklog(ctx, davi, projeto.id))).toEqual(["B"]);
   expect(titulos((await listarSprints(ctx, davi, projeto.id))[0].itens)).toEqual(["A"]);
-  expect((await obterItem(ctx, davi, a)).sprint).toEqual({ id: sprint.id, nome: "Sprint #1" });
+  expect((await obterItem(ctx, davi, a)).sprint).toEqual({ id: sprint.id, nome: "Sprint #1", situacao: "planejada" });
 
   await moverItemParaSprint(ctx, davi, a, null);
 
