@@ -25,6 +25,8 @@ export default defineConfig({
       // então cada aviso falha na hora e fica só no log, sem afetar o percurso
       SMTP_URL: "smtp://127.0.0.1:1",
       SEGREDO_DA_APLICACAO: "segredo-dos-testes-e2e",
+      // vazio vence o .env local: aqui a entrada é por senha
+      KEYCLOAK_URL: "",
     },
   },
 });

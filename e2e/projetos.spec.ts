@@ -24,6 +24,8 @@ test("o Administrador cria, renomeia, arquiva e desarquiva um Projeto", async ({
 
   await admin.getByText("Projetos arquivados").click();
   await admin.getByRole("button", { name: "Desarquivar Projeto renomeado" }).click();
+  // navegar antes de a ação terminar pode cancelá-la
+  await expect(admin.getByRole("button", { name: "Desarquivar Projeto renomeado" })).toBeHidden();
   await abrirProjeto(admin, "Projeto renomeado");
 });
 
