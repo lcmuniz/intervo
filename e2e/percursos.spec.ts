@@ -49,6 +49,11 @@ test("percurso do negócio: abrir um Chamado e acompanhá-lo até Concluído", a
   await nina.getByRole("radio", { name: "5" }).check();
   await nina.getByRole("button", { name: "Aceitar entrega" }).click();
   await esperarStatus(nina, "Concluído");
+  // aceito pelo negócio, o Item não sai mais de Concluído no Quadro
+  await irParaAba(admin, "Quadro");
+  const entregue = admin.getByRole("listitem").filter({ hasText: "Corrigir gerador de PDF" });
+  await expect(entregue).toContainText("Concluído");
+  await expect(entregue.getByText("Outra coluna")).toHaveCount(0);
   const linhaDoTempo = nina.getByRole("region", { name: "Linha do tempo" });
   await expect(linhaDoTempo).toContainText("Chamado aberto");
   await expect(linhaDoTempo).toContainText("De Aberto para Em análise");

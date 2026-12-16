@@ -1,7 +1,7 @@
 import { codigoDoItem } from "@/casos-de-uso/integracao-git";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { obterQuadro } from "@/casos-de-uso/quadro";
+import { obterQuadro, podeRetomarItem } from "@/casos-de-uso/quadro";
 import { dia } from "@/componentes/chamados";
 import { botaoSecundario, campo, link } from "@/componentes/estilos";
 import { Formulario } from "@/componentes/formulario";
@@ -9,7 +9,7 @@ import { nomeDoStatusDoItem, nomeDoTipoDeItem, pontosPorExtenso } from "@/compon
 import { LembrarFiltros } from "@/componentes/lembrar-filtros";
 import { CabecalhoDePagina, Vazio } from "@/componentes/pagina";
 import { CartaoDoQuadro, ColunaDoQuadro } from "@/componentes/quadro-arrastavel";
-import { Selo } from "@/componentes/status";
+import { Selo, SeloDeStatus } from "@/componentes/status";
 import { textoDoBloqueio } from "@/casos-de-uso/bloqueios";
 import { Avatar } from "@/componentes/avatar";
 import { statusDoItem, type StatusDoItem } from "@/db/esquema";
@@ -98,12 +98,15 @@ export default async function PaginaDoQuadro({
               </span>
             </h2>
             <ul className="mt-3 flex min-h-16 flex-1 flex-col gap-2">
-              {quadro.colunas[status].map((item) => (
+              {quadro.colunas[status].map((item) => {
+                const podeMover =
+                  !projeto.arquivado && (!item.chamado || podeRetomarItem(usuario, item.chamado.status));
+                return (
                 <CartaoDoQuadro
                   key={item.id}
                   itemId={item.id}
                   status={status}
-                  arrastavel={!projeto.arquivado}
+                  arrastavel={podeMover}
                 >
                   <p className="flex items-center justify-between gap-2">
                     <Selo tom={tomDoTipo[item.tipo]}>{nomeDoTipoDeItem[item.tipo]}</Selo>
@@ -135,6 +138,12 @@ export default async function PaginaDoQuadro({
                       </Link>
                     </p>
                   )}
+                  {/* o trabalho do Time acabou; o selo diz se o negócio já aceitou */}
+                  {status === "concluido" && item.chamado && (
+                    <p className="mt-1.5">
+                      <SeloDeStatus status={item.chamado.status} />
+                    </p>
+                  )}
                   <p className="mt-2.5 flex items-center gap-2 text-sm text-apoio">
                     {item.responsavel ? (
                       <>
@@ -145,7 +154,7 @@ export default async function PaginaDoQuadro({
                       "Sem responsável"
                     )}
                   </p>
-                  {!projeto.arquivado && proximo[status] && (
+                  {podeMover && proximo[status] && (
                     <Formulario
                       acao={acaoMudarStatusDoItem}
                       enviar={`Avançar para ${nomeDoStatusDoItem[proximo[status]]}`}
@@ -157,7 +166,7 @@ export default async function PaginaDoQuadro({
                       <input type="hidden" name="status" value={proximo[status]} />
                     </Formulario>
                   )}
-                  {!projeto.arquivado && (
+                  {podeMover && (
                     <details className="mt-2 text-sm">
                       <summary className="flex min-h-11 cursor-pointer items-center font-medium text-teal-escuro sm:min-h-8">
                         Outra coluna
@@ -192,7 +201,8 @@ export default async function PaginaDoQuadro({
                     </details>
                   )}
                 </CartaoDoQuadro>
-              ))}
+                );
+              })}
             </ul>
           </ColunaDoQuadro>
         ))}

@@ -113,11 +113,11 @@ test("assinatura errada, Projeto sem integração ou id inválido são recusados
 });
 
 test("a mesma entrega repetida não aplica a mudança de novo", async () => {
-  const { davi, projeto, itemId, numero, segredo, admin } = await montar();
+  const { projeto, itemId, numero, segredo, admin } = await montar();
   const mergeada = doGitHub(segredo, pr("closed", `I-${numero}`, { merged: true }), "entrega-1");
   await receberWebhookDeGit(ctx, projeto.id, mergeada.cabecalhos, mergeada.corpo);
-  // o Time devolve o Item para ajustes; o reenvio antigo não pode concluí-lo de novo
-  await mudarStatusDoItem(ctx, davi, itemId, "em_andamento");
+  // o gestor devolve o Item para ajustes; o reenvio antigo não pode concluí-lo de novo
+  await mudarStatusDoItem(ctx, admin, itemId, "em_andamento");
 
   expect(await receberWebhookDeGit(ctx, projeto.id, mergeada.cabecalhos, mergeada.corpo)).toEqual({
     status: 200,

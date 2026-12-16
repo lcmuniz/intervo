@@ -110,7 +110,7 @@ Só para o Time, salvo o Progresso da sprint, que o negócio também vê.
 | `POST /api/v1/sprints/{sprintId}/cancelar` | escrita | Cancela uma Sprint planejada; os Itens voltam ao Backlog |
 | `POST /api/v1/itens/{itemId}/sprint` | escrita | Põe o Item numa Sprint planejada ou ativa. Corpo: `{sprintId}`, ou `{sprintId: null}` para devolver ao Backlog |
 | `GET /api/v1/projetos/{projetoId}/quadro` | leitura | O Quadro da Sprint ativa: `{sprint, colunas, responsaveis, responsavelId}`, com uma coluna por status. Filtro opcional: `responsavelId` |
-| `POST /api/v1/itens/{itemId}/status` | escrita | Move o Item da Sprint ativa no Quadro. Corpo: `{status}`, com `a_fazer`, `em_andamento`, `em_revisao` ou `concluido`. Responde `{bloqueadoPor}`: mover é permitido, mas a lista avisa os bloqueadores pendentes |
+| `POST /api/v1/itens/{itemId}/status` | escrita | Move o Item da Sprint ativa no Quadro. Corpo: `{status}`, com `a_fazer`, `em_andamento`, `em_revisao` ou `concluido`. Tirar de `concluido` o Item de um Chamado Em homologação é só do Gerente ou do Administrador; depois do aceite, ninguém tira: reabra o Chamado. Responde `{bloqueadoPor}`: mover é permitido, mas a lista avisa os bloqueadores pendentes |
 | `GET /api/v1/projetos/{projetoId}/progresso` | leitura | Progresso da sprint: a ativa e as encerradas, como a tela mostra ao negócio |
 | `GET /api/v1/projetos/{projetoId}/metricas` | leitura | Métricas do Projeto |
 
