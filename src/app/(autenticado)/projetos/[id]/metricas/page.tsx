@@ -52,8 +52,9 @@ function GraficoDePontosRestantes({
   pontosPorDia: { dia: string; ideal: number; restantes: number | null }[];
 }) {
   const largura = 640;
-  const altura = 220;
-  const margem = { esquerda: 36, direita: 72, topo: 12, base: 28 };
+  const altura = 232;
+  // topo e direita cabem o rótulo "Restante" no primeiro e no último dia
+  const margem = { esquerda: 36, direita: 84, topo: 24, base: 28 };
   const util = { x: largura - margem.esquerda - margem.direita, y: altura - margem.topo - margem.base };
   const x = (i: number) => margem.esquerda + (pontosPorDia.length > 1 ? (i / (pontosPorDia.length - 1)) * util.x : 0);
   const y = (valor: number) => margem.topo + util.y - (total ? (valor / total) * util.y : 0);
