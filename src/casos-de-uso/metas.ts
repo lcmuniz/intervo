@@ -148,7 +148,7 @@ export async function carregarDadosParaMetas(conexao: Conexao, chamadoIds: strin
   for (const { chamadoId, ...evento } of linhas) {
     eventos.set(chamadoId, [...(eventos.get(chamadoId) ?? []), evento]);
   }
-  for (const { chamadoId, em } of comentados) if (em) respostas.set(chamadoId, em);
+  for (const { chamadoId, em } of comentados) if (chamadoId && em) respostas.set(chamadoId, em);
   return { eventos, respostas };
 }
 

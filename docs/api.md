@@ -76,7 +76,9 @@ Só para o Time (Administrador, Gerente e Desenvolvedor do Projeto). O negócio 
 | `GET /api/v1/itens/{itemId}` | leitura | Um Item, com Chamado, Sprint, Épico, responsável, anexos e bloqueadores |
 | `PATCH /api/v1/itens/{itemId}` | escrita | Edita. Mesmos campos da criação, menos `anexoIds`; `null` em `responsavelId`, `pontos`, `chamadoId` ou `epicoId` limpa o campo |
 | `POST /api/v1/itens/{itemId}/cancelar` | escrita | Cancela o Item |
-| `GET /api/v1/itens/{itemId}/alteracoes` | leitura | Registro de alterações do Item |
+| `GET /api/v1/itens/{itemId}/alteracoes` | leitura | Registro de alterações do Item e dos comentários dele |
+| `GET /api/v1/itens/{itemId}/comentarios` | leitura | Comentários do Item, do mais antigo ao mais novo |
+| `POST /api/v1/itens/{itemId}/comentarios` | escrita | Comenta no Item. Corpo: `{texto}`, sem anexos. Só o Time vê. Responde 201 com `{id}`; a correção é por `PATCH /comentarios/{comentarioId}` |
 | `GET /api/v1/projetos/{projetoId}/backlog` | leitura | O Backlog na Ordem, com bloqueios. Filtro opcional: `epicoId` |
 | `POST /api/v1/itens/{itemId}/ordem` | escrita | Move o Item no Backlog. Corpo: `{movimento}`, com `cima`, `baixo` ou `topo`. Só Administrador e Gerente |
 | `POST /api/v1/itens/{itemId}/bloqueios` | escrita | Registra que o Item é bloqueado por outro. Corpo: `{numero}`, o número do Item bloqueador (12 para I-12) |

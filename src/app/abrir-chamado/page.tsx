@@ -69,8 +69,8 @@ export default async function PaginaAbrirChamadoExterno({
           <CamposDoChamado comTipo />
           <CampoDeAnexos
             limites={LIMITES_DO_SOLICITANTE_EXTERNO}
-            titulo="Imagens (opcional)"
-            tipos="Capturas de tela ou fotos: PNG, JPG, GIF ou WebP."
+            titulo="Imagens ou PDF (opcional)"
+            tipos="Capturas de tela ou fotos (PNG, JPG, GIF ou WebP) e documentos PDF."
           />
         </Formulario>
       )}

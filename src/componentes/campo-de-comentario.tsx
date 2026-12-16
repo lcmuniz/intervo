@@ -16,14 +16,20 @@ const MENCAO_EM_CURSO = /(?:^|[^\w@.])@([a-z0-9._-]*)$/i;
  */
 export function CampoDeComentario({
   pessoas,
+  sempreInterno = false,
   ...props
-}: React.ComponentProps<"textarea"> & { pessoas: PessoaMencionavel[] }) {
+}: React.ComponentProps<"textarea"> & {
+  pessoas: PessoaMencionavel[];
+  /** No Item todo comentário é interno: o negócio não é sugerido. */
+  sempreInterno?: boolean;
+}) {
   const campo = useRef<HTMLTextAreaElement>(null);
   const lista = useId();
   const [consulta, setConsulta] = useState<string | null>(null);
   const [ativa, setAtiva] = useState(0);
   const [texto, setTexto] = useState(String(props.defaultValue ?? ""));
-  const [interno, setInterno] = useState(false);
+  const [marcadoInterno, setMarcadoInterno] = useState(false);
+  const interno = sempreInterno || marcadoInterno;
 
   // o aviso depende da caixa "Comentário interno" do mesmo formulário
   useEffect(() => {
@@ -31,12 +37,12 @@ export function CampoDeComentario({
     if (!formulario) return;
     const aoMudar = (evento: Event) => {
       const alvo = evento.target;
-      if (alvo instanceof HTMLInputElement && alvo.name === "interno") setInterno(alvo.checked);
+      if (alvo instanceof HTMLInputElement && alvo.name === "interno") setMarcadoInterno(alvo.checked);
     };
     // o formulário é limpo depois de publicar
     const aoLimpar = () => {
       setTexto("");
-      setInterno(false);
+      setMarcadoInterno(false);
     };
     formulario.addEventListener("change", aoMudar);
     formulario.addEventListener("reset", aoLimpar);
@@ -52,7 +58,8 @@ export function CampoDeComentario({
       : pessoas
           .filter(
             (pessoa) =>
-              pessoa.username.startsWith(consulta) || pessoa.nome.toLowerCase().includes(consulta),
+              !(sempreInterno && pessoa.negocio) &&
+              (pessoa.username.startsWith(consulta) || pessoa.nome.toLowerCase().includes(consulta)),
           )
           .slice(0, MAXIMO_DE_SUGESTOES);
   const aberta = sugestoes.length > 0;

@@ -1,4 +1,4 @@
-import { and, asc, eq, exists, ne, or } from "drizzle-orm";
+import { and, asc, eq, exists, ne, or, type SQL } from "drizzle-orm";
 import { comentarios, usuarios, vinculos } from "@/db/esquema";
 import { ehDoTime, type Usuario } from "./acesso";
 import {
@@ -9,10 +9,12 @@ import {
 } from "./anexos-armazenados";
 import { registrarAlteracoes } from "./alteracoes";
 import { exigirAcessoAoChamado } from "./chamados";
+import { exigirAcessoAoItem } from "./itens";
 import { exigirAcessoAoProjeto } from "./projetos";
 import {
   notificarComentarioAoSolicitante,
   notificarComentarioInterno,
+  notificarComentarioNoItem,
   notificarComentarioPublico,
   notificarMencoes,
 } from "./notificacoes";
@@ -80,6 +82,18 @@ export async function comentar(
   return comentarioId;
 }
 
+/** Comentário em um Item: sempre interno, porque Item é assunto do Time. Sem anexos: eles são do Chamado. */
+export async function comentarNoItem(ctx: Contexto, ator: Usuario, itemId: string, dados: { texto: string }) {
+  await exigirAcessoAoItem(ctx, ator, itemId);
+  const texto = validarTextoDoComentario(dados.texto);
+  const [comentario] = await ctx.db
+    .insert(comentarios)
+    .values({ itemId, autorId: ator.id, texto, interno: true, criadoEm: ctx.agora() })
+    .returning({ id: comentarios.id });
+  await notificarComentarioNoItem(ctx, { itemId, autorId: ator.id, autor: ator.nome, texto });
+  return comentario.id;
+}
+
 /**
  * O autor corrige o texto do próprio comentário; nem um Administrador corrige o de outra
  * pessoa. Visibilidade e anexos não mudam, o texto anterior fica no Registro de alterações
@@ -93,12 +107,15 @@ export async function editarComentario(
 ) {
   const [comentario] = ehId(comentarioId)
     ? await ctx.db
-        .select({ chamadoId: comentarios.chamadoId, autorId: comentarios.autorId })
+        .select({ chamadoId: comentarios.chamadoId, itemId: comentarios.itemId, autorId: comentarios.autorId })
         .from(comentarios)
         .where(eq(comentarios.id, comentarioId))
     : [];
   if (!comentario) throw new NaoEncontrado("Comentário");
-  await exigirAcessoAoChamado(ctx, ator, comentario.chamadoId);
+  // o banco garante um dos dois
+  const alvo = comentario.itemId ? { itemId: comentario.itemId } : { chamadoId: comentario.chamadoId! };
+  if (alvo.itemId !== undefined) await exigirAcessoAoItem(ctx, ator, alvo.itemId);
+  else await exigirAcessoAoChamado(ctx, ator, alvo.chamadoId);
   if (comentario.autorId !== ator.id) throw new AcessoNegado();
   const texto = validarTextoDoComentario(dados.texto);
 
@@ -117,7 +134,7 @@ export async function editarComentario(
       tx,
       ctx,
       ator,
-      { chamadoId: comentario.chamadoId, comentarioId },
+      { ...alvo, comentarioId },
       { comentario: antes.texto },
       { comentario: texto },
     );
@@ -130,6 +147,21 @@ export async function editarComentario(
  */
 export async function listarComentarios(ctx: Contexto, ator: Usuario, chamadoId: string) {
   await exigirAcessoAoChamado(ctx, ator, chamadoId);
+  return ler(
+    ctx,
+    ator,
+    and(eq(comentarios.chamadoId, chamadoId), ehDoTime(ator.papel) ? undefined : eq(comentarios.interno, false))!,
+  );
+}
+
+/** Comentários do Item, do mais antigo ao mais novo. Só o Time alcança Itens. */
+export async function listarComentariosDoItem(ctx: Contexto, ator: Usuario, itemId: string) {
+  await exigirAcessoAoItem(ctx, ator, itemId);
+  return ler(ctx, ator, eq(comentarios.itemId, itemId));
+}
+
+/** Não confere acesso: `filtro` já precisa deixar de fora o que o ator não pode ver. */
+async function ler(ctx: Contexto, ator: Usuario, filtro: SQL) {
   const linhas = await ctx.db
     .select({
       id: comentarios.id,
@@ -144,12 +176,7 @@ export async function listarComentarios(ctx: Contexto, ator: Usuario, chamadoId:
     })
     .from(comentarios)
     .innerJoin(usuarios, eq(usuarios.id, comentarios.autorId))
-    .where(
-      and(
-        eq(comentarios.chamadoId, chamadoId),
-        ehDoTime(ator.papel) ? undefined : eq(comentarios.interno, false),
-      ),
-    )
+    .where(filtro)
     .orderBy(asc(comentarios.sequencia));
   // só dos comentários já filtrados acima: anexo de interno não chega ao negócio
   const anexos = await listarAnexosDosComentarios(

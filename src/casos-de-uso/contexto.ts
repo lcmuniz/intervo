@@ -14,6 +14,8 @@ export type Armazenamento = {
 /** Limites dos anexos, vindos da configuração do servidor. */
 export type LimitesDeAnexo = {
   tamanhoMaximoEmBytes: number;
+  /** Só quando o PDF tem limite diferente do geral. */
+  tamanhoMaximoDoPdfEmBytes?: number;
   /** Tipos MIME aceitos, como "image/png". */
   tiposAceitos: string[];
 };

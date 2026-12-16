@@ -21,7 +21,7 @@ export type CampoAlterado =
 /** Valores de cada campo, já como texto legível; nulo é "vazio". */
 export type Valores = Partial<Record<CampoAlterado, string | null>>;
 
-type Alvo = { chamadoId: string; comentarioId?: string } | { itemId: string };
+type Alvo = { chamadoId: string; comentarioId?: string } | { itemId: string; comentarioId?: string };
 
 /**
  * Grava uma linha por campo que mudou entre `antes` e `depois`; campos iguais não geram nada.
@@ -82,7 +82,7 @@ export async function listarAlteracoesDoChamado(
   return ler(ctx, eq(alteracoes.chamadoId, chamadoId));
 }
 
-/** Alterações do Item, da mais antiga à mais nova. Só o Time vê. */
+/** Alterações do Item e de seus comentários, da mais antiga à mais nova. Só o Time vê. */
 export async function listarAlteracoesDoItem(
   ctx: Contexto,
   ator: Usuario,

@@ -3,7 +3,7 @@ import { atores } from "../../testes/atores";
 import { cenario } from "../../testes/cenario";
 import { contextoDeTeste } from "../../testes/contexto";
 import type { Usuario } from "./acesso";
-import { type ArquivoRecebido, obterAnexo } from "./anexos";
+import { type ArquivoRecebido, ARQUIVOS_POR_PAGINA, listarArquivosDoProjeto, obterAnexo } from "./anexos";
 import { abrirChamado, listarChamados, obterChamado } from "./chamados";
 import { comentar, listarComentarios } from "./comentarios";
 import { AcessoNegado } from "./contexto";
@@ -167,4 +167,61 @@ test("o Usuário de negócio não anexa a Comentário interno, nem forçando", a
     comentar(ctx, nina, id, { texto: "Tentativa", interno: true, anexos: [captura] }),
   ).rejects.toThrow(AcessoNegado);
   expect(chavesGravadas()).toEqual([]);
+});
+
+test("a lista de arquivos do Projeto junta os dos Chamados e comentários, e esconde do negócio os internos", async () => {
+  const nina = await usuarioDeNegocio("Nina");
+  const davi = await desenvolvedor("Davi");
+  const rui = await desenvolvedor("Rui");
+  const projeto = await projetoCom("Portal", nina, davi);
+  const outro = await projetoCom("Outro", nina);
+  const { id } = await abrir(nina, projeto.id, [captura]);
+  await comentar(ctx, davi, id, { texto: "Laudo.", anexos: [laudo] });
+  await comentar(ctx, davi, id, { texto: "Só nós.", interno: true, anexos: [arquivo("log.txt", "text/plain")] });
+  await abrir(nina, outro.id, [arquivo("de-outro.png", "image/png")]);
+
+  const doTime = await listarArquivosDoProjeto(ctx, davi, projeto.id);
+  expect(doTime.temMais).toBe(false);
+  expect(doTime.arquivos.map((a) => [a.nome, a.autor, a.interno])).toEqual([
+    ["log.txt", "Davi", true],
+    ["laudo.pdf", "Davi", false],
+    ["tela.png", "Nina", false],
+  ]);
+  expect(doTime.arquivos[0].chamado).toEqual({ id, numero: 1, titulo: "Erro ao emitir guia" });
+  const doNegocio = await listarArquivosDoProjeto(ctx, nina, projeto.id);
+  expect(doNegocio.arquivos.map((a) => a.nome)).toEqual(["laudo.pdf", "tela.png"]);
+  // nem procurando pelo nome
+  expect((await listarArquivosDoProjeto(ctx, nina, projeto.id, { busca: "log" })).arquivos).toEqual([]);
+  await expect(listarArquivosDoProjeto(ctx, rui, projeto.id)).rejects.toThrow(AcessoNegado);
+});
+
+test("a lista de arquivos filtra por nome, sem ligar para acento, e por tipo", async () => {
+  const nina = await usuarioDeNegocio("Nina");
+  const projeto = await projetoCom("Portal", nina);
+  await abrir(nina, projeto.id, [
+    // como o macOS envia: o acento separado da letra
+    arquivo("Relatório 50%.pdf".normalize("NFD"), "application/pdf"),
+    captura,
+    arquivo("notas.txt", "text/plain"),
+  ]);
+  const nomes = async (filtro: Parameters<typeof listarArquivosDoProjeto>[3]) =>
+    (await listarArquivosDoProjeto(ctx, nina, projeto.id, filtro)).arquivos.map((a) => a.nome.normalize("NFC"));
+
+  for (const busca of ["relatorio", "RELATÓRIO", " 50% "]) expect(await nomes({ busca })).toEqual(["Relatório 50%.pdf"]);
+  expect(await nomes({ busca: "%t%" })).toEqual([]);
+  expect(await nomes({ tipo: "imagem" })).toEqual(["tela.png"]);
+  expect(await nomes({ tipo: "pdf" })).toEqual(["Relatório 50%.pdf"]);
+  expect(await nomes({ tipo: "outros" })).toEqual(["notas.txt"]);
+});
+
+test("a lista de arquivos vem em páginas", async () => {
+  const nina = await usuarioDeNegocio("Nina");
+  const projeto = await projetoCom("Portal", nina);
+  for (let enviados = 0; enviados <= ARQUIVOS_POR_PAGINA; enviados += 5) {
+    await abrir(nina, projeto.id, Array.from({ length: 5 }, (_, i) => arquivo(`${enviados + i}.txt`, "text/plain")));
+  }
+  const primeira = await listarArquivosDoProjeto(ctx, nina, projeto.id);
+  expect([primeira.arquivos.length, primeira.temMais]).toEqual([ARQUIVOS_POR_PAGINA, true]);
+  const segunda = await listarArquivosDoProjeto(ctx, nina, projeto.id, { pagina: 2 });
+  expect([segunda.arquivos.at(-1)!.nome, segunda.arquivos.length, segunda.temMais]).toEqual(["0.txt", 5, false]);
 });

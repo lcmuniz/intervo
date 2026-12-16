@@ -1,9 +1,35 @@
-import { type Anexo, MAXIMO_DE_ARQUIVOS, tamanhoLegivel } from "@/casos-de-uso/anexos-armazenados";
+import { type Anexo, ehPdf, MAXIMO_DE_ARQUIVOS, tamanhoLegivel } from "@/casos-de-uso/anexos-armazenados";
+import type { LimitesDeAnexo } from "@/casos-de-uso/contexto";
 import { PreviaDosAnexos } from "./previa-dos-anexos";
 import { link, rotulo } from "./estilos";
 import { ImagemAmpliavel } from "./imagem-ampliavel";
 
-/** Lista de anexos com nome original e tamanho. Imagens ganham uma miniatura. */
+/** Nome e tamanho de um anexo. Imagem ganha miniatura, PDF abre em janela própria e o resto é baixado. */
+export function LinkDoAnexo({ anexo, base = "/anexos" }: { anexo: Anexo; base?: string }) {
+  return (
+    <>
+      {anexo.ehImagem ? (
+        <ImagemAmpliavel endereco={`${base}/${anexo.id}`} nome={anexo.nome} />
+      ) : (
+        <a
+          href={`${base}/${anexo.id}`}
+          target={ehPdf(anexo.tipo) ? "_blank" : undefined}
+          rel="noopener"
+          className={`block ${link}`}
+        >
+          {anexo.nome}
+        </a>
+      )}
+      <span className="text-apoio">
+        {" "}
+        ({tamanhoLegivel(anexo.tamanho)}
+        {ehPdf(anexo.tipo) && ", abre em nova janela"})
+      </span>
+    </>
+  );
+}
+
+/** Os anexos de um Chamado, comentário ou Item. */
 export function ListaDeAnexos({
   anexos,
   base = "/anexos",
@@ -17,14 +43,7 @@ export function ListaDeAnexos({
     <ul className="mt-2 flex flex-wrap gap-3">
       {anexos.map((anexo) => (
         <li key={anexo.id} className="text-sm">
-          {anexo.ehImagem ? (
-            <ImagemAmpliavel endereco={`${base}/${anexo.id}`} nome={anexo.nome} />
-          ) : (
-            <a href={`${base}/${anexo.id}`} className={`block ${link}`}>
-              {anexo.nome}
-            </a>
-          )}
-          <span className="text-apoio"> ({tamanhoLegivel(anexo.tamanho)})</span>
+          <LinkDoAnexo anexo={anexo} base={base} />
         </li>
       ))}
     </ul>
@@ -77,7 +96,7 @@ export function CampoDeAnexos({
   tipos = "Imagens, PDF e documentos.",
 }: {
   id?: string;
-  limites: { tamanhoMaximoEmBytes: number; tiposAceitos: string[] };
+  limites: LimitesDeAnexo;
   titulo?: string;
   /** Frase que diz que tipos de arquivo cabem, ao fim da dica. */
   tipos?: string;
@@ -97,7 +116,8 @@ export function CampoDeAnexos({
         className="text-sm file:mr-3 file:min-h-11 file:cursor-pointer file:rounded-lg file:border file:border-solid file:border-linha file:bg-papel file:px-3 file:py-2 file:text-sm file:font-medium file:text-tinta hover:file:border-teal sm:file:min-h-10"
       />
       <p id={`dica-${id}`} className="text-sm text-apoio">
-        Até {MAXIMO_DE_ARQUIVOS} arquivos, de no máximo {tamanhoLegivel(limites.tamanhoMaximoEmBytes)} cada.{" "}
+        Até {MAXIMO_DE_ARQUIVOS} arquivos, de no máximo {tamanhoLegivel(limites.tamanhoMaximoEmBytes)} cada
+        {limites.tamanhoMaximoDoPdfEmBytes && ` (PDF, até ${tamanhoLegivel(limites.tamanhoMaximoDoPdfEmBytes)})`}.{" "}
         {tipos} Também dá para colar uma captura de tela (Ctrl+V).
       </p>
       <PreviaDosAnexos campo={id} />

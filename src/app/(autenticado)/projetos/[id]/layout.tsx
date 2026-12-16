@@ -36,6 +36,7 @@ export default async function LayoutDoProjeto({
                   { titulo: "Configurações", icone: "configuracoes" as const, href: `${base}/configuracoes` },
                 ]
               : []),
+            { titulo: "Arquivos", icone: "arquivos" as const, href: `${base}/arquivos` },
             { titulo: "Pessoas", icone: "pessoas" as const, href: `${base}/pessoas` },
           ]}
         />

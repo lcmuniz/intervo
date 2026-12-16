@@ -11,10 +11,22 @@ test("pessoa de fora abre um Chamado pelo formulário público", async ({ page }
   await page.getByLabel("Descrição").fill("Clico em Gerar boleto e nada acontece.");
   await page.getByLabel("Problema").check();
   await page.getByLabel("Alta").check();
+  await page.getByLabel("Imagens ou PDF (opcional)").setInputFiles({
+    name: "boleto.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n%%EOF"),
+  });
   // uma pessoa leva mais que o tempo mínimo; o teste, não
   await page.waitForTimeout(3_100);
   await page.getByRole("button", { name: "Enviar Chamado" }).click();
 
   await expect(page).toHaveURL(/\/acompanhar\/[\w-]+\?novo=1$/);
   await expect(page.getByRole("heading", { name: "Boleto não abre" })).toBeVisible();
+
+  // quem lê abre o PDF em janela própria, sem baixar
+  const pdf = page.getByRole("link", { name: "boleto.pdf" });
+  await expect(pdf).toHaveAttribute("target", "_blank");
+  const resposta = await page.request.get((await pdf.getAttribute("href"))!);
+  expect(resposta.headers()["content-type"]).toBe("application/pdf");
+  expect(resposta.headers()["content-disposition"]).toMatch(/^inline/);
 });

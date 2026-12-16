@@ -183,7 +183,7 @@ const conteudo = {
           "Escreva um título que diga o que acontece, como “Guia de IPVA sai com vencimento no sábado”.",
           "Escolha **Problema** se algo não funciona, ou **Funcionalidade** se é algo novo. Em Problema, a descrição já vem com um roteiro para preencher.",
           "Escolha a urgência. Ela informa o Time sobre a pressa, mas não garante um lugar na fila.",
-          "Anexe capturas de tela, se ajudarem, e envie.",
+          "Anexe capturas de tela ou PDF, se ajudarem, e envie. Um PDF anexado abre em nova janela.",
         ],
         imagem: { arquivo: "abrir-chamado", alt: "Formulário de abertura de Chamado preenchido" },
       },
@@ -325,6 +325,14 @@ const conteudo = {
         imagem: { arquivo: "item", alt: "Página de um Item, com seus dados e o bloqueio por outro Item" },
       },
       {
+        titulo: "Conversar sobre o Item",
+        passos: [
+          "Escreva em **Novo comentário**. Só o Time vê; para falar com o negócio, comente no Chamado.",
+          "Digite @ para citar alguém do Time. São notificadas as pessoas citadas, a responsável pelo Item e quem já comentou nele.",
+          "Use **Editar** para corrigir um comentário seu. O texto anterior fica em Alterações.",
+        ],
+      },
+      {
         titulo: "Cancelar um Item",
         texto: "Um Item cancelado sai do Backlog e da Sprint e não pode mais ser alterado. Um Item Concluído não pode ser cancelado.",
       },
@@ -399,6 +407,30 @@ const conteudo = {
           "O tempo da abertura do Chamado até a entrega e a nota média da homologação.",
         ],
         imagem: { arquivo: "metricas", alt: "Métricas do Projeto, com os gráficos da Sprint e da velocidade" },
+      },
+    ],
+  },
+  arquivos: {
+    titulo: "Arquivos",
+    resumo: "Tudo o que foi anexado aos Chamados do Projeto, do mais novo ao mais antigo.",
+    papeis: COM_CONTA,
+    secoes: [
+      {
+        titulo: "Achar um arquivo",
+        passos: [
+          "Busque pelo nome do arquivo ou escolha o tipo e clique em **Filtrar**.",
+          "Clique no nome para abrir o arquivo. Um PDF abre em nova janela.",
+          "Clique no Chamado para ver a conversa de onde o arquivo veio.",
+        ],
+      },
+      {
+        titulo: "Enviar um arquivo",
+        texto: "O envio é feito no Chamado: ao abri-lo ou em um comentário.",
+      },
+      {
+        titulo: "Arquivos internos",
+        papeis: TIME,
+        texto: "Os anexos de comentários internos aparecem com a marca **Interno: só o Time vê**. O negócio não os encontra aqui.",
       },
     ],
   },
@@ -570,7 +602,7 @@ const conteudo = {
         passos: [
           "Escolha o Projeto, que é o sistema de que você vai falar.",
           "Informe seu nome e um e-mail que você lê: o link de acompanhamento vai para ele.",
-          "Conte o que aconteceu e o que esperava. Anexe imagens da tela, se puder, sem mostrar senhas nem dados pessoais.",
+          "Conte o que aconteceu e o que esperava. Anexe imagens da tela ou PDF de até 5 MB, se puder, sem mostrar senhas nem dados pessoais.",
           "Clique em **Enviar Chamado** e guarde o link da página que se abre.",
         ],
         imagem: { arquivo: "chamado-externo", alt: "Formulário público de abertura de Chamado" },
@@ -586,7 +618,7 @@ const conteudo = {
         titulo: "Acompanhar e responder",
         passos: [
           "Veja a situação no alto da página. Você recebe por e-mail as perguntas da equipe e o resultado.",
-          "Responda em **Mensagens**, com imagens se precisar.",
+          "Responda em **Mensagens**, com imagens ou PDF se precisar. Um PDF recebido abre em nova janela.",
           "Não compartilhe o link: quem o tem vê o pedido e responde em seu nome.",
         ],
         imagem: { arquivo: "acompanhar", alt: "Página de acompanhamento, com a situação e as mensagens" },

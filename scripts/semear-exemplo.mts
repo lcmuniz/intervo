@@ -16,7 +16,7 @@ import { criarSessao, entrar, garantirAdministradorInicial, type Usuario, usuari
 import { adicionarBloqueio } from "../src/casos-de-uso/bloqueios";
 import { abrirChamadoExterno, repassarChamado } from "../src/casos-de-uso/chamado-externo";
 import { abrirChamado, listarChamados } from "../src/casos-de-uso/chamados";
-import { comentar } from "../src/casos-de-uso/comentarios";
+import { comentar, comentarNoItem } from "../src/casos-de-uso/comentarios";
 import type { Contexto, Mensagem } from "../src/casos-de-uso/contexto";
 import { confirmarAtivacao, prepararAtivacao } from "../src/casos-de-uso/duas-etapas";
 import { criarEpico } from "../src/casos-de-uso/epicos";
@@ -313,6 +313,14 @@ const sprint25 = await criarSprint(ctx, admin, {
 await moverItemParaSprint(ctx, admin, qr.id, sprint25.id);
 await moverItemParaSprint(ctx, admin, baixa.id, sprint25.id);
 await moverItemParaSprint(ctx, admin, telaSegundaVia.id, sprint25.id);
+em("2026-12-10", "13:20");
+await comentarNoItem(ctx, rafael, baixa.id, {
+  texto: `@${camila.username} o banco manda o aviso de pagamento mais de uma vez. A baixa precisa ignorar o repetido.`,
+});
+em("2026-12-10", "14:05");
+await comentarNoItem(ctx, camila, baixa.id, {
+  texto: "Combinado. Vou gravar o identificador do Pix na guia quando gerar o QR Code, e a baixa confere por ele.",
+});
 
 // ---- Em análise, Recusado e Abertos aguardando Triagem
 em("2026-12-04", "14:00");

@@ -394,14 +394,14 @@ export const comentarios = pgTable(
     id: uuid().primaryKey().defaultRandom(),
     // ordem de gravação: desempata comentários do mesmo instante
     sequencia: serial().notNull(),
-    chamadoId: uuid("chamado_id")
-      .notNull()
-      .references(() => chamados.id),
+    // o comentário é de um Chamado ou de um Item, nunca dos dois
+    chamadoId: uuid("chamado_id").references(() => chamados.id),
+    itemId: uuid("item_id").references(() => itens.id),
     autorId: uuid("autor_id")
       .notNull()
       .references(() => usuarios.id),
     texto: text().notNull(),
-    /** Comentário interno: só o Time vê. */
+    /** Comentário interno: só o Time vê. O de Item é sempre interno. */
     interno: boolean().notNull().default(false),
     /** Dirigido ao Solicitante externo: ele vê no link de acompanhamento e recebe por e-mail. */
     paraOSolicitante: boolean("para_o_solicitante").notNull().default(false),
@@ -409,7 +409,12 @@ export const comentarios = pgTable(
     /** Última correção do texto pelo autor. O texto anterior não é guardado. */
     editadoEm: instante("editado_em"),
   },
-  (t) => [index("comentarios_chamado_sequencia").on(t.chamadoId, t.sequencia)],
+  (t) => [
+    index("comentarios_chamado_sequencia").on(t.chamadoId, t.sequencia),
+    index("comentarios_item_sequencia").on(t.itemId, t.sequencia),
+    check("comentarios_um_alvo", sql`(${t.chamadoId} IS NULL) <> (${t.itemId} IS NULL)`),
+    check("comentarios_do_item_internos", sql`${t.itemId} IS NULL OR ${t.interno}`),
+  ],
 );
 
 /** Arquivo anexado a um Chamado, na abertura ou em um comentário. Nunca é apagado. */
