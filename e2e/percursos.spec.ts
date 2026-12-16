@@ -98,6 +98,11 @@ test("percurso do Time: Triagem, Itens, Sprint, Quadro e encerramento", async ({
   await expect(davi.getByRole("button", { name: "Encerrar Sprint #1" })).toBeVisible();
 
   await moverNoQuadro(davi, "Consulta de arrecadação", "Em andamento");
+  // o Item da Sprint ativa abre na aba Quadro, não no Backlog
+  await davi.getByRole("link", { name: "Consulta de arrecadação" }).click();
+  await expect(davi.getByRole("heading", { name: "Consulta de arrecadação" })).toBeVisible();
+  await expect(temAba(davi, "Quadro")).toHaveAttribute("aria-current", "page");
+  await expect(temAba(davi, "Backlog")).not.toHaveAttribute("aria-current", "page");
   await moverNoQuadro(davi, "Consulta de arrecadação", "Concluído");
   await moverNoQuadro(davi, "Tela do relatório", "Concluído");
 

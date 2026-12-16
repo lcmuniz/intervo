@@ -6,6 +6,7 @@ import { listarAlteracoesDoItem } from "@/casos-de-uso/alteracoes";
 import { textoDoBloqueio } from "@/casos-de-uso/bloqueios";
 import { codigoDoEpico } from "@/casos-de-uso/epicos";
 import { obterItem } from "@/casos-de-uso/itens";
+import { EstaNaAba } from "@/componentes/abas";
 import { SecaoDeAlteracoes } from "@/componentes/alteracoes";
 import { ListaDeAnexos } from "@/componentes/anexos";
 import { CamposDoItem } from "@/componentes/campos-do-item";
@@ -33,6 +34,13 @@ export default async function PaginaDoItem({
   // o endereço precisa ser coerente: o Item é deste Projeto
   if (item.projetoId !== projeto.id) notFound();
   const base = `/projetos/${projeto.id}`;
+  // onde o Item está agora; cancelado, ele não está em lugar nenhum e a volta é pelo Backlog
+  const lugar =
+    item.cancelado || !item.sprint
+      ? { titulo: "Backlog", href: `${base}/backlog` }
+      : item.sprint.situacao === "ativa"
+        ? { titulo: "Quadro", href: `${base}/quadro` }
+        : { titulo: "Sprints", href: `${base}/sprints` };
   const alteracoes = await listarAlteracoesDoItem(contexto(), usuario, item.id);
   const origem = item.chamado && (
     <p className="mt-2 text-sm">
@@ -66,9 +74,10 @@ export default async function PaginaDoItem({
     return (
       <div className="flex max-w-2xl flex-col gap-6">
         <article className={cartao}>
+          <EstaNaAba href={lugar.href} />
           <p className="text-sm">
-            <Link href={`${base}/backlog`} className={link}>
-              Backlog
+            <Link href={lugar.href} className={link}>
+              {lugar.titulo}
             </Link>
           </p>
           <h1 className={`mt-3 ${tituloDePagina}`}>
@@ -102,9 +111,10 @@ export default async function PaginaDoItem({
   return (
     <div className="flex max-w-2xl flex-col gap-6">
       <div className={cartao}>
+        <EstaNaAba href={lugar.href} />
         <p className="text-sm">
-          <Link href={`${base}/backlog`} className={link}>
-            Backlog
+          <Link href={lugar.href} className={link}>
+            {lugar.titulo}
           </Link>
         </p>
         <h1 className={`mt-3 ${tituloDePagina}`}>
