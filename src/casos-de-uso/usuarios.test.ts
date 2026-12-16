@@ -7,6 +7,7 @@ import type { Papel } from "@/db/esquema";
 import {
   convidarUsuario,
   definirSenhaComToken,
+  emailDoLinkDeSenha,
   desativarUsuario,
   editarUsuario,
   listarUsuarios,
@@ -169,6 +170,32 @@ test("redefinir a senha encerra as sessões abertas do usuário", async () => {
   });
 
   expect(await usuarioDaSessao(ctx, sessao.token)).toBeNull();
+});
+
+test("a senha nova entra mesmo depois do bloqueio por senhas erradas", async () => {
+  const nina = await usuarioDeNegocio("Nina");
+  for (let i = 0; i < 5; i++) {
+    await expect(entrar(ctx, { email: nina.email, senha: "errada" })).rejects.toThrow(CredenciaisInvalidas);
+  }
+  await expect(entrar(ctx, { email: nina.email, senha: SENHA })).rejects.toThrow(CredenciaisInvalidas);
+  enviados.length = 0;
+
+  await pedirRedefinicaoDeSenha(ctx, { email: nina.email });
+  await definirSenhaComToken(ctx, { token: tokenDoEmail(enviados[0]), senha: "senha-nova-comprida" });
+
+  await entrar(ctx, { email: nina.email, senha: "senha-nova-comprida" });
+});
+
+test("o link de senha diz de quem é, só enquanto vale", async () => {
+  const nina = await usuarioDeNegocio("Nina");
+  enviados.length = 0;
+  await pedirRedefinicaoDeSenha(ctx, { email: nina.email });
+  const token = tokenDoEmail(enviados[0]);
+
+  expect(await emailDoLinkDeSenha(ctx, token)).toBe(nina.email);
+  expect(await emailDoLinkDeSenha(ctx, "outro")).toBeNull();
+  avancarHoras(2);
+  expect(await emailDoLinkDeSenha(ctx, token)).toBeNull();
 });
 
 test("o link de redefinição expira em 1 hora", async () => {

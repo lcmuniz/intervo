@@ -1,6 +1,6 @@
 import { and, asc, eq, gt, isNotNull, ne, or } from "drizzle-orm";
 import { type Papel, sessoes, tokensDeSenha, usuarios } from "@/db/esquema";
-import { exigirAdministrador, exigirLoginPorSenha, type Usuario } from "./acesso";
+import { chaveDeLoginDaPessoa, exigirAdministrador, exigirLoginPorSenha, type Usuario } from "./acesso";
 import { type Contexto, ehId, ErroDeNegocio, NaoEncontrado } from "./contexto";
 import {
   gerarHashDaSenha,
@@ -10,7 +10,7 @@ import {
   normalizarUsername,
   usernameDoEmail,
 } from "./segredos";
-import { limites, reservarTentativas } from "./tentativas";
+import { limites, reservarTentativas, zerarTentativas } from "./tentativas";
 
 const HORA_MS = 60 * 60 * 1000;
 const VALIDADE_DO_CONVITE_MS = 7 * 24 * HORA_MS;
@@ -152,6 +152,22 @@ export function validarNovaSenha(senha: string) {
   }
 }
 
+/** De quem é o link, para a tela mostrar qual conta muda. Nulo se o link não vale mais. */
+export async function emailDoLinkDeSenha(ctx: Contexto, token: string) {
+  const [dono] = await ctx.db
+    .select({ email: usuarios.email })
+    .from(tokensDeSenha)
+    .innerJoin(usuarios, eq(usuarios.id, tokensDeSenha.usuarioId))
+    .where(
+      and(
+        eq(tokensDeSenha.tokenHash, hashDoToken(token)),
+        gt(tokensDeSenha.expiraEm, ctx.agora()),
+        eq(usuarios.ativo, true),
+      ),
+    );
+  return dono?.email ?? null;
+}
+
 /** Conclui tanto o convite quanto a redefinição: o link recebido por e-mail é o mesmo. */
 export async function definirSenhaComToken(
   ctx: Contexto,
@@ -161,7 +177,7 @@ export async function definirSenhaComToken(
   validarNovaSenha(dados.senha);
   const senhaHash = await gerarHashDaSenha(dados.senha);
 
-  await ctx.db.transaction(async (tx) => {
+  const usuarioId = await ctx.db.transaction(async (tx) => {
     // apagar e devolver numa só instrução garante o uso único mesmo com dois envios simultâneos
     const [usado] = await tx
       .delete(tokensDeSenha)
@@ -182,7 +198,10 @@ export async function definirSenhaComToken(
     if (!alterados.length) throw new ErroDeNegocio("Este link é inválido ou expirou.");
 
     await tx.delete(sessoes).where(eq(sessoes.usuarioId, usado.usuarioId));
+    return usado.usuarioId;
   });
+  // as senhas erradas de antes não podem barrar a senha nova
+  await zerarTentativas(ctx, chaveDeLoginDaPessoa(usuarioId));
 }
 
 export type SituacaoDoUsuario = "ativo" | "convidado" | "desativado";
