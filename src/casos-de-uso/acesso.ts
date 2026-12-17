@@ -32,6 +32,7 @@ export class CredenciaisInvalidas extends ErroDeNegocio {
 /** Com o Keycloak ligado, nenhum caminho de senha fica aberto ao lado dele. */
 export function exigirLoginPorSenha(ctx: Contexto) {
   if (ctx.loginPeloKeycloak) throw new ErroDeNegocio("O Intervo não usa senha própria: entre com a conta institucional.");
+  if (ctx.modoDemo) throw new ErroDeNegocio("Na demonstração não há senha: entre por um dos botões.");
 }
 
 /** Quem o Keycloak autenticou, mas o Intervo não deixa entrar. */

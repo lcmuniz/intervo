@@ -11,6 +11,7 @@ import { Icone } from "@/componentes/icones";
 import { Logo } from "@/componentes/logo";
 import { NavegacaoPrincipal } from "@/componentes/navegacao";
 import { nomeDoPapel } from "@/componentes/papeis";
+import { FaixaDaDemo } from "@/componentes/faixa-da-demo";
 import { contexto } from "@/servidor/contexto";
 import { exigirUsuario } from "@/servidor/sessao";
 
@@ -105,6 +106,7 @@ export default async function LayoutAutenticado({
         </div>
       </header>
       <main id="conteudo" className="mx-auto w-full max-w-[75rem] min-w-0 flex-1 px-4 py-6 sm:px-6 lg:py-8">
+        <FaixaDaDemo className="mb-6 rounded-lg" />
         {children}
       </main>
     </div>

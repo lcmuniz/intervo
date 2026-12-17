@@ -60,6 +60,8 @@ export type Contexto = {
   webhooks?: ClienteDeWebhook;
   /** O Keycloak autentica no lugar da senha do Intervo, e nada que envolva senha funciona. Papel e vínculos seguem aqui. */
   loginPeloKeycloak?: boolean;
+  /** Demonstração pública: entra-se por botão, sem senha, e contas, credenciais, e-mail, Webhooks e Git ficam desligados. */
+  modoDemo?: boolean;
 };
 
 /** Erro esperado, com mensagem que pode ser mostrada ao usuário. */

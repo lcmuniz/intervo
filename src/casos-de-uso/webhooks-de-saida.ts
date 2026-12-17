@@ -7,6 +7,7 @@ import { exigirGestor, type Usuario } from "./acesso";
 import { type Contexto, ErroDeNegocio, ehId, NaoEncontrado } from "./contexto";
 import type { StatusDoChamado } from "./derivacao";
 import { exigirTimeEmProjetoAtivo } from "./itens";
+import { exigirForaDaDemo } from "./demo";
 
 export const EVENTOS_DE_WEBHOOK = ["chamado_aberto", "status_do_chamado"] as const;
 export type EventoDeWebhook = (typeof EVENTOS_DE_WEBHOOK)[number];
@@ -105,6 +106,7 @@ export async function criarWebhookDeSaida(
   ator: Usuario,
   dados: { projetoId: string; url: string; eventos: string[] },
 ) {
+  exigirForaDaDemo(ctx);
   exigirGestor(ator);
   await exigirTimeEmProjetoAtivo(ctx, ator, dados.projetoId);
   const [webhook] = await ctx.db
@@ -162,6 +164,7 @@ export async function listarWebhooksDeSaida(ctx: Contexto, ator: Usuario, projet
 
 /** Devolve à fila uma Entrega que Falhou, com as tentativas zeradas. O próximo `pnpm webhooks` envia. */
 export async function reenviarEntrega(ctx: Contexto, ator: Usuario, entregaId: string) {
+  exigirForaDaDemo(ctx);
   exigirGestor(ator);
   if (!ehId(entregaId)) throw new NaoEncontrado("Entrega", true);
   const [entrega] = await ctx.db
@@ -178,6 +181,7 @@ export async function reenviarEntrega(ctx: Contexto, ator: Usuario, entregaId: s
 }
 
 export async function gerarNovoSegredoDoWebhookDeSaida(ctx: Contexto, ator: Usuario, webhookId: string) {
+  exigirForaDaDemo(ctx);
   await exigirGestorDoWebhook(ctx, ator, webhookId);
   await ctx.db.update(webhooksDeSaida).set({ segredo: novoSegredo() }).where(eq(webhooksDeSaida.id, webhookId));
 }

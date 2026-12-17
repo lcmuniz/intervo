@@ -27,9 +27,15 @@ const limitesDeTentativas: LimitesDeTentativas = {
 // Em desenvolvimento o módulo é recarregado a cada alteração; guardar no global evita abrir um pool por recarga.
 const guardado = globalThis as { intervoDb?: Db; intervoCorreio?: Correio; intervoArmazenamento?: Armazenamento };
 
+const modoDemo = process.env.MODO_DEMO === "true";
+
+// na demonstração ninguém recebe e-mail: os endereços são de pessoas de exemplo
+const correioDaDemo: Correio = { enviar: async () => {} };
+const limitesDeAnexoDaDemo = { ...limitesDeAnexo, tamanhoMaximoEmBytes: 1_000_000, tamanhoMaximoDoPdfEmBytes: undefined };
+
 export function contexto(): Contexto {
   guardado.intervoDb ??= criarDb(process.env.DATABASE_URL!);
-  guardado.intervoCorreio ??= criarCorreio();
+  guardado.intervoCorreio ??= modoDemo ? correioDaDemo : criarCorreio();
   // com ANEXOS_S3_BUCKET os anexos vão para o bucket; sem ela, para o disco
   guardado.intervoArmazenamento ??= armazenamentoS3DaConfiguracao() ?? armazenamentoEmDisco;
   return {
@@ -38,10 +44,11 @@ export function contexto(): Contexto {
     correio: guardado.intervoCorreio,
     urlBase: process.env.APP_URL ?? "http://localhost:3000",
     armazenamento: guardado.intervoArmazenamento,
-    limitesDeAnexo,
+    limitesDeAnexo: modoDemo ? limitesDeAnexoDaDemo : limitesDeAnexo,
     segredoDaAplicacao: segredoDaAplicacao(),
     limitesDeTentativas,
-    webhooks: clienteDeWebhook,
-    loginPeloKeycloak: usaKeycloak(),
+    webhooks: modoDemo ? undefined : clienteDeWebhook,
+    loginPeloKeycloak: !modoDemo && usaKeycloak(),
+    modoDemo,
   };
 }

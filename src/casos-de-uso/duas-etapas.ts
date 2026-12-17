@@ -12,6 +12,7 @@ import {
   paraBase32,
 } from "./segredos";
 import { limites, reservarTentativas, zerarTentativas } from "./tentativas";
+import { exigirForaDaDemo } from "./demo";
 
 export const QUANTIDADE_DE_CODIGOS_DE_RECUPERACAO = 10;
 
@@ -65,6 +66,7 @@ export async function situacaoDasDuasEtapas(ctx: Contexto, ator: Usuario) {
  * em texto e como endereço otpauth (o QR code). Só vale depois de `confirmarAtivacao`.
  */
 export async function prepararAtivacao(ctx: Contexto, ator: Usuario) {
+  exigirForaDaDemo(ctx);
   const usuario = await lerUsuario(ctx, ator.id);
   if (usuario.ativadaEm) throw new ErroDeNegocio("A verificação em duas etapas já está ativa.");
   let segredo: Uint8Array;
@@ -150,6 +152,7 @@ async function consumirCodigo(ctx: Contexto, usuarioId: string, codigo: string) 
  * Eles só aparecem aqui: o banco guarda apenas o hash de cada um.
  */
 export async function confirmarAtivacao(ctx: Contexto, ator: Usuario, codigo: string) {
+  exigirForaDaDemo(ctx);
   let passo: number | null = null;
   await comLimiteDeCodigos(ctx, ator.id, async () => {
     const usuario = await lerUsuario(ctx, ator.id);
@@ -202,6 +205,7 @@ export async function confirmarLoginComCodigo(ctx: Contexto, dados: { token: str
 
 /** Desliga a verificação, mediante um código válido. */
 export async function desativarDuasEtapas(ctx: Contexto, ator: Usuario, codigo: string) {
+  exigirForaDaDemo(ctx);
   await consumirCodigo(ctx, ator.id, codigo);
   await apagarDuasEtapas(ctx, ator.id);
 }
@@ -221,6 +225,7 @@ async function apagarDuasEtapas(ctx: Contexto, usuarioId: string) {
  * pessoa são encerradas; ela entra sem código e pode ativar de novo.
  */
 export async function redefinirDuasEtapas(ctx: Contexto, ator: Usuario, usuarioId: string) {
+  exigirForaDaDemo(ctx);
   exigirAdministrador(ator);
   const usuario = ehId(usuarioId) ? await lerUsuario(ctx, usuarioId) : undefined;
   if (!usuario) throw new NaoEncontrado("Usuário");
