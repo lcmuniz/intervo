@@ -11,6 +11,7 @@ import {
   usernameDoEmail,
 } from "./segredos";
 import { limites, reservarTentativas, zerarTentativas } from "./tentativas";
+import { exigirForaDaDemo } from "./demo";
 
 const HORA_MS = 60 * 60 * 1000;
 const VALIDADE_DO_CONVITE_MS = 7 * 24 * HORA_MS;
@@ -61,6 +62,7 @@ export async function convidarUsuario(
   ator: Usuario,
   dados: Cadastro,
 ) {
+  exigirForaDaDemo(ctx);
   exigirAdministrador(ator);
   const { email, nome, username, papel } = validarCadastro(dados);
   let [usuario] = await ctx.db.select().from(usuarios).where(eq(usuarios.email, email));
@@ -231,6 +233,7 @@ export async function listarUsuarios(ctx: Contexto, ator: Usuario) {
 
 /** O usuário perde o acesso na hora; seu histórico permanece. */
 export async function desativarUsuario(ctx: Contexto, ator: Usuario, usuarioId: string) {
+  exigirForaDaDemo(ctx);
   exigirAdministrador(ator);
   if (usuarioId === ator.id) {
     throw new ErroDeNegocio("Você não pode desativar a si mesmo.");
@@ -278,6 +281,7 @@ export async function editarUsuario(
   usuarioId: string,
   dados: Cadastro,
 ) {
+  exigirForaDaDemo(ctx);
   exigirAdministrador(ator);
   const atual = await usuarioDoSistema(ctx, usuarioId);
   const { email, nome, username, papel } = validarCadastro(dados);
@@ -310,6 +314,7 @@ export async function editarUsuario(
 
 /** Devolve o acesso a quem foi desativado, com o histórico e a senha que tinha. Sem senha, volta a convidado. */
 export async function reativarUsuario(ctx: Contexto, ator: Usuario, usuarioId: string) {
+  exigirForaDaDemo(ctx);
   exigirAdministrador(ator);
   await usuarioDoSistema(ctx, usuarioId);
   await ctx.db.update(usuarios).set({ ativo: true }).where(eq(usuarios.id, usuarioId));

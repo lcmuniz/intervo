@@ -4,12 +4,14 @@ import { tokensDeApi, usuarios } from "@/db/esquema";
 import type { Usuario } from "./acesso";
 import { type Contexto, ErroDeNegocio, ehId, NaoEncontrado } from "./contexto";
 import { hashDoToken } from "./segredos";
+import { exigirForaDaDemo } from "./demo";
 
 export const PREFIXO_DO_TOKEN = "intervo_";
 const TAMANHO_MAXIMO_DO_NOME = 80;
 
 /** Cria um token pessoal. O valor volta só aqui: o banco guarda o hash. */
 export async function criarTokenDeApi(ctx: Contexto, ator: Usuario, dados: { nome: string; escrita: boolean }) {
+  exigirForaDaDemo(ctx);
   const nome = dados.nome.replace(/\s+/g, " ").trim();
   if (!nome) throw new ErroDeNegocio("Dê um nome ao token, como o sistema que vai usá-lo.");
   if (nome.length > TAMANHO_MAXIMO_DO_NOME) {

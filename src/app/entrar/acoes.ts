@@ -2,9 +2,10 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { CredenciaisInvalidas, entrar } from "@/casos-de-uso/acesso";
+import { entrar } from "@/casos-de-uso/acesso";
 import { ErroDeNegocio } from "@/casos-de-uso/contexto";
 import { confirmarLoginComCodigo } from "@/casos-de-uso/duas-etapas";
+import { entrarNaDemo } from "@/casos-de-uso/demo";
 import { type EstadoDaAcao, texto } from "@/servidor/acao";
 import { contexto } from "@/servidor/contexto";
 import { COOKIE_DO_PEDIDO, enderecoDeSaida, iniciarLogin } from "@/servidor/keycloak";
@@ -27,7 +28,8 @@ export async function acaoEntrar(
   try {
     sessao = await entrar(contexto(), { email, senha, origem: await origemDaRequisicao() });
   } catch (erro) {
-    if (erro instanceof CredenciaisInvalidas) return { erro: erro.message, email };
+    // credenciais erradas, e também a senha recusada com Keycloak ou na demonstração
+    if (erro instanceof ErroDeNegocio) return { erro: erro.message, email };
     throw erro;
   }
 
@@ -66,4 +68,11 @@ export async function acaoConfirmarCodigo(_: EstadoDaAcao, formulario: FormData)
 export async function acaoSair() {
   await encerrarSessao();
   redirect(await enderecoDeSaida(contexto().urlBase));
+}
+
+/** Demonstração: o botão do papel abre a sessão da pessoa de exemplo, sem senha. */
+export async function acaoEntrarNaDemo(formulario: FormData) {
+  const papel = formulario.get("papel");
+  await iniciarSessao(await entrarNaDemo(contexto(), typeof papel === "string" ? papel : ""));
+  redirect("/");
 }

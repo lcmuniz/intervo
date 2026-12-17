@@ -163,6 +163,16 @@ O botão "Ajuda desta tela" mostra o tópico da tela atual para o papel da pesso
 pnpm ajuda:capturas    # recria o banco intervo_exemplo e regrava public/ajuda/*.png
 ```
 
+### Demonstração pública
+
+Com `MODO_DEMO=true`, o login mostra um botão por papel (Administrador, Gerente, Desenvolvedor e Usuário de negócio) que entra sem senha como a primeira pessoa ativa daquele papel, e todas as telas avisam que os dados voltam ao início todo dia. Na demonstração não há senha, e ficam desligados: e-mail, convites e gestão de usuários, verificação em duas etapas, Tokens de API, Webhooks de saída e Integração com Git. Anexos ficam limitados a 1 MB.
+
+`docker-compose.demo.yml` sobe a demonstração: a cada subida o contêiner apaga os anexos e recria o banco `intervo_exemplo` com `scripts/semear-exemplo.mts`. Para voltar os dados ao início toda noite, reinicie o contêiner `app` às 4h (no Dokploy, um agendamento no servidor com `docker restart`). O `.env` precisa só de `APP_URL`, `SEGREDO_DA_APLICACAO` e `POSTGRES_PASSWORD`.
+
+```bash
+pnpm e2e:demo    # percurso da demonstração, sobre o banco intervo_exemplo
+```
+
 ## OpenShift
 
 `openshift/intervo.yaml` descreve a instalação no OpenShift: build a partir do `main` no GitHub, PostgreSQL 17, aplicação, rota HTTPS e os agendamentos (Webhooks, Metas, Automações, Resumo diário e backup). Lá os agendamentos são CronJobs e o cron do servidor não é usado. Os Webhooks saem a cada 5 minutos, e não a cada minuto, para não criar um pod por minuto.

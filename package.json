@@ -14,6 +14,7 @@
     "typecheck": "tsc --noEmit",
     "ajuda:capturas": "docker compose up -d --wait && playwright test --config capturas/playwright.config.ts",
     "e2e": "docker compose up -d --wait && playwright test",
+    "e2e:demo": "docker compose up -d --wait && playwright test --config playwright.demo.config.ts",
     "automacoes": "tsx --env-file=.env --conditions=react-server scripts/automacoes.mts",
     "metas": "tsx --env-file=.env --conditions=react-server scripts/metas.mts",
     "anexos-para-s3": "tsx --env-file=.env --conditions=react-server scripts/anexos-para-s3.mts",

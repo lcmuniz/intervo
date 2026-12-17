@@ -3,9 +3,13 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { botaoDeAcao, botaoSecundario, link } from "@/componentes/estilos";
 import { TelaDeAcesso } from "@/componentes/tela-de-acesso";
+import { pessoasDaDemo } from "@/casos-de-uso/demo";
+import { FaixaDaDemo } from "@/componentes/faixa-da-demo";
+import { nomeDoPapel } from "@/componentes/papeis";
+import { contexto } from "@/servidor/contexto";
 import { usaKeycloak } from "@/servidor/keycloak";
 import { usuarioAtual } from "@/servidor/sessao";
-import { acaoEntrarPeloKeycloak, acaoSair } from "./acoes";
+import { acaoEntrarNaDemo, acaoEntrarPeloKeycloak, acaoSair } from "./acoes";
 import { FormularioDeLogin } from "./formulario";
 
 export const metadata: Metadata = { title: "Entrar" };
@@ -23,6 +27,34 @@ export default async function PaginaDeLogin({
 }) {
   if (await usuarioAtual()) redirect("/");
   const { senha, erro = "" } = await searchParams;
+
+  const ctx = contexto();
+  if (ctx.modoDemo) {
+    const pessoas = await pessoasDaDemo(ctx);
+    return (
+      <>
+        <FaixaDaDemo />
+        <TelaDeAcesso titulo="Demonstração" descricao="Escolha um papel e entre sem senha. Pode mexer à vontade.">
+          <div className="flex flex-col gap-3">
+            {pessoas.map((pessoa, i) => (
+              <form key={pessoa.papel} action={acaoEntrarNaDemo}>
+                <input type="hidden" name="papel" value={pessoa.papel} />
+                <button type="submit" className={`w-full ${i === 0 ? botaoDeAcao : botaoSecundario}`}>
+                  Entrar como {nomeDoPapel[pessoa.papel]}: {pessoa.nome}
+                </button>
+              </form>
+            ))}
+          </div>
+          <p className="mt-5 text-sm">
+            Para ver o lado de quem pede:{" "}
+            <Link href="/abrir-chamado" className={link}>
+              abra um Chamado sem entrar
+            </Link>
+          </p>
+        </TelaDeAcesso>
+      </>
+    );
+  }
 
   return (
     <TelaDeAcesso titulo="Entrar" descricao="Chamados, Sprints e o andamento dos seus Projetos.">

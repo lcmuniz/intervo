@@ -5,6 +5,7 @@ import { exigirGestor, type Usuario, usuarioDoSistema } from "./acesso";
 import { type Contexto, ehId, ErroDeNegocio } from "./contexto";
 import { exigirTimeEmProjetoAtivo } from "./itens";
 import { aplicarStatusDoItem } from "./quadro";
+import { exigirForaDaDemo } from "./demo";
 
 /** Como um Item aparece na interface e como é citado numa pull request. */
 export const codigoDoItem = (numero: number) => `I-${numero}`;
@@ -120,6 +121,8 @@ export async function receberWebhookDeGit(
   cabecalhos: Headers,
   corpo: string,
 ): Promise<{ status: number; mensagem: string }> {
+  // na demonstração a integração não existe: responde como a um projeto sem ela
+  if (ctx.modoDemo) return { status: 404, mensagem: "Não encontrado." };
   const [projeto] = ehId(projetoId)
     ? await ctx.db
         .select({ segredo: projetos.segredoDoWebhook, arquivadoEm: projetos.arquivadoEm })
@@ -203,6 +206,7 @@ export async function receberWebhookDeGit(
 
 /** Liga a integração ou troca o segredo; o segredo anterior deixa de valer na hora. */
 export async function gerarSegredoDoWebhook(ctx: Contexto, ator: Usuario, projetoId: string) {
+  exigirForaDaDemo(ctx);
   exigirGestor(ator);
   await exigirTimeEmProjetoAtivo(ctx, ator, projetoId);
   await ctx.db
