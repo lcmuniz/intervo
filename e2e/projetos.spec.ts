@@ -39,7 +39,7 @@ test("Projeto só aparece no formulário público enquanto for público", async 
   await expect(admin).toHaveURL(/\/projetos\/[\w-]+/);
   const configuracoes = `${new URL(admin.url()).pathname.match(/^\/projetos\/[\w-]+/)![0]}/configuracoes`;
 
-  await page.goto("/abrir-chamado");
+  await page.goto("/o/minha-organizacao/abrir-chamado");
   await expect(opcao).toHaveCount(0);
 
   for (const publico of [true, false]) {

@@ -1,6 +1,6 @@
 import { and, asc, eq, exists, ne, or, type SQL } from "drizzle-orm";
 import { comentarios, usuarios, vinculos } from "@/db/esquema";
-import { ehDoTime, type Usuario } from "./acesso";
+import { ehAdministradorDoProjeto, ehDoTime, type Usuario } from "./acesso";
 import {
   type ArquivoRecebido,
   guardarAnexos,
@@ -208,7 +208,7 @@ export async function listarPessoasMencionaveis(ctx: Contexto, ator: Usuario, pr
         ne(usuarios.id, ator.id),
         ne(usuarios.papel, "externo"),
         or(
-          eq(usuarios.papel, "administrador"),
+          ehAdministradorDoProjeto(projetoId),
           exists(
             ctx.db
               .select({ um: vinculos.usuarioId })

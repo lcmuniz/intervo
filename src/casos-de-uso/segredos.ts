@@ -69,6 +69,20 @@ export function lerCarimbo(segredo: string, carimbo: string): Date | null {
   return new Date(Number(valor));
 }
 
+/** Valor com assinatura, para links que o destinatário não pode forjar (como a confirmação de e-mail). */
+export const assinar = (segredo: string, valor: string) => `${valor}.${assinatura(segredo, valor)}`;
+
+/** O valor de um texto assinado por `assinar`, ou null se a assinatura não conferir. */
+export function lerAssinado(segredo: string, assinado: string): string | null {
+  const ponto = assinado.lastIndexOf(".");
+  if (ponto < 1) return null;
+  const valor = assinado.slice(0, ponto);
+  const esperada = Buffer.from(assinatura(segredo, valor));
+  const dada = Buffer.from(assinado.slice(ponto + 1));
+  if (esperada.length !== dada.length || !timingSafeEqual(esperada, dada)) return null;
+  return valor;
+}
+
 const ALFABETO_BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
 /** Base32 sem preenchimento (RFC 4648): o formato das chaves dos aplicativos autenticadores. */

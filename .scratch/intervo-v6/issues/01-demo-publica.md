@@ -6,7 +6,7 @@ Especificação: `.scratch/intervo-v6/spec.md` (histórias 1 e 2; "Demo pública
 
 **Blocked by:** nenhum
 
-**Status:** in-progress (código pronto; falta a instalação no Dokploy)
+**Status:** done
 
 - [x] Botões "Entrar como ..." no login em modo demo; e-mail, senha, "esqueci a senha" e Keycloak escondidos
 - [x] Faixa "Demonstração: os dados voltam ao início todo dia às 4h"
@@ -14,7 +14,7 @@ Especificação: `.scratch/intervo-v6/spec.md` (histórias 1 e 2; "Demo pública
 - [x] Convite, troca de senha, duas etapas e Tokens de API recusados no caso de uso, não só escondidos
 - [x] Anexos limitados a 1 MB
 - [x] Teste E2E com `MODO_DEMO=true`
-- [ ] Compose `intervo-demo` no Dokploy e agendamento do reset (ação externa: confirmar com o usuário antes)
+- [x] Compose `intervo-demo` no Dokploy e agendamento do reset (ação externa: confirmar com o usuário antes)
 
 ## Notas da implementação
 
@@ -26,3 +26,4 @@ Especificação: `.scratch/intervo-v6/spec.md` (histórias 1 e 2; "Demo pública
 - O reinício diário é `docker restart` do contêiner `app`, e não rodar o script com a aplicação de pé: o script apaga o banco com `DROP DATABASE ... WITH (FORCE)`, que derruba as conexões abertas da aplicação.
 - E2E à parte (`playwright.demo.config.ts`, `e2e-demo/`, `pnpm e2e:demo`), porque precisa de outro servidor com `MODO_DEMO`.
 - Faixa de aviso dentro do conteúdo das telas autenticadas e no login; telas estáticas (como "esqueci a senha") não a mostram, porque `MODO_DEMO` é lido em tempo de execução.
+- No ar em https://intervo.demo.eficaztech.cloud (compose `intervo-demo` no Dokploy, appName `compose-index-open-source-feed-yrdb4g`). Reinício diário pelo agendamento `intervo-demo-reinicio`, às 4h de Brasília, com `docker restart` do contêiner `app`.

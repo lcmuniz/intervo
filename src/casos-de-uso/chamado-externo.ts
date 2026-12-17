@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { and, asc, eq, isNull, or } from "drizzle-orm";
-import { anexos, chamados, comentarios, projetos, type TipoDeChamado, usuarios } from "@/db/esquema";
+import { and, asc, eq, isNull, ne, or, sql } from "drizzle-orm";
+import { anexos, chamados, comentarios, organizacoes, projetos, type TipoDeChamado, usuarios } from "@/db/esquema";
 import type { Usuario } from "./acesso";
 import {
   type ArquivoRecebido,
@@ -38,13 +38,30 @@ const ENCERRADOS: StatusDoChamado[] = ["concluido", "recusado", "cancelado"];
 const FORMATO_DO_CODIGO = /^[\w-]{20,100}$/;
 
 /** Projetos que aceitam Chamado externo: os públicos que não foram arquivados. */
-const aceitaChamadoExterno = and(eq(projetos.publico, true), isNull(projetos.arquivadoEm));
+const aceitaChamadoExterno = and(
+  eq(projetos.publico, true),
+  isNull(projetos.arquivadoEm),
+  // Organização suspensa não recebe Chamados novos pelo formulário público
+  sql`(select ${organizacoes.situacao} from ${organizacoes} where ${organizacoes.id} = ${projetos.organizacaoId}) <> 'suspensa'`,
+);
 
-export async function listarProjetosParaChamadoExterno(ctx: Contexto) {
+/**
+ * Projetos do formulário público da Organização do slug. Sem slug, o da única Organização da
+ * instalação, para não quebrar links de `/abrir-chamado` já divulgados. `null`: esse formulário não existe.
+ */
+export async function listarProjetosParaChamadoExterno(ctx: Contexto, slug?: string) {
+  const achadas = await ctx.db
+    .select({ id: organizacoes.id, situacao: organizacoes.situacao })
+    .from(organizacoes)
+    .where(slug === undefined ? undefined : eq(organizacoes.slug, slug))
+    .limit(2);
+  if (achadas.length !== 1) return null;
+  // suspensa: o formulário existe, mas não recebe Chamados novos
+  if (achadas[0].situacao === "suspensa") return [];
   return ctx.db
     .select({ id: projetos.id, nome: projetos.nome })
     .from(projetos)
-    .where(aceitaChamadoExterno)
+    .where(and(eq(projetos.organizacaoId, achadas[0].id), aceitaChamadoExterno))
     .orderBy(asc(projetos.nome));
 }
 
@@ -53,18 +70,32 @@ export async function listarProjetosParaChamadoExterno(ctx: Contexto) {
  * no sistema, mas assina o Chamado, os comentários e a Linha do tempo como qualquer pessoa.
  * O mesmo e-mail reaproveita o mesmo registro.
  */
-async function registrarSolicitanteExterno(ctx: Contexto, nome: string, email: string): Promise<Usuario> {
-  const [usuario] = await ctx.db
-    .insert(usuarios)
-    .values({ email, nome, username: `externo-${randomBytes(6).toString("hex")}`, papel: "externo" })
-    // o nome mais recente vale. Só atualiza outro Solicitante externo: nunca toca em quem tem conta, nem se ela surgir no meio do caminho
-    .onConflictDoUpdate({ target: usuarios.email, set: { nome }, setWhere: eq(usuarios.papel, "externo") })
-    .returning();
-  if (!usuario) {
+async function registrarSolicitanteExterno(
+  ctx: Contexto,
+  organizacaoId: string,
+  nome: string,
+  email: string,
+): Promise<Usuario> {
+  // quem tem conta na mesma Organização entra para abrir o Chamado; conta em outra Organização não conta aqui
+  const [conta] = await ctx.db
+    .select({ id: usuarios.id })
+    .from(usuarios)
+    .where(and(eq(usuarios.organizacaoId, organizacaoId), eq(usuarios.email, email), ne(usuarios.papel, "externo")));
+  if (conta) {
     throw new ErroDeNegocio(
       "Este e-mail já tem cadastro no Intervo. Entre com sua conta para abrir o Chamado.",
     );
   }
+  const [usuario] = await ctx.db
+    .insert(usuarios)
+    .values({ organizacaoId, email, nome, username: `externo-${randomBytes(6).toString("hex")}`, papel: "externo" })
+    // o nome mais recente vale
+    .onConflictDoUpdate({
+      target: [usuarios.organizacaoId, usuarios.email],
+      targetWhere: sql`${usuarios.papel} = 'externo'`,
+      set: { nome },
+    })
+    .returning();
   return usuario;
 }
 
@@ -79,7 +110,7 @@ const PREENCHIMENTO_MAXIMO_MS = 24 * 60 * 60 * 1000;
  */
 export type ProvaDePessoa = { isca: string; formularioEntregueEm: Date | null };
 
-function pareceRobo(ctx: Contexto, prova: ProvaDePessoa) {
+export function pareceRobo(ctx: Contexto, prova: ProvaDePessoa) {
   if (prova.isca.trim() || !prova.formularioEntregueEm) return true;
   const decorrido = ctx.agora().getTime() - prova.formularioEntregueEm.getTime();
   return decorrido < PREENCHIMENTO_MINIMO_MS || decorrido > PREENCHIMENTO_MAXIMO_MS;
@@ -113,7 +144,7 @@ export async function abrirChamadoExterno(
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new ErroDeNegocio("Informe um e-mail válido.");
   if (!ehId(dados.projetoId)) throw new ErroDeNegocio("Escolha o Projeto.");
   const [projeto] = await ctx.db
-    .select({ id: projetos.id })
+    .select({ id: projetos.id, organizacaoId: projetos.organizacaoId })
     .from(projetos)
     .where(and(eq(projetos.id, dados.projetoId), aceitaChamadoExterno));
   if (!projeto) throw new ErroDeNegocio("Escolha o Projeto.");
@@ -121,8 +152,9 @@ export async function abrirChamadoExterno(
   const tipo = validarTipo(dados.tipo);
   const anexosValidados = validarAnexos(ctx, dados.anexos, LIMITES_DO_SOLICITANTE_EXTERNO);
 
-  const chaveDoEmail = `chamado-externo:email:${email}`;
-  const chaveDaOrigem = dados.origem ? `chamado-externo:origem:${dados.origem}` : null;
+  // por Organização: o limite de uma não barra quem pede a outra
+  const chaveDoEmail = `chamado-externo:${projeto.organizacaoId}:email:${email}`;
+  const chaveDaOrigem = dados.origem ? `chamado-externo:${projeto.organizacaoId}:origem:${dados.origem}` : null;
   const limite = limites(ctx);
   const reservadas = await reservarTentativas(ctx, [
     { chave: chaveDoEmail, limite: limite.chamadoExternoPorEmail },
@@ -134,7 +166,7 @@ export async function abrirChamadoExterno(
     );
   }
 
-  const solicitante = await registrarSolicitanteExterno(ctx, nome, email);
+  const solicitante = await registrarSolicitanteExterno(ctx, projeto.organizacaoId, nome, email);
   const codigo = gerarToken().token;
   const criado = await gravarChamado(ctx, solicitante, {
     ...conteudo,

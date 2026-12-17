@@ -288,6 +288,41 @@
       "when": 1797385068563,
       "tag": "0040_comentarios_no_item",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797531214644,
+      "tag": "0041_organizacoes",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797533237739,
+      "tag": "0042_teste_gratis",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797534750168,
+      "tag": "0043_planos",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797535503810,
+      "tag": "0044_assinatura",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797536691596,
+      "tag": "0045_exclusao_e_cancelamento",
+      "breakpoints": true
     }
   ]
 }

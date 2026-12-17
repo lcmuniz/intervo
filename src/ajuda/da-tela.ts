@@ -7,7 +7,7 @@ const REGRAS: [RegExp, IdDoTopico][] = [
   [/^\/busca$/, "busca"],
   [/^\/painel$/, "painel"],
   [/^\/triagem$/, "triagem"],
-  [/^\/usuarios$/, "usuarios"],
+  [/^\/(usuarios|assinatura)$/, "usuarios"],
   [/^\/conta$/, "conta"],
   [/^\/projetos\/[^/]+$/, "chamados"],
   [/^\/projetos\/[^/]+\/arquivos$/, "arquivos"],
@@ -23,10 +23,10 @@ const REGRAS: [RegExp, IdDoTopico][] = [
   [/^\/projetos\/[^/]+\/configuracoes$/, "configuracoes"],
   [/^\/projetos\/[^/]+\/importar$/, "importar"],
   [/^\/projetos\/[^/]+\/pessoas$/, "pessoas"],
-  [/^\/entrar(\/|$)/, "entrar"],
+  [/^\/(entrar(\/|$)|criar-conta$|confirmar-email$)/, "entrar"],
   [/^\/(esqueci-senha|definir-senha)$/, "senha"],
   [/^\/duas-etapas$/, "duas-etapas"],
-  [/^\/abrir-chamado$/, "chamado-externo"],
+  [/^(\/o\/[^/]+)?\/abrir-chamado$/, "chamado-externo"],
   [/^\/acompanhar\/[^/]+$/, "acompanhar"],
 ];
 

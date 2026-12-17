@@ -43,6 +43,7 @@ async function lerUsuario(ctx: Contexto, usuarioId: string) {
       segredo: usuarios.segredoDuasEtapas,
       ativadaEm: usuarios.duasEtapasAtivadaEm,
       ultimoPasso: usuarios.ultimoPassoDuasEtapas,
+      organizacaoId: usuarios.organizacaoId,
     })
     .from(usuarios)
     .where(eq(usuarios.id, usuarioId));
@@ -228,7 +229,7 @@ export async function redefinirDuasEtapas(ctx: Contexto, ator: Usuario, usuarioI
   exigirForaDaDemo(ctx);
   exigirAdministrador(ator);
   const usuario = ehId(usuarioId) ? await lerUsuario(ctx, usuarioId) : undefined;
-  if (!usuario) throw new NaoEncontrado("Usuário");
+  if (usuario?.organizacaoId !== ator.organizacaoId) throw new NaoEncontrado("Usuário");
   if (!usuario.segredo) throw new ErroDeNegocio("Esta pessoa não usa a verificação em duas etapas.");
   await apagarDuasEtapas(ctx, usuarioId);
   await ctx.db.delete(sessoes).where(eq(sessoes.usuarioId, usuarioId));

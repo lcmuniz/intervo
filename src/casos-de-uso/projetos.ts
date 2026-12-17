@@ -1,4 +1,4 @@
-import { and, asc, eq, isNotNull, isNull, notInArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, notInArray } from "drizzle-orm";
 import { projetos, usuarios, vinculos } from "@/db/esquema";
 import { exigirAdministrador, type Usuario } from "./acesso";
 import { metasDoProjeto } from "./metas";
@@ -11,6 +11,9 @@ import {
 } from "./contexto";
 
 type Vinculo = { usuarioId: string; projetoId: string };
+
+/** Só os Projetos da Organização do ator: o Administrador tem passe livre nela, não na instalação. */
+const daOrganizacao = (ator: Usuario) => eq(projetos.organizacaoId, ator.organizacaoId);
 
 type DadosDoProjeto = {
   nome: string;
@@ -29,7 +32,7 @@ export async function criarProjeto(ctx: Contexto, ator: Usuario, dados: DadosDoP
   exigirAdministrador(ator);
   const [projeto] = await ctx.db
     .insert(projetos)
-    .values(validarProjeto(dados))
+    .values({ ...validarProjeto(dados), organizacaoId: ator.organizacaoId })
     .returning({ id: projetos.id });
   return projeto;
 }
@@ -41,7 +44,7 @@ export async function listarProjetos(ctx: Contexto, ator: Usuario) {
     return ctx.db
       .select(colunas)
       .from(projetos)
-      .where(isNull(projetos.arquivadoEm))
+      .where(and(daOrganizacao(ator), isNull(projetos.arquivadoEm)))
       .orderBy(asc(projetos.nome));
   }
   return ctx.db
@@ -59,7 +62,7 @@ export async function listarProjetos(ctx: Contexto, ator: Usuario) {
  */
 export async function exigirAcessoAoProjeto(ctx: Contexto, ator: Usuario, projetoId: string) {
   if (!ehId(projetoId)) throw new AcessoNegado();
-  const [projeto] = await ctx.db.select().from(projetos).where(eq(projetos.id, projetoId));
+  const [projeto] = await ctx.db.select().from(projetos).where(and(eq(projetos.id, projetoId), daOrganizacao(ator)));
   if (!projeto) throw new AcessoNegado();
   if (ator.papel === "administrador") return projeto;
 
@@ -101,7 +104,7 @@ export async function arquivarProjeto(ctx: Contexto, ator: Usuario, projetoId: s
   await ctx.db
     .update(projetos)
     .set({ arquivadoEm: ctx.agora() })
-    .where(and(eq(projetos.id, projetoId), isNull(projetos.arquivadoEm)));
+    .where(and(eq(projetos.id, projetoId), daOrganizacao(ator), isNull(projetos.arquivadoEm)));
 }
 
 /** Corrige nome e descrição e define se o Projeto é público. Projeto arquivado não aceita alterações: desarquive antes. */
@@ -117,7 +120,7 @@ export async function editarProjeto(
   const alterados = await ctx.db
     .update(projetos)
     .set(valores)
-    .where(and(eq(projetos.id, projetoId), isNull(projetos.arquivadoEm)))
+    .where(and(eq(projetos.id, projetoId), daOrganizacao(ator), isNull(projetos.arquivadoEm)))
     .returning({ id: projetos.id });
   if (!alterados.length) throw new NaoEncontrado("Projeto");
 }
@@ -129,7 +132,7 @@ export async function desarquivarProjeto(ctx: Contexto, ator: Usuario, projetoId
   await ctx.db
     .update(projetos)
     .set({ arquivadoEm: null })
-    .where(and(eq(projetos.id, projetoId), isNotNull(projetos.arquivadoEm)));
+    .where(and(eq(projetos.id, projetoId), daOrganizacao(ator), isNotNull(projetos.arquivadoEm)));
 }
 
 export async function listarProjetosArquivados(ctx: Contexto, ator: Usuario) {
@@ -137,7 +140,7 @@ export async function listarProjetosArquivados(ctx: Contexto, ator: Usuario) {
   return ctx.db
     .select({ id: projetos.id, nome: projetos.nome, arquivadoEm: projetos.arquivadoEm })
     .from(projetos)
-    .where(isNotNull(projetos.arquivadoEm))
+    .where(and(daOrganizacao(ator), isNotNull(projetos.arquivadoEm)))
     .orderBy(asc(projetos.nome));
 }
 
@@ -150,6 +153,7 @@ export async function listarVinculaveis(ctx: Contexto, ator: Usuario, projetoId:
     .from(usuarios)
     .where(
       and(
+        eq(usuarios.organizacaoId, ator.organizacaoId),
         notInArray(usuarios.papel, ["administrador", "externo"]),
         eq(usuarios.ativo, true),
         notInArray(
@@ -172,14 +176,14 @@ export async function vincularUsuario(ctx: Contexto, ator: Usuario, vinculo: Vin
   const [projeto] = await ctx.db
     .select({ arquivadoEm: projetos.arquivadoEm })
     .from(projetos)
-    .where(eq(projetos.id, vinculo.projetoId));
+    .where(and(eq(projetos.id, vinculo.projetoId), daOrganizacao(ator)));
   if (!projeto) throw new NaoEncontrado("Projeto");
   if (projeto.arquivadoEm) throw new ErroDeNegocio("Este Projeto está arquivado.");
 
   const [usuario] = await ctx.db
     .select({ papel: usuarios.papel, ativo: usuarios.ativo })
     .from(usuarios)
-    .where(eq(usuarios.id, vinculo.usuarioId));
+    .where(and(eq(usuarios.id, vinculo.usuarioId), eq(usuarios.organizacaoId, ator.organizacaoId)));
   if (!usuario) throw new NaoEncontrado("Usuário");
   if (!usuario.ativo) throw new ErroDeNegocio("Este usuário está desativado.");
   if (usuario.papel === "administrador") {
@@ -198,6 +202,7 @@ export async function desvincularUsuario(ctx: Contexto, ator: Usuario, vinculo: 
       and(
         eq(vinculos.usuarioId, vinculo.usuarioId),
         eq(vinculos.projetoId, vinculo.projetoId),
+        inArray(vinculos.projetoId, ctx.db.select({ id: projetos.id }).from(projetos).where(daOrganizacao(ator))),
       ),
     );
 }

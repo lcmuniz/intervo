@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { and, asc, eq } from "drizzle-orm";
-import { tokensDeApi, usuarios } from "@/db/esquema";
+import { organizacoes, tokensDeApi, usuarios } from "@/db/esquema";
 import type { Usuario } from "./acesso";
 import { type Contexto, ErroDeNegocio, ehId, NaoEncontrado } from "./contexto";
 import { hashDoToken } from "./segredos";
@@ -62,17 +62,21 @@ export async function usuarioDoTokenDeApi(ctx: Contexto, token: string) {
       tokenId: tokensDeApi.id,
       escrita: tokensDeApi.escrita,
       id: usuarios.id,
+      organizacaoId: usuarios.organizacaoId,
       email: usuarios.email,
       username: usuarios.username,
       nome: usuarios.nome,
       papel: usuarios.papel,
       ativo: usuarios.ativo,
+      situacao: organizacoes.situacao,
     })
     .from(tokensDeApi)
     .innerJoin(usuarios, eq(usuarios.id, tokensDeApi.usuarioId))
+    .innerJoin(organizacoes, eq(organizacoes.id, usuarios.organizacaoId))
     .where(eq(tokensDeApi.tokenHash, hashDoToken(token)));
-  if (!linha?.ativo) return null;
+  // Organização suspensa: a API fecha para todos; o Administrador resolve pela tela da Assinatura
+  if (!linha?.ativo || linha.situacao === "suspensa") return null;
   await ctx.db.update(tokensDeApi).set({ ultimoUsoEm: ctx.agora() }).where(eq(tokensDeApi.id, linha.tokenId));
-  const usuario: Usuario = { id: linha.id, email: linha.email, username: linha.username, nome: linha.nome, papel: linha.papel };
+  const usuario: Usuario = { id: linha.id, organizacaoId: linha.organizacaoId, email: linha.email, username: linha.username, nome: linha.nome, papel: linha.papel };
   return { tokenId: linha.tokenId, escrita: linha.escrita, usuario };
 }

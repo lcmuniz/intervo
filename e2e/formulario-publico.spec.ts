@@ -3,7 +3,7 @@ import { projetos } from "./dados";
 
 // a proteção contra robôs (campo isca e tempo mínimo de preenchimento) não pode barrar uma pessoa
 test("pessoa de fora abre um Chamado pelo formulário público", async ({ page }) => {
-  await page.goto("/abrir-chamado");
+  await page.goto("/o/minha-organizacao/abrir-chamado");
   await page.getByLabel("Projeto").selectOption({ label: projetos.doNegocio });
   await page.getByLabel("Seu nome").fill("Paula Pública");
   await page.getByLabel("Seu e-mail").fill("paula@cliente.exemplo");
@@ -29,4 +29,10 @@ test("pessoa de fora abre um Chamado pelo formulário público", async ({ page }
   const resposta = await page.request.get((await pdf.getAttribute("href"))!);
   expect(resposta.headers()["content-type"]).toBe("application/pdf");
   expect(resposta.headers()["content-disposition"]).toMatch(/^inline/);
+});
+
+// o cadastro público cria outras Organizações: aqui o formulário vai sempre pelo endereço da Organização
+test("Organização que não existe não tem formulário público", async ({ page }) => {
+  const resposta = await page.goto("/o/nao-existe/abrir-chamado");
+  expect(resposta?.status()).toBe(404);
 });

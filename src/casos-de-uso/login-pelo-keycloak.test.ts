@@ -5,6 +5,7 @@ import { atores, SENHA } from "../../testes/atores";
 import { contextoDeTeste } from "../../testes/contexto";
 import { entrar, entrarPeloKeycloak, usuarioDaSessao } from "./acesso";
 import { trocarMinhaSenha } from "./conta";
+import { organizacaoInicial } from "./organizacoes";
 import type { Contexto } from "./contexto";
 import { confirmarAtivacao, prepararAtivacao } from "./duas-etapas";
 import { codigoTotp, deBase32, PASSO_DO_TOTP_MS } from "./segredos";
@@ -33,7 +34,7 @@ test("quem o Keycloak autentica entra com o papel que tem no Intervo", async () 
 test("sem cadastro, desativado, Solicitante externo e e-mail não verificado são recusados", async () => {
   const ana = await administrador();
   const davi = await desenvolvedor("Davi");
-  await ctx.db.insert(usuarios).values({ email: "eva@exemplo.com", username: "eva", nome: "Eva", papel: "externo" });
+  await ctx.db.insert(usuarios).values({ organizacaoId: (await organizacaoInicial(ctx)).id, email: "eva@exemplo.com", username: "eva", nome: "Eva", papel: "externo" });
 
   await expect(entrarCom(davi.email, false)).rejects.toMatchObject({ motivo: "email-nao-verificado" });
   await desativarUsuario(ctx, ana, davi.id);

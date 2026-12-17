@@ -3,6 +3,7 @@ import type { Armazenamento, Contexto, Correio, Limite, LimitesDeTentativas } fr
 import { LIMITES_PADRAO } from "@/casos-de-uso/tentativas";
 import { criarDb, type Db } from "@/db";
 import { armazenamentoEmDisco, limitesDeAnexo } from "./armazenamento";
+import { cobrancaAsaasDaConfiguracao } from "./asaas";
 import { armazenamentoS3DaConfiguracao } from "./armazenamento-s3";
 import { criarCorreio } from "./correio";
 import { usaKeycloak } from "./keycloak";
@@ -28,6 +29,7 @@ const limitesDeTentativas: LimitesDeTentativas = {
 const guardado = globalThis as { intervoDb?: Db; intervoCorreio?: Correio; intervoArmazenamento?: Armazenamento };
 
 const modoDemo = process.env.MODO_DEMO === "true";
+const cobranca = cobrancaAsaasDaConfiguracao();
 
 // na demonstração ninguém recebe e-mail: os endereços são de pessoas de exemplo
 const correioDaDemo: Correio = { enviar: async () => {} };
@@ -50,5 +52,8 @@ export function contexto(): Contexto {
     webhooks: modoDemo ? undefined : clienteDeWebhook,
     loginPeloKeycloak: !modoDemo && usaKeycloak(),
     modoDemo,
+    // instalação com cadastro público não usa Keycloak: ele vale para uma Organização só
+    cadastroPublico: !modoDemo && !usaKeycloak() && process.env.CADASTRO_PUBLICO === "true",
+    cobranca: modoDemo ? undefined : cobranca,
   };
 }

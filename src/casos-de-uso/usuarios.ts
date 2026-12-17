@@ -1,6 +1,6 @@
-import { and, asc, eq, gt, isNotNull, ne, or } from "drizzle-orm";
+import { and, asc, eq, gt, isNotNull, ne, or, sql } from "drizzle-orm";
 import { type Papel, sessoes, tokensDeSenha, usuarios } from "@/db/esquema";
-import { chaveDeLoginDaPessoa, exigirAdministrador, exigirLoginPorSenha, type Usuario } from "./acesso";
+import { chaveDeLoginDaPessoa, exigirAdministrador, exigirLoginPorSenha, temConta, type Usuario } from "./acesso";
 import { type Contexto, ehId, ErroDeNegocio, NaoEncontrado } from "./contexto";
 import {
   gerarHashDaSenha,
@@ -12,6 +12,8 @@ import {
 } from "./segredos";
 import { limites, reservarTentativas, zerarTentativas } from "./tentativas";
 import { exigirForaDaDemo } from "./demo";
+import { exigirEmailConfirmado } from "./organizacoes";
+import { exigirVagaNoPlano } from "./planos";
 
 const HORA_MS = 60 * 60 * 1000;
 const VALIDADE_DO_CONVITE_MS = 7 * 24 * HORA_MS;
@@ -65,24 +67,37 @@ export async function convidarUsuario(
   exigirForaDaDemo(ctx);
   exigirAdministrador(ator);
   const { email, nome, username, papel } = validarCadastro(dados);
-  let [usuario] = await ctx.db.select().from(usuarios).where(eq(usuarios.email, email));
+  await exigirEmailConfirmado(ctx, ator.organizacaoId);
+  // a conta, em qualquer Organização, ou o Solicitante externo desta Organização
+  const achados = await ctx.db
+    .select()
+    .from(usuarios)
+    .where(and(eq(usuarios.email, email), or(temConta, eq(usuarios.organizacaoId, ator.organizacaoId))));
+  let usuario = achados.find((achado) => achado.papel !== "externo") ?? achados[0];
   const jaEntra = ctx.loginPeloKeycloak ? usuario && usuario.papel !== "externo" : usuario?.senhaHash;
-  if (jaEntra || usuario?.ativo === false) {
+  // convite pendente de outra Organização também barra: e-mail de conta é único na instalação
+  if (jaEntra || usuario?.ativo === false || (usuario && usuario.organizacaoId !== ator.organizacaoId)) {
     throw new ErroDeNegocio("Já existe um usuário com este e-mail.");
   }
   const [conflitoDeUsername] = await ctx.db
     .select({ id: usuarios.id })
     .from(usuarios)
-    .where(and(eq(usuarios.username, username), ne(usuarios.email, email)));
+    .where(and(eq(usuarios.username, username), ne(usuarios.email, email), temConta));
   if (conflitoDeUsername) {
     throw new ErroDeNegocio("Já existe um usuário com este username.");
   }
+  // reenviar convite pendente não cria conta nova; a conta nova (ou o Solicitante externo que passa a ter conta) conta no Plano
+  if (!usuario || usuario.papel === "externo") await exigirVagaNoPlano(ctx, ator.organizacaoId);
   // convite pendente (ou Solicitante externo que passa a ter conta): o envio também corrige nome, username e papel
-  [usuario] = await ctx.db
-    .insert(usuarios)
-    .values({ email, username, nome, papel })
-    .onConflictDoUpdate({ target: usuarios.email, set: { nome, username, papel } })
-    .returning();
+  [usuario] = usuario
+    ? await ctx.db.update(usuarios).set({ nome, username, papel }).where(eq(usuarios.id, usuario.id)).returning()
+    : await ctx.db
+        .insert(usuarios)
+        .values({ organizacaoId: ator.organizacaoId, email, username, nome, papel })
+        .onConflictDoNothing({ target: usuarios.email, where: sql`${usuarios.papel} <> 'externo'` })
+        .returning();
+  // outro convite com o mesmo e-mail chegou primeiro
+  if (!usuario) throw new ErroDeNegocio("Já existe um usuário com este e-mail.");
 
   const comoEntrar = ctx.loginPeloKeycloak
     ? `Para entrar, use a sua conta institucional (${email}) em:\n\n${ctx.urlBase}/entrar`
@@ -118,9 +133,12 @@ export async function pedirRedefinicaoDeSenha(
     .select()
     .from(usuarios)
     .where(
-      identificador.includes("@")
-        ? eq(usuarios.email, identificador)
-        : eq(usuarios.username, identificador),
+      and(
+        temConta,
+        identificador.includes("@")
+          ? eq(usuarios.email, identificador)
+          : eq(usuarios.username, identificador),
+      ),
     );
 
   // e-mail e username da mesma pessoa contam juntos
@@ -214,7 +232,7 @@ export async function listarUsuarios(ctx: Contexto, ator: Usuario) {
   const linhas = await ctx.db
     .select()
     .from(usuarios)
-    .where(ne(usuarios.papel, "externo"))
+    .where(and(eq(usuarios.organizacaoId, ator.organizacaoId), ne(usuarios.papel, "externo")))
     .orderBy(asc(usuarios.nome));
   return linhas.map((u) => ({
     id: u.id,
@@ -238,7 +256,7 @@ export async function desativarUsuario(ctx: Contexto, ator: Usuario, usuarioId: 
   if (usuarioId === ator.id) {
     throw new ErroDeNegocio("Você não pode desativar a si mesmo.");
   }
-  if (!ehId(usuarioId)) throw new NaoEncontrado("Usuário");
+  await usuarioDaGestao(ctx, ator, usuarioId);
   await ctx.db.transaction(async (tx) => {
     await tx.update(usuarios).set({ ativo: false }).where(eq(usuarios.id, usuarioId));
     await tx.delete(sessoes).where(eq(sessoes.usuarioId, usuarioId));
@@ -246,13 +264,14 @@ export async function desativarUsuario(ctx: Contexto, ator: Usuario, usuarioId: 
   });
 }
 
-/** Outro Administrador que consegue entrar: ativo e, sem o Keycloak, com senha definida (convite pendente não conta). */
-async function haOutroAdministradorAtivo(ctx: Contexto, usuarioId: string) {
+/** Outro Administrador da Organização que consegue entrar: ativo e, sem o Keycloak, com senha definida (convite pendente não conta). */
+async function haOutroAdministradorAtivo(ctx: Contexto, organizacaoId: string, usuarioId: string) {
   const [outro] = await ctx.db
     .select({ id: usuarios.id })
     .from(usuarios)
     .where(
       and(
+        eq(usuarios.organizacaoId, organizacaoId),
         eq(usuarios.papel, "administrador"),
         eq(usuarios.ativo, true),
         ctx.loginPeloKeycloak ? undefined : isNotNull(usuarios.senhaHash),
@@ -263,9 +282,13 @@ async function haOutroAdministradorAtivo(ctx: Contexto, usuarioId: string) {
   return Boolean(outro);
 }
 
-async function usuarioDoSistema(ctx: Contexto, usuarioId: string) {
+/** Usuário da Organização do ator que a gestão alcança. */
+async function usuarioDaGestao(ctx: Contexto, ator: Usuario, usuarioId: string) {
   if (!ehId(usuarioId)) throw new NaoEncontrado("Usuário");
-  const [usuario] = await ctx.db.select().from(usuarios).where(eq(usuarios.id, usuarioId));
+  const [usuario] = await ctx.db
+    .select()
+    .from(usuarios)
+    .where(and(eq(usuarios.id, usuarioId), eq(usuarios.organizacaoId, ator.organizacaoId)));
   // Solicitante externo não é usuário do sistema: para a gestão de usuários, ele não existe
   if (!usuario || usuario.papel === "externo") throw new NaoEncontrado("Usuário");
   return usuario;
@@ -283,21 +306,21 @@ export async function editarUsuario(
 ) {
   exigirForaDaDemo(ctx);
   exigirAdministrador(ator);
-  const atual = await usuarioDoSistema(ctx, usuarioId);
+  const atual = await usuarioDaGestao(ctx, ator, usuarioId);
   const { email, nome, username, papel } = validarCadastro(dados);
 
   if (
     atual.papel === "administrador" &&
     papel !== "administrador" &&
     atual.ativo &&
-    !(await haOutroAdministradorAtivo(ctx, usuarioId))
+    !(await haOutroAdministradorAtivo(ctx, ator.organizacaoId, usuarioId))
   ) {
     throw new ErroDeNegocio("O Intervo precisa de ao menos um Administrador ativo.");
   }
   const conflitos = await ctx.db
     .select({ email: usuarios.email })
     .from(usuarios)
-    .where(and(ne(usuarios.id, usuarioId), or(eq(usuarios.email, email), eq(usuarios.username, username))));
+    .where(and(ne(usuarios.id, usuarioId), temConta, or(eq(usuarios.email, email), eq(usuarios.username, username))));
   if (conflitos.some((c) => c.email === email)) {
     throw new ErroDeNegocio("Já existe um usuário com este e-mail.");
   }
@@ -316,6 +339,7 @@ export async function editarUsuario(
 export async function reativarUsuario(ctx: Contexto, ator: Usuario, usuarioId: string) {
   exigirForaDaDemo(ctx);
   exigirAdministrador(ator);
-  await usuarioDoSistema(ctx, usuarioId);
+  const usuario = await usuarioDaGestao(ctx, ator, usuarioId);
+  if (!usuario.ativo) await exigirVagaNoPlano(ctx, ator.organizacaoId);
   await ctx.db.update(usuarios).set({ ativo: true }).where(eq(usuarios.id, usuarioId));
 }

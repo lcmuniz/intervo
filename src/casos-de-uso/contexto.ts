@@ -9,6 +9,8 @@ export type Correio = { enviar(mensagem: Mensagem): Promise<void> };
 export type Armazenamento = {
   gravar(chave: string, dados: Uint8Array): Promise<void>;
   ler(chave: string): Promise<Uint8Array>;
+  /** Apagar o que não existe não é erro. */
+  apagar(chave: string): Promise<void>;
 };
 
 /** Limites dos anexos, vindos da configuração do servidor. */
@@ -28,6 +30,25 @@ export type ClienteDeWebhook = {
   resolver(nome: string): Promise<string[]>;
   /** Só em desenvolvimento: aceita http e endereços da rede local. */
   permitirRedeLocal: boolean;
+};
+
+/** API v3 do Asaas. Nos testes, um falso. O Intervo nunca vê dados de cartão: o pagamento é na página do Asaas. */
+export type CobrancaAsaas = {
+  /** Devolve o id do cliente. `referencia` é o id da Organização. */
+  criarCliente(dados: { nome: string; email: string; cpfCnpj: string; referencia: string }): Promise<string>;
+  /** Mensal, com Pix, boleto ou cartão à escolha de quem paga. `vencimento` em "AAAA-MM-DD". Devolve o id. */
+  criarAssinatura(dados: {
+    cliente: string;
+    valorEmCentavos: number;
+    vencimento: string;
+    descricao: string;
+    referencia: string;
+  }): Promise<string>;
+  /** Link da página de pagamento da primeira fatura da assinatura; null se o Asaas ainda não a gerou. */
+  linkDaPrimeiraFatura(assinaturaId: string): Promise<string | null>;
+  removerAssinatura(assinaturaId: string): Promise<void>;
+  /** Novo valor a partir da próxima fatura; as já geradas não mudam. */
+  alterarAssinatura(assinaturaId: string, dados: { valorEmCentavos: number; descricao: string }): Promise<void>;
 };
 
 /** No máximo `maximo` tentativas dentro de `janelaMs`. */
@@ -62,6 +83,10 @@ export type Contexto = {
   loginPeloKeycloak?: boolean;
   /** Demonstração pública: entra-se por botão, sem senha, e contas, credenciais, e-mail, Webhooks e Git ficam desligados. */
   modoDemo?: boolean;
+  /** Qualquer pessoa cria a própria Organização em /criar-conta, com Teste grátis. */
+  cadastroPublico?: boolean;
+  /** Ausente onde a cobrança não está configurada: assinar fica indisponível. */
+  cobranca?: CobrancaAsaas;
 };
 
 /** Erro esperado, com mensagem que pode ser mostrada ao usuário. */

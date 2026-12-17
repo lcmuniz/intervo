@@ -1,9 +1,9 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 import type { TipoDeChamado, TipoDeItem, Urgencia } from "@/db/esquema";
 import { usuarios, vinculos } from "@/db/esquema";
 import { nomeDaUrgencia, nomeDoTipo } from "@/componentes/chamados";
 import { nomeDoTipoDeItem } from "@/componentes/itens";
-import { exigirGestor, type Usuario } from "./acesso";
+import { daOrganizacaoDoProjeto, exigirGestor, type Usuario } from "./acesso";
 import { inserirChamado, validarConteudo, validarTipo } from "./chamados";
 import { type Contexto, ErroDeNegocio } from "./contexto";
 import { inserirItem, validarItem } from "./itens";
@@ -75,10 +75,10 @@ async function preparar(ctx: Contexto, projetoId: string, tabela: string[][]) {
   // Solicitantes: Usuários de negócio ativos e vinculados ao Projeto, achados pelo e-mail
   const emails = [...new Set(linhas.map((linha) => normalizarEmail(valor(linha, "E-mail do Solicitante"))))];
   const candidatos = await ctx.db
-    .select({ id: usuarios.id, email: usuarios.email, username: usuarios.username, nome: usuarios.nome, papel: usuarios.papel, ativo: usuarios.ativo, vinculado: vinculos.projetoId })
+    .select({ id: usuarios.id, organizacaoId: usuarios.organizacaoId, email: usuarios.email, username: usuarios.username, nome: usuarios.nome, papel: usuarios.papel, ativo: usuarios.ativo, vinculado: vinculos.projetoId })
     .from(usuarios)
     .leftJoin(vinculos, and(eq(vinculos.usuarioId, usuarios.id), eq(vinculos.projetoId, projetoId)))
-    .where(inArray(usuarios.email, emails));
+    .where(and(inArray(usuarios.email, emails), ne(usuarios.papel, "externo"), daOrganizacaoDoProjeto(projetoId)));
   const porEmail = new Map(candidatos.map((pessoa) => [pessoa.email, pessoa]));
   const solicitantes: Usuario[] = [];
   const registros = await comCada((linha) => {

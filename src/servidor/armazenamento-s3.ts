@@ -1,4 +1,4 @@
-import { GetObjectCommand, PutObjectCommand, S3Client, S3ServiceException } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client, S3ServiceException } from "@aws-sdk/client-s3";
 import type { Armazenamento } from "@/casos-de-uso/contexto";
 
 /** A chave já tem um objeto no bucket: anexos nunca são sobrescritos. */
@@ -43,6 +43,10 @@ export function criarArmazenamentoS3({ bucket, endpoint, regiao }: ConfiguracaoS
     async ler(chave) {
       const resposta = await cliente.send(new GetObjectCommand({ Bucket: bucket, Key: conferir(chave) }));
       return resposta.Body!.transformToByteArray();
+    },
+    async apagar(chave) {
+      // o S3 responde 204 mesmo quando a chave não existe
+      await cliente.send(new DeleteObjectCommand({ Bucket: bucket, Key: conferir(chave) }));
     },
   };
 }

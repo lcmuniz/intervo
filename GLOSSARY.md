@@ -40,6 +40,26 @@ _Avoid_: 2FA, autenticação em dois fatores, token
 
 ### Estrutura
 
+**Organização**:
+O cliente de uma instalação do Intervo: reúne os seus usuários e **Projetos**, isolados das outras Organizações da mesma instalação. Uma instalação dedicada tem uma só. O e-mail de quem entra é único na instalação; o de um **Solicitante externo** é único só dentro da Organização, então a mesma pessoa pode abrir Chamados em duas.
+_Avoid_: Tenant, cliente, empresa, conta
+
+**Plano**:
+A faixa de usuários que a **Organização** assina: até 5, 20 ou 50. Contam as contas ativas, convites pendentes incluídos; **Solicitantes externos** não contam. No **Teste grátis** vale o limite do maior Plano; a instalação dedicada não tem limite.
+_Avoid_: Pacote, licença, tier
+
+**Assinatura**:
+O pagamento mensal de um **Plano** pela **Organização**, cobrado pelo Asaas. Situações: dedicada (nunca cobrada), Teste grátis, ativa, inadimplente (fatura vencida há até 7 dias, com acesso normal e aviso) e **Suspensa**. Só o **Administrador** vê e gere a Assinatura.
+_Avoid_: Contrato, mensalidade, licença
+
+**Teste grátis**:
+Os 14 primeiros dias de uma **Organização** criada pelo cadastro público, sem cartão. O **Administrador** vê quantos dias faltam e recebe um e-mail 3 dias antes do fim e outro no fim.
+_Avoid_: Trial, período de avaliação, demo
+
+**Suspensa**:
+A situação da **Organização** cujo **Teste grátis** acabou sem **Assinatura**, com fatura vencida há mais de 7 dias, estornada ou com a Assinatura removida. Ninguém entra, exceto o **Administrador**, e só na tela da Assinatura; o formulário público recusa Chamados novos. Os dados ficam guardados por 90 dias e depois são apagados, com aviso por e-mail 7 dias antes.
+_Avoid_: Bloqueada, cancelada, inativa
+
 **Projeto**:
 Um sistema ou produto em desenvolvimento, que reúne seus próprios **Chamados**, **Backlog** e **Sprints**.
 _Avoid_: Sistema, produto, squad

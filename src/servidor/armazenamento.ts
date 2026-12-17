@@ -1,5 +1,5 @@
 import "server-only";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Armazenamento, LimitesDeAnexo } from "@/casos-de-uso/contexto";
 
@@ -22,6 +22,9 @@ export const armazenamentoEmDisco: Armazenamento = {
   },
   async ler(chave) {
     return readFile(/* turbopackIgnore: true */ caminho(chave));
+  },
+  async apagar(chave) {
+    await rm(/* turbopackIgnore: true */ caminho(chave), { force: true });
   },
 };
 
