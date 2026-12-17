@@ -6,7 +6,7 @@ Especificação: `.scratch/intervo-v6/spec.md` ("Site").
 
 **Blocked by:** 01, 04, e preços definidos
 
-**Status:** done (site não publicado; Termos aguardam revisão jurídica)
+**Status:** done (site publicado em 2026-12-17; Termos aguardam revisão jurídica)
 
 - [x] Tabela de Planos
 - [x] Links para `/criar-conta` e para a demo
