@@ -11,7 +11,7 @@ import {
   usuarios,
   vinculos,
 } from "@/db/esquema";
-import { PAPEIS_DO_TIME, type Usuario } from "./acesso";
+import { ehAdministradorDoProjeto, PAPEIS_DO_TIME, type Usuario } from "./acesso";
 import { type Contexto, ehId, type Mensagem } from "./contexto";
 import { nomeDoStatus, type StatusDoChamado } from "./derivacao";
 import { extrairMencoes } from "./mencoes";
@@ -68,7 +68,7 @@ async function usuariosDoProjetoComPapeis(ctx: Contexto, projetoId: string, pape
   const incluiAdmin = papeis.includes("administrador");
   const vinculados = papeis.filter((p) => p !== "administrador");
   const condicoes = [];
-  if (incluiAdmin) condicoes.push(eq(usuarios.papel, "administrador"));
+  if (incluiAdmin) condicoes.push(ehAdministradorDoProjeto(projetoId));
   if (vinculados.length) {
     condicoes.push(
       and(
@@ -103,7 +103,7 @@ async function responsaveisDoChamado(ctx: Contexto, chamadoId: string, projetoId
         isNotNull(itens.responsavelId),
         eq(usuarios.ativo, true),
         or(
-          eq(usuarios.papel, "administrador"),
+          ehAdministradorDoProjeto(projetoId),
           exists(
             ctx.db
               .select({ um: vinculos.usuarioId })
@@ -410,7 +410,7 @@ async function citadosQuePodemVer(ctx: Contexto, usernames: string[], projetoId:
         eq(usuarios.ativo, true),
         inArray(usuarios.papel, papeis),
         or(
-          eq(usuarios.papel, "administrador"),
+          ehAdministradorDoProjeto(projetoId),
           exists(
             ctx.db
               .select({ um: vinculos.usuarioId })
@@ -531,7 +531,7 @@ export async function notificarComentarioPublico(
             ),
           ),
           or(
-            eq(usuarios.papel, "administrador"),
+            ehAdministradorDoProjeto(chamado.projetoId),
             exists(
               ctx.db
                 .select({ um: vinculos.usuarioId })
@@ -625,7 +625,7 @@ export async function notificarComentarioNoItem(
           or(isNotNull(comentarios.id), item.responsavelId ? eq(usuarios.id, item.responsavelId) : undefined),
           // quem comentou pode ter sido desvinculado do Projeto depois
           or(
-            eq(usuarios.papel, "administrador"),
+            ehAdministradorDoProjeto(item.projetoId),
             exists(
               ctx.db
                 .select({ um: vinculos.usuarioId })

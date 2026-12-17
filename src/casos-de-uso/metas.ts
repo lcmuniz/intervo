@@ -242,7 +242,12 @@ export async function avisarMetasDeAtendimento(ctx: Contexto) {
   const agora = ctx.agora();
   const status = await carregarStatus(ctx.db, candidatos.map((c) => c.id));
   const { eventos, respostas } = await carregarDadosParaMetas(ctx.db, candidatos.map((c) => c.id));
-  const sistema = await usuarioDoSistema(ctx, SISTEMA);
+  // um usuário de sistema por Organização
+  const sistemas = new Map<string, Promise<Usuario>>();
+  const sistemaDa = (organizacaoId: string) => {
+    if (!sistemas.has(organizacaoId)) sistemas.set(organizacaoId, usuarioDoSistema(ctx, organizacaoId, SISTEMA));
+    return sistemas.get(organizacaoId)!;
+  };
   let avisos = 0;
 
   for (const chamado of candidatos) {
@@ -274,7 +279,7 @@ export async function avisarMetasDeAtendimento(ctx: Contexto) {
         meta,
         nivel,
         prazo: situacaoDaMeta.prazo,
-        autorId: sistema.id,
+        autorId: (await sistemaDa(chamado.projeto.organizacaoId)).id,
       });
       avisos++;
     }

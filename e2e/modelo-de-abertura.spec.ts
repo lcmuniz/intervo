@@ -21,7 +21,7 @@ test("escolher Problema preenche a descrição com o roteiro, sem apagar o que a
 });
 
 test("o formulário público também oferece o roteiro", async ({ page }) => {
-  await page.goto("/abrir-chamado");
+  await page.goto("/o/minha-organizacao/abrir-chamado");
   await page.getByLabel("Problema").check();
   await expect(page.getByLabel("Descrição")).toHaveValue(/^Passos para reproduzir:/);
 });

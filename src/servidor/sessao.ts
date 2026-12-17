@@ -36,8 +36,18 @@ export const usuarioAtual = cache(async () => {
   return token ? usuarioDaSessao(contexto(), token) : null;
 });
 
-/** Toda página e ação autenticada chama isto: o layout sozinho não protege as rotas filhas. */
+/**
+ * Toda página e ação autenticada chama isto: o layout sozinho não protege as rotas filhas.
+ * Na Organização suspensa, o Administrador só tem a tela da Assinatura.
+ */
 export async function exigirUsuario() {
+  const usuario = await exigirUsuarioDaAssinatura();
+  if (usuario.suspensa) redirect("/assinatura");
+  return usuario;
+}
+
+/** Como `exigirUsuario`, mas deixa passar o Administrador da Organização suspensa: só a tela da Assinatura e o layout usam. */
+export async function exigirUsuarioDaAssinatura() {
   const usuario = await usuarioAtual();
   if (!usuario) redirect("/entrar");
   return usuario;

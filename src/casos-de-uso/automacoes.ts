@@ -86,12 +86,12 @@ export async function rodarAutomacoes(ctx: Contexto) {
  */
 async function lembrarHomologacao(ctx: Contexto) {
   const ligadas = await ctx.db
-    .select({ projetoId: projetos.id, projeto: projetos.nome, parametros: automacoes.parametros })
+    .select({ projetoId: projetos.id, projeto: projetos.nome, organizacaoId: projetos.organizacaoId, parametros: automacoes.parametros })
     .from(automacoes)
     .innerJoin(projetos, eq(projetos.id, automacoes.projetoId))
     .where(and(eq(automacoes.regra, "lembrar_homologacao"), eq(automacoes.ligada, true), isNull(projetos.arquivadoEm)));
   let lembretes = 0;
-  for (const { projetoId, projeto, parametros } of ligadas) {
+  for (const { projetoId, projeto, organizacaoId, parametros } of ligadas) {
     const dias = parametros.dias ?? CATALOGO.lembrar_homologacao.parametros.dias.padrao;
     // homologadoEm preenchido: aceito; Recusado e Cancelado não voltam à homologação
     const candidatos = await ctx.db
@@ -118,7 +118,7 @@ async function lembrarHomologacao(ctx: Contexto) {
       );
     });
     if (!vencidos.length) continue;
-    const sistema = await usuarioDoSistema(ctx, AUTOMACAO);
+    const sistema = await usuarioDoSistema(ctx, organizacaoId, AUTOMACAO);
     const negocio = await ctx.db
       .select({ nome: usuarios.nome, email: usuarios.email })
       .from(vinculos)

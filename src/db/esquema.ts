@@ -31,29 +31,107 @@ export const papel = pgEnum("papel", [
 
 export type Papel = (typeof papel.enumValues)[number];
 
-export const usuarios = pgTable("usuarios", {
+export const situacaoDaAssinatura = pgEnum("situacao_da_assinatura", [
+  // instalação dedicada: nunca cobrada
+  "dedicada",
+  "teste",
+  "ativa",
+  "inadimplente",
+  "suspensa",
+]);
+
+/** Faixa de usuários da Assinatura; os limites e preços ficam em `casos-de-uso/planos.ts`. */
+export const plano = pgEnum("plano", ["ate-5", "ate-20", "ate-50"]);
+
+/** Cliente da instalação. Só `usuarios` e `projetos` apontam para ela; o resto herda pelo Projeto, Chamado, Item ou usuário. */
+export const organizacoes = pgTable("organizacoes", {
   id: uuid().primaryKey().defaultRandom(),
-  email: text().notNull().unique(),
-  username: text().notNull().unique(),
   nome: text().notNull(),
-  // nulo enquanto o convidado não definiu a senha
-  senhaHash: text("senha_hash"),
-  papel: papel().notNull(),
-  ativo: boolean().notNull().default(true),
-  criadoEm: instante("criado_em").notNull().defaultNow(),
-  // Resumo diário por e-mail das notificações não lidas; só o Time recebe
-  resumoDiario: boolean("resumo_diario").notNull().default(true),
-  // criação da notificação mais recente já incluída num resumo: a próxima rodada começa depois dela
-  ultimoResumoAte: instante("ultimo_resumo_ate"),
-  /**
-   * Verificação em duas etapas (TOTP): o segredo vai cifrado com a chave da aplicação.
-   * Com segredo e sem `duasEtapasAtivadaEm`, a ativação começou e espera o primeiro código.
-   */
-  segredoDuasEtapas: text("segredo_duas_etapas"),
-  duasEtapasAtivadaEm: instante("duas_etapas_ativada_em"),
-  // último passo de 30 s aceito: o mesmo código não vale duas vezes
-  ultimoPassoDuasEtapas: integer("ultimo_passo_duas_etapas"),
+  // usado nas URLs públicas
+  slug: text().notNull().unique(),
+  situacao: situacaoDaAssinatura().notNull(),
+  // nulo enquanto não assinou (instalação dedicada ou Teste grátis)
+  plano: plano(),
+  criadaEm: instante("criada_em").notNull().defaultNow(),
+  // fim do Teste grátis; nulo em quem nunca esteve em teste
+  testeAte: instante("teste_ate"),
+  // último aviso por e-mail do fim do teste: "3-dias" ou "fim"; impede repetir
+  avisoDoTeste: text("aviso_do_teste"),
+  // aceite dos Termos de uso no cadastro público
+  termosAceitosEm: instante("termos_aceitos_em"),
+  versaoDosTermos: text("versao_dos_termos"),
+  // e-mail de quem criou a conta confirmado: só então convida outras pessoas
+  emailConfirmadoEm: instante("email_confirmado_em"),
+  // cliente e assinatura no Asaas; a assinatura é a atual, eventos de outra são ignorados
+  asaasClienteId: text("asaas_cliente_id"),
+  asaasAssinaturaId: text("asaas_assinatura_id"),
+  // fatura vencida e não paga desde: depois de 7 dias a Organização fica suspensa
+  vencidaDesde: instante("vencida_desde"),
+  // Assinatura cancelada: o acesso segue até o fim do período pago, depois a Organização fica suspensa
+  acessoAte: instante("acesso_ate"),
+  // desde quando está suspensa: depois do prazo de guarda os dados são apagados
+  suspensaEm: instante("suspensa_em"),
+  // aviso por e-mail da exclusão já enviado; a exclusão só vem 7 dias depois dele
+  avisoDeExclusaoEm: instante("aviso_de_exclusao_em"),
 });
+
+/** Eventos do webhook do Asaas já tratados: o id do Asaas impede tratar o mesmo evento duas vezes. */
+export const eventosDoAsaas = pgTable("eventos_do_asaas", {
+  id: text().primaryKey(),
+  tipo: text().notNull(),
+  recebidoEm: instante("recebido_em").notNull().defaultNow(),
+});
+
+/** Faturas (pagamentos) da Assinatura no Asaas, para a tela da Assinatura. */
+export const faturas = pgTable("faturas", {
+  asaasId: text("asaas_id").primaryKey(),
+  organizacaoId: uuid("organizacao_id")
+    .notNull()
+    .references(() => organizacoes.id, { onDelete: "cascade" }),
+  valorEmCentavos: integer("valor_em_centavos").notNull(),
+  // "AAAA-MM-DD", como o Asaas manda
+  vencimento: text().notNull(),
+  // pendente, paga, vencida, estornada ou cancelada
+  situacao: text().notNull(),
+  url: text(),
+});
+
+export const usuarios = pgTable(
+  "usuarios",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    organizacaoId: uuid("organizacao_id")
+      .notNull()
+      .references(() => organizacoes.id),
+    email: text().notNull(),
+    username: text().notNull(),
+    nome: text().notNull(),
+    // nulo enquanto o convidado não definiu a senha
+    senhaHash: text("senha_hash"),
+    papel: papel().notNull(),
+    ativo: boolean().notNull().default(true),
+    criadoEm: instante("criado_em").notNull().defaultNow(),
+    // Resumo diário por e-mail das notificações não lidas; só o Time recebe
+    resumoDiario: boolean("resumo_diario").notNull().default(true),
+    // criação da notificação mais recente já incluída num resumo: a próxima rodada começa depois dela
+    ultimoResumoAte: instante("ultimo_resumo_ate"),
+    /**
+     * Verificação em duas etapas (TOTP): o segredo vai cifrado com a chave da aplicação.
+     * Com segredo e sem `duasEtapasAtivadaEm`, a ativação começou e espera o primeiro código.
+     */
+    segredoDuasEtapas: text("segredo_duas_etapas"),
+    duasEtapasAtivadaEm: instante("duas_etapas_ativada_em"),
+    // último passo de 30 s aceito: o mesmo código não vale duas vezes
+    ultimoPassoDuasEtapas: integer("ultimo_passo_duas_etapas"),
+  },
+  // quem entra tem e-mail e username únicos na instalação; Solicitantes externos (e usuários de sistema), só na Organização
+  (t) => [
+    uniqueIndex("usuarios_email_de_conta").on(t.email).where(sql`${t.papel} <> 'externo'`),
+    uniqueIndex("usuarios_username_de_conta").on(t.username).where(sql`${t.papel} <> 'externo'`),
+    uniqueIndex("usuarios_email_externo").on(t.organizacaoId, t.email).where(sql`${t.papel} = 'externo'`),
+    uniqueIndex("usuarios_username_externo").on(t.organizacaoId, t.username).where(sql`${t.papel} = 'externo'`),
+  ],
+);
 
 export const sessoes = pgTable("sessoes", {
   // guarda só o hash do token: um vazamento do banco não entrega sessões válidas
@@ -86,6 +164,9 @@ export const tokensDeSenha = pgTable("tokens_de_senha", {
 
 export const projetos = pgTable("projetos", {
   id: uuid().primaryKey().defaultRandom(),
+  organizacaoId: uuid("organizacao_id")
+    .notNull()
+    .references(() => organizacoes.id),
   nome: text().notNull(),
   descricao: text().notNull(),
   /** Cadência padrão das Sprints deste Projeto, usada para sugerir datas ao criar a próxima. */

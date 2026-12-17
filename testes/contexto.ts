@@ -58,6 +58,9 @@ export function contextoDeTeste() {
         if (!dados) throw new Error(`Arquivo ausente: ${chave}`);
         return dados;
       },
+      async apagar(chave) {
+        arquivos.delete(chave);
+      },
     },
     // limite pequeno de propósito: os testes não precisam de arquivos grandes para estourá-lo
     limitesDeAnexo: {

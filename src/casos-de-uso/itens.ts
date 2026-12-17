@@ -13,7 +13,7 @@ import {
   usuarios,
   vinculos,
 } from "@/db/esquema";
-import { ehDoTime, exigirGestor, type Usuario } from "./acesso";
+import { ehAdministradorDoProjeto, ehDoTime, exigirGestor, type Usuario } from "./acesso";
 import { registrarAlteracoes } from "./alteracoes";
 import { listarAnexosDoItem, listarTodosOsAnexosDoChamado } from "./anexos-armazenados";
 import {
@@ -103,7 +103,7 @@ const consultaDeResponsaveis = (ctx: Contexto, projetoId: string) =>
       and(
         eq(usuarios.ativo, true),
         or(
-          eq(usuarios.papel, "administrador"),
+          ehAdministradorDoProjeto(projetoId),
           and(
             eq(usuarios.papel, "desenvolvedor"),
             exists(

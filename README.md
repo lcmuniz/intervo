@@ -163,6 +163,26 @@ O botão "Ajuda desta tela" mostra o tópico da tela atual para o papel da pesso
 pnpm ajuda:capturas    # recria o banco intervo_exemplo e regrava public/ajuda/*.png
 ```
 
+### Cadastro público e Teste grátis
+
+Com `CADASTRO_PUBLICO=true`, qualquer pessoa cria a própria Organização em `/criar-conta` e entra como Administrador dela, com 14 dias de Teste grátis. Sem a variável, `/criar-conta` dá 404. Não vale junto com o Keycloak. Quem cria a conta só convida outras pessoas depois de confirmar o e-mail pelo link enviado. Cada Organização tem o seu formulário público em `/o/<slug>/abrir-chamado`. O antigo `/abrir-chamado` só funciona enquanto a instalação tem uma Organização só.
+
+`scripts/teste-gratis.mts` avisa os Administradores por e-mail 3 dias antes do fim do teste e, quando o teste vence, suspende a Organização e avisa de novo. O mesmo script suspende as Organizações com fatura vencida há mais de 7 dias. Cada aviso sai uma vez, mesmo rodando o script várias vezes. Agendamento de hora em hora, no cron do servidor (`crontab -e`):
+
+```cron
+15 * * * * cd /caminho/do/intervo && docker compose -f docker-compose.prod.yml exec -T app ./node_modules/.bin/tsx --conditions=react-server scripts/teste-gratis.mts >> backups/teste-gratis.log 2>&1
+```
+
+Em desenvolvimento, `pnpm teste-gratis` lê o `.env`.
+
+#### Assinatura pelo Asaas
+
+Com `ASAAS_API_KEY`, o Administrador escolhe um Plano em `/assinatura` e paga por Pix, boleto ou cartão na página do Asaas. `ASAAS_URL` aponta para o sandbox (padrão, `https://api-sandbox.asaas.com/v3`) ou para a produção (`https://api.asaas.com/v3`). No painel do Asaas, cadastre o webhook `https://<endereço>/webhooks/asaas` com o mesmo token de `ASAAS_WEBHOOK_TOKEN`, e os eventos de cobrança e de assinatura. Os preços ficam em `src/casos-de-uso/planos.ts` e na página do Intervo no site (`site-eficaztech/intervo/`): mude nos dois. Enquanto um preço for nulo, aquele Plano não pode ser assinado.
+
+Fatura vencida: a Organização segue com acesso normal e aviso por 7 dias, depois fica suspensa até o pagamento. Estorno, chargeback ou assinatura removida no Asaas suspendem na hora. A troca de Plano vale a partir da próxima fatura; para um Plano menor, os usuários ativos precisam caber nele. Cancelada a Assinatura, o acesso segue até o fim do período pago, e depois a Organização fica suspensa.
+
+Organização suspensa há 90 dias tem os dados apagados de vez (banco e arquivos dos anexos) pelo mesmo `scripts/teste-gratis.mts`. Os Administradores recebem um aviso por e-mail 7 dias antes, e a exclusão nunca vem antes de 7 dias depois do aviso.
+
 ### Demonstração pública
 
 Com `MODO_DEMO=true`, o login mostra um botão por papel (Administrador, Gerente, Desenvolvedor e Usuário de negócio) que entra sem senha como a primeira pessoa ativa daquele papel, e todas as telas avisam que os dados voltam ao início todo dia. Na demonstração não há senha, e ficam desligados: e-mail, convites e gestão de usuários, verificação em duas etapas, Tokens de API, Webhooks de saída e Integração com Git. Anexos ficam limitados a 1 MB.

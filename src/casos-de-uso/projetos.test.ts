@@ -258,7 +258,7 @@ test("desarquivar devolve o Projeto às listas, a quem continua vinculado e ao f
 
   expect(await listarProjetosArquivados(ctx, admin)).toEqual([]);
   expect(nomes(await listarProjetos(ctx, nina))).toEqual(["Portal"]);
-  expect(nomes(await listarProjetosParaChamadoExterno(ctx))).toEqual(["Portal"]);
+  expect(nomes((await listarProjetosParaChamadoExterno(ctx))!)).toEqual(["Portal"]);
   expect(await obterProjeto(ctx, nina, id)).toMatchObject({ arquivado: false });
 });
 
@@ -270,7 +270,7 @@ test("o Projeto nasce não público, e o Administrador muda isso depois", async 
   expect(await listarProjetosParaChamadoExterno(ctx)).toEqual([]);
 
   await editarProjeto(ctx, admin, id, { ...dados, publico: true });
-  expect(nomes(await listarProjetosParaChamadoExterno(ctx))).toEqual(["Portal"]);
+  expect(nomes((await listarProjetosParaChamadoExterno(ctx))!)).toEqual(["Portal"]);
 
   // sem o campo, a edição mantém o que estava
   await editarProjeto(ctx, admin, id, dados);

@@ -95,12 +95,22 @@ export default async function PaginaDeLogin({
           </p>
         </>
       )}
-      <p className={`mt-2 text-sm ${usaKeycloak() ? "text-center" : ""}`}>
-        Não tem conta?{" "}
-        <Link href="/abrir-chamado" className={link}>
-          Abra um Chamado sem entrar
-        </Link>
-      </p>
+      {ctx.cadastroPublico ? (
+        <p className="mt-2 text-sm">
+          Não tem conta?{" "}
+          <Link href="/criar-conta" className={link}>
+            Crie a sua, com Teste grátis
+          </Link>
+        </p>
+      ) : (
+        // com várias Organizações, o formulário público de cada uma fica em /o/<slug>/abrir-chamado
+        <p className={`mt-2 text-sm ${usaKeycloak() ? "text-center" : ""}`}>
+          Não tem conta?{" "}
+          <Link href="/abrir-chamado" className={link}>
+            Abra um Chamado sem entrar
+          </Link>
+        </p>
+      )}
     </TelaDeAcesso>
   );
 }

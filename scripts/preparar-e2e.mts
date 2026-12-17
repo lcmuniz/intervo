@@ -36,6 +36,7 @@ const ctx: Contexto = {
   armazenamento: {
     gravar: async () => {},
     ler: async () => new Uint8Array(),
+    apagar: async () => {},
   },
   limitesDeAnexo: { tamanhoMaximoEmBytes: 0, tiposAceitos: [] },
   segredoDaAplicacao: process.env.SEGREDO_DA_APLICACAO ?? "segredo-de-desenvolvimento",

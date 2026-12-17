@@ -43,7 +43,7 @@ test("a ajuda muda com a tela e com o papel, sem perder o que foi preenchido", a
 });
 
 test("quem não tem conta também tem ajuda, com imagem", async ({ page }) => {
-  await page.goto("/abrir-chamado");
+  await page.goto("/o/minha-organizacao/abrir-chamado");
   const ajuda = await abrirAjuda(page);
   await expect(ajuda.getByRole("heading", { name: "Fazer o pedido" })).toBeVisible();
   await carregou(page, /Formulário público/);

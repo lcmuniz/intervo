@@ -38,8 +38,8 @@ export async function listarChamadosAguardandoTriagem(ctx: Contexto, ator: Usuar
     .from(chamados)
     .innerJoin(projetos, eq(projetos.id, chamados.projetoId))
     .innerJoin(usuarios, eq(usuarios.id, chamados.solicitanteId))
-    .where(and(eq(chamados.situacao, "aberto"), isNull(projetos.arquivadoEm), doAtor))
-    .orderBy(asc(chamados.abertoEm));
+    .where(and(eq(projetos.organizacaoId, ator.organizacaoId), eq(chamados.situacao, "aberto"), isNull(projetos.arquivadoEm), doAtor))
+    .orderBy(asc(chamados.abertoEm), asc(chamados.numero));
   const mudancas = await carregarUltimaMudancaDeStatus(
     ctx.db,
     linhas.map((linha) => linha.id),

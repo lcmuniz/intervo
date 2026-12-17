@@ -27,6 +27,7 @@ export default defineConfig({
       SEGREDO_DA_APLICACAO: "segredo-dos-testes-e2e",
       // vazio vence o .env local: aqui a entrada é por senha
       KEYCLOAK_URL: "",
+      CADASTRO_PUBLICO: "true",
     },
   },
 });

@@ -64,7 +64,7 @@ const ctx: Contexto = {
   correio: { enviar: async (mensagem) => void enviados.push(mensagem) },
   urlBase: "http://localhost",
   // o exemplo não cria anexos
-  armazenamento: { gravar: async () => {}, ler: async () => new Uint8Array() },
+  armazenamento: { gravar: async () => {}, ler: async () => new Uint8Array(), apagar: async () => {} },
   limitesDeAnexo: { tamanhoMaximoEmBytes: 0, tiposAceitos: [] },
   segredoDaAplicacao: process.env.SEGREDO_DA_APLICACAO ?? "segredo-de-desenvolvimento",
 };

@@ -81,7 +81,7 @@ Três coisas, nesta ordem:
 - Troca de Plano: vale na próxima fatura. Para uma faixa menor, só se os usuários ativos couberem nela.
 - Cancelamento: vale no fim do período pago; até lá, acesso normal.
 - Nota fiscal: emitida pelo Asaas, configurada na conta da EficazTech, fora do código.
-- Dados de Organização suspensa ficam guardados por 90 dias e depois são apagados por um job, com aviso por e-mail 7 dias antes. (Prazo a confirmar; ver Further Notes.)
+- Dados de Organização suspensa ficam guardados por 90 dias e depois são apagados por um job, com aviso por e-mail 7 dias antes. (Prazo confirmado em 2026-12-17.)
 
 ### Site
 
@@ -117,7 +117,7 @@ Decisões tomadas no planejamento (17/12/2026):
 Pendentes, a decidir antes de ligar a cobrança em produção:
 
 - Preço de cada faixa.
-- Prazo de guarda dos dados de Organização suspensa (proposto: 90 dias).
-- Endereços: onde fica a instalação com cadastro público e onde fica a demo.
+- ~~Prazo de guarda dos dados de Organização suspensa~~: 90 dias, confirmado em 2026-12-17.
+- ~~Endereços~~: cadastro público em intervo.apps.eficaztech.cloud (a instalação do Dokploy que já existe); demo em intervo.demo.eficaztech.cloud. Preços: R$ 49, 149 e 299. Decidido em 2026-12-17.
 
 Termos novos para o `GLOSSARY.md`: **Organização**, **Plano**, **Assinatura**, **Teste grátis**, **Suspensa**, **Demo**.

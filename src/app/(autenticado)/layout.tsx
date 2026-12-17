@@ -2,6 +2,8 @@ import Link from "next/link";
 import { acaoSair } from "@/app/entrar/acoes";
 import { ehGestor } from "@/casos-de-uso/acesso";
 import { contarNotificacoesNaoLidas } from "@/casos-de-uso/notificacoes";
+import { diasRestantesDoTeste } from "@/casos-de-uso/teste-gratis";
+import { situacaoParaOAdministrador } from "@/casos-de-uso/assinatura";
 import { listarChamadosAguardandoTriagem } from "@/casos-de-uso/triagem";
 import { Suspense } from "react";
 import { AjudaDaTela } from "@/componentes/ajuda-da-tela";
@@ -13,22 +15,44 @@ import { NavegacaoPrincipal } from "@/componentes/navegacao";
 import { nomeDoPapel } from "@/componentes/papeis";
 import { FaixaDaDemo } from "@/componentes/faixa-da-demo";
 import { contexto } from "@/servidor/contexto";
-import { exigirUsuario } from "@/servidor/sessao";
+import { exigirUsuarioDaAssinatura } from "@/servidor/sessao";
 
 export default async function LayoutAutenticado({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const usuario = await exigirUsuario();
+  const usuario = await exigirUsuarioDaAssinatura();
+  // Organização suspensa: o Administrador só vê a tela da Assinatura, sem navegação
+  if (usuario.suspensa) {
+    return (
+      <main id="conteudo" className="mx-auto w-full max-w-[60rem] flex-1 px-4 py-6 sm:px-6 lg:py-8">
+        <div className="mb-6 flex items-center justify-between gap-4">
+          <span translate="no" className="flex items-center gap-2.5 text-xl font-bold tracking-tight">
+            <Logo />
+            Intervo
+          </span>
+          <form action={acaoSair}>
+            <button type="submit" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium">
+              <Icone nome="sair" />
+              Sair
+            </button>
+          </form>
+        </div>
+        {children}
+      </main>
+    );
+  }
   const ehAdministrador = usuario.papel === "administrador";
   const ctx = contexto();
   // a fila da Triagem e o sininho de Notificações ficam à vista de qualquer tela
-  const [aguardando, naoLidas] = await Promise.all([
+  const [aguardando, naoLidas, diasDoTeste, situacao] = await Promise.all([
     ehGestor(usuario.papel)
       ? listarChamadosAguardandoTriagem(ctx, usuario).then((lista) => lista.length)
       : Promise.resolve(0),
     contarNotificacoesNaoLidas(ctx, usuario),
+    diasRestantesDoTeste(ctx, usuario),
+    situacaoParaOAdministrador(ctx, usuario),
   ]);
 
   return (
@@ -75,6 +99,9 @@ export default async function LayoutAutenticado({
               ...(ehAdministrador
                 ? [{ titulo: "Usuários", href: "/usuarios", icone: "usuarios" as const }]
                 : []),
+              ...(situacao && situacao !== "dedicada"
+                ? [{ titulo: "Assinatura", href: "/assinatura", icone: "configuracoes" as const }]
+                : []),
             ]}
           />
         </div>
@@ -107,6 +134,22 @@ export default async function LayoutAutenticado({
       </header>
       <main id="conteudo" className="mx-auto w-full max-w-[75rem] min-w-0 flex-1 px-4 py-6 sm:px-6 lg:py-8">
         <FaixaDaDemo className="mb-6 rounded-lg" />
+        {diasDoTeste !== null && (
+          <p role="status" className="mb-6 rounded-lg bg-tinta px-4 py-2 text-center text-sm font-medium text-white">
+            Teste grátis: {diasDoTeste === 0 ? "termina hoje" : diasDoTeste === 1 ? "falta 1 dia" : `faltam ${diasDoTeste} dias`}.{" "}
+            <Link href="/assinatura" className="underline">
+              Assinar
+            </Link>
+          </p>
+        )}
+        {situacao === "inadimplente" && (
+          <p role="alert" className="mb-6 rounded-lg bg-erro-fundo px-4 py-2 text-center text-sm font-medium text-erro">
+            A fatura da Assinatura venceu. Pague em até 7 dias para não ter o acesso suspenso.{" "}
+            <Link href="/assinatura" className="underline">
+              Ver fatura
+            </Link>
+          </p>
+        )}
         {children}
       </main>
     </div>

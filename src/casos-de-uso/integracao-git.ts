@@ -103,7 +103,7 @@ const INTEGRACAO = { email: "integracao@intervo.invalid", username: "integracao"
  * O autor das mudanças vindas do Git. Login e e-mail do payload não provam quem é a pessoa no Intervo,
  * então a mudança é sempre da "Integração", e quem abriu a PR vai no detalhe do evento.
  */
-const usuarioDaIntegracao = (ctx: Contexto) => usuarioDoSistema(ctx, INTEGRACAO);
+const usuarioDaIntegracao = (ctx: Contexto, organizacaoId: string) => usuarioDoSistema(ctx, organizacaoId, INTEGRACAO);
 
 const DESTINO: Record<EventoDePullRequest["acao"], { status: StatusDoItem; vindoDe: StatusDoItem[] }> = {
   // PR aberta não puxa de volta um Item que já passou da revisão
@@ -125,7 +125,7 @@ export async function receberWebhookDeGit(
   if (ctx.modoDemo) return { status: 404, mensagem: "Não encontrado." };
   const [projeto] = ehId(projetoId)
     ? await ctx.db
-        .select({ segredo: projetos.segredoDoWebhook, arquivadoEm: projetos.arquivadoEm })
+        .select({ segredo: projetos.segredoDoWebhook, arquivadoEm: projetos.arquivadoEm, organizacaoId: projetos.organizacaoId })
         .from(projetos)
         .where(eq(projetos.id, projetoId))
     : [];
@@ -159,7 +159,7 @@ export async function receberWebhookDeGit(
   }
 
   try {
-    const ator = await usuarioDaIntegracao(ctx);
+    const ator = await usuarioDaIntegracao(ctx, projeto.organizacaoId);
     const destino = DESTINO[evento.acao];
     const citados = await ctx.db
       .select({
